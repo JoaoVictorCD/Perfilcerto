@@ -340,5 +340,14 @@ class NvmlRetry(unittest.TestCase):
             nv.time.sleep = old
 
 
+class TurboCheck(unittest.TestCase):
+    def test_flags_contained_turbo(self):
+        from perfilcerto.benchmark import turbo_check
+        r = lambda p, v: {"perfil": p, "bruto": {"cpu_single_mips": v}}   # noqa: E731
+        self.assertIn("contido", turbo_check([r("economia", 4.59), r("desempenho", 5.64)]))   # TUF, 06/12 20:27
+        self.assertIsNone(turbo_check([r("economia", 4.35), r("desempenho", 9.14)]))          # TUF, 06/12 18:08
+        self.assertIsNone(turbo_check([r("desempenho", 9.14)]))
+
+
 if __name__ == "__main__":
     unittest.main()

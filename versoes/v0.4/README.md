@@ -1,6 +1,10 @@
 # PerfilCerto
 
 Perfis de desempenho automáticos para notebooks **Intel + NVIDIA** no Windows.
+Versão 0.4.4: a pontuação avisa quando o turbo da CPU parece contido (o
+Desempenho quase não passa do Economia num núcleo), e o relatório marca como
+reprovado o passo de memória em que a banda caiu.
+
 Versão 0.4.3: o ajuste da GPU tenta de novo, com a conexão com o driver
 reaberta, quando a NVIDIA responde "erro desconhecido" (código 999), o que
 acontece logo depois de a placa acordar ou ser religada; correção de um erro

@@ -309,8 +309,31 @@ def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callab
             best = max(report.data["resultados"], key=lambda r: r["total"])
             report.data["mensagem"] = report.data.get("mensagem") or \
                 f"Maior pontuação: {best['rotulo']} ({best['total']} pontos)."
+            warn = turbo_check(report.data["resultados"])
+            if warn:
+                report.data["aviso_cpu"] = warn
+                report.data["mensagem"] += " " + warn
         report.finish()
     return report.data
+
+
+def turbo_check(results: list[dict]) -> str | None:
+    """Confere se o turbo da CPU está funcionando.
+
+    O Economia desliga o turbo (a CPU fica no clock base); o Desempenho liga.
+    Num núcleo só, o Desempenho deveria ser bem mais rápido (no TUF F16 de
+    teste: 2,1 vezes). Perto de 1 vez, algo está segurando a CPU, como um
+    limite de potência baixo esquecido na BIOS.
+    """
+    by = {r["perfil"]: r["bruto"].get("cpu_single_mips") for r in results}
+    eco, perf = by.get("economia"), by.get("desempenho")
+    if not eco or not perf:
+        return None
+    if perf / eco < 1.4:
+        return (f"Atenção: num núcleo, o Desempenho foi só {perf / eco:.2f} vez mais rápido que o Economia "
+                "(que roda sem turbo). O turbo da CPU parece contido: um limite de potência baixo pode "
+                "ter ficado gravado na BIOS.")
+    return None
 
 
 def text(d: dict) -> str:

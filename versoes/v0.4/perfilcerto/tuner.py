@@ -182,6 +182,8 @@ class Tuner:
                 if drop > self.lim.mem_bandwidth_drop_pct:
                     out = Outcome(False, "banda", out.bandwidth_gbps, out.max_gpu_temp, out.max_core_mhz)
                     self.log(f"  Banda caiu {drop:.1f}%: a memória está corrigindo erros.")
+                    if self.result.steps:      # o passo já foi gravado como aprovado: corrige
+                        self.result.steps[-1].update(ok=False, reason="banda")
             if out.reason == "temperatura":
                 self.result.status = "temperatura"
                 break
