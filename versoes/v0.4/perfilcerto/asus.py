@@ -10,17 +10,15 @@ O que o PerfilCerto usa:
     funciona em muitos notebooks);
   - rotação das ventoinhas;
   - o modo de desempenho da própria ASUS (Silencioso, Equilibrado, Turbo);
-  - (v0.4.1) limites de potência da CPU MENORES que os do modo, no perfil
-    Equilibrado;
   - (v0.4.1) o modo Eco da GPU (desliga a placa dedicada), opcional no
     perfil Economia.
 
-Limites de potência: cada modo da ASUS já aplica os limites de potência e as
-curvas de ventoinha que a ASUS definiu. A BIOS aceita valores acima dos do
-Armoury Crate, por isso o PerfilCerto só escreve valores ABAIXO do consumo
-medido no próprio notebook com o modo de fábrica. Trocar de modo faz a BIOS
-recarregar os limites de fábrica daquele modo (é assim que o G-Helper
-funciona), e é isso que o PerfilCerto usa para desfazer o limite.
+Limites de potência (PL1/PL2): o PerfilCerto NÃO escreve. A v0.4.1 escrevia
+limites menores no perfil Equilibrado, mas no TUF F16 de teste a BIOS manteve
+o limite mesmo depois da troca de modo (a CPU ficou presa em ~23 W até
+reiniciar). Desde a v0.4.2 o limite da CPU é feito só pelo plano de energia do
+Windows, que é desfeito com segurança. Cada modo da ASUS continua aplicando
+os limites de potência e as curvas de ventoinha de fábrica.
 
 Modo Eco: é o mesmo do G-Helper e do Armoury Crate. Antes de desligar a
 placa, o PerfilCerto confere se ela está em uso, se há monitor externo ligado
@@ -52,10 +50,6 @@ TEMP_CPU = 0x00120094
 TEMP_GPU = 0x00120097
 CPU_FAN = 0x00110013
 GPU_FAN = 0x00110014
-
-# Limites de potência da CPU (no Intel: PL1 e PL2), em watts
-PPT_PL1 = 0x001200A3   # limite sustentado (SPL)
-PPT_PL2 = 0x001200A0   # limite curto (sPPT)
 
 # Placa de vídeo dedicada
 GPU_ECO = 0x00090020       # 1 = Eco (desligada), 0 = Padrão
@@ -163,20 +157,9 @@ class Asus:
     def mode_supported(self) -> bool:
         return self.get(PERFORMANCE_MODE) >= 0
 
-    # -- limites de potência da CPU --------------------------------------
-    def power_limits_supported(self) -> bool:
-        """A BIOS diz que aceita PL1 e PL2. Se ela respeita de verdade, só a
-        medição de consumo confirma (feita na otimização)."""
-        return self.get(PPT_PL1) >= 0 and self.get(PPT_PL2) >= 0
-
-    def set_power_limits(self, pl1_w: int, pl2_w: int) -> bool:
-        ok1 = self.set(PPT_PL1, int(pl1_w))
-        ok2 = self.set(PPT_PL2, int(pl2_w))
-        return ok1 and ok2
-
     def reset_power_limits(self, mode: int) -> bool:
-        """Volta aos limites de fábrica do modo: a BIOS recarrega os limites
-        quando o modo muda, então passamos por outro modo e voltamos."""
+        """Passa por outro modo e volta (versões antigas escreviam limites de
+        potência; isto tenta limpar, mas só reiniciar o notebook garante)."""
         other = MODE_BALANCED if mode != MODE_BALANCED else MODE_SILENT
         self.set_mode(other)
         return self.set_mode(mode)

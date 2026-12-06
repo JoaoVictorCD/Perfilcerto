@@ -1,6 +1,12 @@
 # PerfilCerto
 
 Perfis de desempenho automáticos para notebooks **Intel + NVIDIA** no Windows.
+Versão 0.4.2: teste 3D na pontuação (uma paisagem traçada por raios e 23,6
+milhões de triângulos em 1920x1080, com FPS medido como num benchmark de
+jogos), teste da GPU no modo Turbo da ASUS e curva da CPU pela preferência de
+energia do Windows. O PerfilCerto não escreve mais limites de potência na
+BIOS: no notebook de teste, a BIOS manteve o limite até reiniciar.
+
 Versão 0.4.1: curva de eficiência da CPU (o Equilibrado ganha um limite de
 CPU medido no próprio notebook), Economia no ponto mais eficiente da GPU,
 opção de desligar a placa dedicada no Economia (modo Eco da ASUS), aviso de
@@ -32,7 +38,7 @@ fabricante permite.
 | Perfil | Princípio | Como é definido |
 |---|---|---|
 | Economia | Consumir o mínimo (código, vídeo, navegador) | Turbo da CPU desligado, preferência de energia 80, núcleos E preferidos, GPU no ponto mais eficiente da curva; opcional: placa dedicada desligada (modo Eco da ASUS) |
-| Equilibrado | Só o necessário, sem cortes agressivos | Turbo eficiente, preferência 50, GPU e CPU no limite de melhor desempenho por watt que ainda entrega pelo menos 85% do máximo |
+| Equilibrado | Só o necessário, sem cortes agressivos | Turbo eficiente; GPU no limite de clock e CPU na preferência de energia (50, 70 ou 85) de melhor desempenho por watt que ainda entregam pelo menos 85% do máximo |
 | Desempenho | Tudo, dentro dos limites do fabricante | Turbo agressivo, preferência 0, GPU sem limite de clock com o maior ganho estável, CPU com os limites de fábrica |
 
 Em notebooks ASUS, cada perfil também troca o modo da própria ASUS (Economia =
@@ -42,11 +48,13 @@ Armoury Crate para eles não trocarem o modo por conta própria.
 
 Os limites vêm de **varreduras de eficiência**: o programa roda o teste da GPU
 em 7 limites de clock e mede desempenho e consumo em cada um. No fim, faz o
-mesmo com a CPU no perfil Equilibrado: em notebooks ASUS, limita a potência
-pela BIOS (80%, 65% e 50% do consumo medido); se a BIOS não respeitar o
-limite, ou em outras marcas, limita o clock máximo pelo plano de energia do
-Windows. O limite curto (picos) fica no máximo 30% acima do longo e nunca
-acima do consumo medido de fábrica.
+mesmo com a CPU no perfil Equilibrado: espera a CPU esfriar e mede com a
+preferência de energia (EPP) do Windows em 50, 70 e 85. Tarefas leves
+continuam chegando ao clock máximo; em carga pesada e longa, uma EPP maior
+faz o processador escolher clocks menores, que gastam bem menos.
+
+O teste da GPU roda no modo Turbo da ASUS (ventoinhas no máximo de fábrica),
+para a temperatura não interromper a busca antes da hora.
 
 ## Como usar
 
@@ -114,14 +122,15 @@ travou como reprovado.
 | `perfilcerto/diagnostics.py` | Diagnóstico rápido e mapa de funções liberadas |
 | `perfilcerto/asus.py` | Módulo ASUS (interface ACPI da BIOS) |
 | `perfilcerto/benchmark.py` | Pontuação |
-| `perfilcerto/cpu_sweep.py` | Curva de eficiência da CPU (limite da CPU no Equilibrado) |
+| `perfilcerto/cpu_sweep.py` | Curva de eficiência da CPU (preferência de energia do Equilibrado) |
+| `perfilcerto/ui/render.html` | Teste 3D da pontuação (WebGL 2) |
 | `perfilcerto/gpu_eco.py` | Modo Eco: desligar e religar a placa dedicada com segurança |
 | `perfilcerto/app.py` | Ponto de entrada e menu de texto |
 | `tests/test_tuner.py` | Testes do algoritmo com GPU simulada |
 | `tests/test_v02.py` | Cancelamento, relatórios e segurança do servidor |
 | `tests/test_v03.py` | Escolha dos limites por eficiência, relatórios, bandeja |
 | `tests/test_v04.py` | Protocolo ASUS, funcionalidade reduzida, pontuação |
-| `tests/test_v041.py` | Curva da CPU, modo Eco, aviso de perfis antigos |
+| `tests/test_v041.py` | Curva da CPU, modo Eco, aviso de perfis antigos, teste 3D |
 
 Rodar os testes (funciona em qualquer sistema):
 

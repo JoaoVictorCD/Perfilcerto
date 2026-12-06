@@ -12,7 +12,7 @@ cada uma com uma tag (`git tag` lista todas).
 | `versoes/v0.1/` | 0.1.0 | Ajuste automático da GPU, 3 perfis, modo texto |
 | `versoes/v0.2/` | 0.2.1 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
 | `versoes/v0.3/` | 0.3.2 | Perfis por princípio com varredura de eficiência, ajustes oficiais de CPU (EPP e núcleos preferidos), ícone na bandeja, relatórios gravados a cada passo, diagnóstico rápido das funções e exportação em .txt |
-| `versoes/v0.4/` | 0.4.1 | Curva de eficiência da CPU (limite da CPU no Equilibrado), Economia no ponto mais eficiente, modo Eco da GPU no Economia, aviso de perfis antigos, pontuação com aquecimento e espera térmica. Base 0.4.0: módulo ASUS (temperatura real, ventoinhas, modo da ASUS por perfil), funcionalidade reduzida em outras marcas, pontuação dos perfis, programa único com a bandeja |
+| `versoes/v0.4/` | 0.4.2 | Teste 3D na pontuação (FPS de uma paisagem e de 23,6 mi de triângulos), teste da GPU no modo Turbo, curva da CPU pela preferência de energia do Windows, sem limites de potência na BIOS. 0.4.1: curva de eficiência da CPU, Economia no ponto mais eficiente, modo Eco da GPU no Economia, aviso de perfis antigos, pontuação com aquecimento e espera térmica. Base 0.4.0: módulo ASUS (temperatura real, ventoinhas, modo da ASUS por perfil), funcionalidade reduzida em outras marcas, pontuação dos perfis, programa único com a bandeja |
 
 Para usar, entre na pasta da versão mais nova e dê dois cliques em `run.py`.
 Instruções completas no `README.md` de cada versão.

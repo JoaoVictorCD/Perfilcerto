@@ -17,7 +17,7 @@ O que cada perfil ajusta:
 |                                | da varredura        | com >= 85% do máximo     |                |
 | Offsets da GPU                 | Os aprovados no teste, iguais nos três perfis              |
 | Modo da ASUS                   | Silencioso          | Equilibrado              | Turbo          |
-| Limite da CPU (v0.4.1)         | —                   | Melhor desempenho/watt   | Sem limite     |
+| Clock máx. da CPU (v0.4.2)     | —                   | Melhor desempenho/watt   | Sem limite     |
 |                                |                     | com >= 85% do máximo     |                |
 | Placa dedicada (v0.4.1)        | Desligada (opcional)| Ligada                   | Ligada         |
 
@@ -39,8 +39,8 @@ from .safety import LIMITS, SafetyLimits
 PROFILE_NAMES = ("economia", "equilibrado", "desempenho")
 # Formato dos perfis. Perfis de formato menor foram criados por uma versão
 # antiga e não têm tudo o que os princípios de cada perfil pedem.
-#   1 = v0.1-v0.3   2 = v0.4.1 (modo da ASUS, curva da CPU, Economia no ponto mais eficiente)
-PROFILES_FORMAT = 2
+#   1 = v0.1-v0.3   2 = v0.4.1   3 = v0.4.2 (curva da CPU só pelo Windows, teste da GPU no modo Turbo)
+PROFILES_FORMAT = 3
 DISPLAY = {"economia": "Economia", "equilibrado": "Equilibrado", "desempenho": "Desempenho"}
 
 # Ajustes de CPU de cada perfil (todos são opções oficiais do Windows)
@@ -61,8 +61,8 @@ class Profile:
     mem_offset: int = 0
     gpu_clock_cap_mhz: int = 0      # 0 = sem limite
     asus_mode: int | None = None    # modo da ASUS (Silencioso/Equilibrado/Turbo); None = não usa
-    cpu_pl1_w: int = 0              # limite de potência longo da CPU pela BIOS ASUS (0 = o do modo)
-    cpu_pl2_w: int = 0              # limite de potência curto
+    cpu_pl1_w: int = 0              # (v0.4.1, não é mais usado: a BIOS mantinha o limite)
+    cpu_pl2_w: int = 0
     cpu_freq_cap_mhz: int = 0       # clock máximo da CPU pelo Windows (0 = sem limite)
     scheme_guid: str = ""
 
@@ -87,7 +87,7 @@ def build_profiles(core: int, mem: int, economy_cap: int, balanced_cap: int,
     economy_cap     - clock máximo da GPU no Economia (0 = sem limite)
     balanced_cap    - clock máximo da GPU no Equilibrado (0 = sem limite)
     balanced_cpu    - limite da CPU do Equilibrado, vindo da curva da CPU:
-                      {"cpu_pl1_w", "cpu_pl2_w"} ou {"cpu_freq_cap_mhz"}
+                      {"cpu_freq_cap_mhz": MHz}
     """
     from .asus import PROFILE_MODE
     caps = {"economia": economy_cap, "equilibrado": balanced_cap, "desempenho": 0}
@@ -95,7 +95,7 @@ def build_profiles(core: int, mem: int, economy_cap: int, balanced_cap: int,
                       asus_mode=PROFILE_MODE[k], **CPU_POLICY[k])
            for k in PROFILE_NAMES}
     for key, value in (balanced_cpu or {}).items():
-        if key in ("cpu_pl1_w", "cpu_pl2_w", "cpu_freq_cap_mhz"):
+        if key == "cpu_freq_cap_mhz":
             setattr(out["equilibrado"], key, int(value or 0))
     return out
 
@@ -219,31 +219,19 @@ def apply_profile(prof: Profile, nvml, asus=None, caps: dict | None = None,
 
 
 def _apply_asus(prof: Profile, asus) -> list[str]:
-    """Modo da ASUS e, no Equilibrado, o limite de potência da CPU.
-
-    Trocar de modo faz a BIOS recarregar os limites de fábrica. Se o
-    PerfilCerto escreveu um limite antes e o modo não muda, passamos por outro
-    modo para limpar o limite antigo.
-    """
+    """Troca o modo da ASUS. Desde a v0.4.2 nenhum limite de potência é escrito
+    (o limite da CPU do Equilibrado é feito pelo plano de energia do Windows)."""
     warnings: list[str] = []
-    wrote_before = bool(read_config().get("limite_cpu_aplicado"))
     try:
-        if wrote_before:
-            ok = asus.reset_power_limits(prof.asus_mode)
+        if read_config().get("limite_cpu_aplicado"):
+            ok = asus.reset_power_limits(prof.asus_mode)   # limpa o que a v0.4.1 escreveu
+            write_config_values(limite_cpu_aplicado=False)
         else:
             ok = asus.set_mode(prof.asus_mode)
         if not ok:
             warnings.append("A BIOS da ASUS recusou a troca de modo.")
-        wrote = False
-        if prof.cpu_pl1_w:
-            if asus.set_power_limits(prof.cpu_pl1_w, prof.cpu_pl2_w or prof.cpu_pl1_w):
-                wrote = True
-            else:
-                warnings.append("A BIOS da ASUS recusou o limite de potência da CPU.")
-        if wrote != wrote_before:
-            write_config_values(limite_cpu_aplicado=wrote)
     except Exception as exc:
-        warnings.append(f"Não foi possível ajustar o modo da ASUS ({exc}).")
+        warnings.append(f"Não foi possível trocar o modo da ASUS ({exc}).")
     return warnings
 
 

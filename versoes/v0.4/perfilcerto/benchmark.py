@@ -4,11 +4,20 @@ Não compara com outros computadores (o ranking online fica para depois,
 porque precisa de um servidor). Serve para comparar os perfis entre si e
 acompanhar o mesmo notebook ao longo do tempo (limpeza, driver novo etc.).
 
-Quatro medições, cada uma com seu resultado bruto:
+Seis medições, cada uma com seu resultado bruto:
   GPU         - GFLOPS (bilhões de contas FP32 por segundo) no kernel de estresse
   Memória     - GB/s de leitura e escrita na memória de vídeo
+  3D paisagem - quadros por segundo de uma paisagem traçada por raios (1920x1080)
+  3D geometria- quadros por segundo de 23,6 milhões de triângulos (1920x1080)
   CPU (todos) - milhões de iterações por segundo, um processo por núcleo lógico
   CPU (1)     - o mesmo com um processo só (desempenho de um núcleo)
+
+O teste 3D (v0.4.2) abre uma janela do Edge que desenha as duas cenas com
+WebGL 2 na placa dedicada (ui/render.html). As cenas são desenhadas fora da
+tela, várias vezes por quadro do monitor, e o tempo só conta com a GPU
+sincronizada: o resultado não fica preso aos 60 ou 144 Hz da tela. A
+animação avança 1/60 s por quadro, então toda execução desenha os mesmos
+quadros. Se a janela rodar na placa integrada, o resultado não entra na nota.
 
 Cada resultado vira uma nota: 1000 pontos = o valor de referência abaixo
 (números redondos, próximos do que um notebook gamer de entrada faz).
@@ -38,9 +47,14 @@ from typing import Callable
 
 from . import profiles
 
-REFERENCE = {"gpu_gflops": 5000.0, "mem_gbs": 300.0, "cpu_multi_mips": 40.0, "cpu_single_mips": 4.0}
-LABELS = {"gpu_gflops": "GPU", "mem_gbs": "Memória de vídeo", "cpu_multi_mips": "CPU (todos os núcleos)",
+# Referências do teste 3D: provisórias, para recalibrar com as primeiras medições reais.
+REFERENCE = {"gpu_gflops": 5000.0, "mem_gbs": 300.0, "render_cena_fps": 60.0, "render_geo_fps": 60.0,
+             "cpu_multi_mips": 40.0, "cpu_single_mips": 4.0}
+LABELS = {"gpu_gflops": "GPU", "mem_gbs": "Memória de vídeo", "render_cena_fps": "3D paisagem",
+          "render_geo_fps": "3D geometria", "cpu_multi_mips": "CPU (todos os núcleos)",
           "cpu_single_mips": "CPU (1 núcleo)"}
+UNITS = {"gpu_gflops": "GFLOPS", "mem_gbs": "GB/s", "render_cena_fps": "FPS", "render_geo_fps": "FPS",
+         "cpu_multi_mips": "M it/s", "cpu_single_mips": "M it/s"}
 
 
 def scores(raw: dict) -> dict:
@@ -63,8 +77,8 @@ COOL_GPU_C = 55
 
 def _seconds(fast: bool) -> dict:
     if fast:
-        return {"gpu_warm": 5, "gpu": 15, "cpu_warm": 3, "cpu": 10, "cpu1": 6, "cool_max": 45}
-    return {"gpu_warm": 10, "gpu": 30, "cpu_warm": 5, "cpu": 20, "cpu1": 10, "cool_max": 120}
+        return {"gpu_warm": 5, "gpu": 15, "render": 8, "cpu_warm": 3, "cpu": 10, "cpu1": 6, "cool_max": 45}
+    return {"gpu_warm": 10, "gpu": 30, "render": 20, "cpu_warm": 5, "cpu": 20, "cpu1": 10, "cool_max": 120}
 
 
 def cool_down(max_seconds: float, log: Callable[[str], None], should_stop: Callable[[], bool]) -> None:
@@ -95,7 +109,59 @@ def cool_down(max_seconds: float, log: Callable[[str], None], should_stop: Calla
             nvml.close()
 
 
-def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callable[[], bool]) -> dict:
+def _render(render, nvml, seconds: float, log: Callable[[str], None]) -> dict:
+    """Roda o teste 3D (janela do Edge) e mede consumo e temperatura da GPU."""
+    out: dict = {}
+    watts, temps, stop = [], [], threading.Event()
+
+    def sampler():
+        stop.wait(6)                     # depois do aquecimento da primeira cena
+        while not stop.is_set():
+            try:
+                snap = nvml.snapshot()
+                if snap.util_pct >= 50:  # só quando a janela está mesmo desenhando
+                    watts.append(snap.power_w)
+                    temps.append(snap.temp_c)
+            except Exception:
+                pass
+            stop.wait(1)
+
+    th = threading.Thread(target=sampler, daemon=True)
+    th.start()
+    try:
+        res = render(seconds)
+    finally:
+        stop.set()
+        th.join(2)
+    if not res:
+        out["erro_3d"] = "A janela do teste 3D não respondeu."
+        log("  " + out["erro_3d"])
+        return out
+    if res.get("erro"):
+        out["erro_3d"] = str(res["erro"])[:300]
+        log("  Teste 3D: " + out["erro_3d"])
+        return out
+    gpu = str(res.get("renderer", ""))
+    out["render_gpu"] = gpu[:160]
+    cena, geo = res.get("cena") or {}, res.get("geometria") or {}
+    if "nvidia" not in gpu.lower():
+        out["render_integrada"] = True
+        out["render_cena_fps_outra"] = cena.get("fps")
+        log(f"  O teste 3D rodou em outra placa ({gpu}); não entra na nota.")
+        return out
+    out.update(render_cena_fps=cena.get("fps"), render_cena_min=cena.get("fps_min"),
+               render_geo_fps=geo.get("fps"), render_geo_min=geo.get("fps_min"),
+               render_triangulos=geo.get("triangulos"))
+    if watts:
+        out["render_w"] = round(sum(watts) / len(watts), 1)
+        out["render_temp_max"] = max(temps)
+    log(f"  3D: paisagem {cena.get('fps')} FPS, geometria {geo.get('fps')} FPS"
+        + (f", {out['render_w']} W" if watts else ""))
+    return out
+
+
+def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callable[[], bool],
+                 render=None) -> dict:
     """Mede no hardware real com o perfil que estiver ativo."""
     from .asus import open_asus
     from .cpu_stress import run_cpu_stress
@@ -133,6 +199,11 @@ def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callabl
                     raw["limite_termico_gpu"] = True
             else:
                 raw["erro_gpu"] = out.reason
+        if render is not None and nvml is not None and not should_stop():
+            log("  Teste 3D (paisagem e geometria)...")
+            raw.update(_render(render, nvml, seconds["render"], log))
+        if not should_stop():
+            cool_down(seconds["cool_max"] / 2, log, should_stop)   # a GPU esquentou o notebook
         for key, workers, secs in (("cpu_multi_mips", None, seconds["cpu"]), ("cpu_single_mips", 1, seconds["cpu1"])):
             if should_stop():
                 break
@@ -181,6 +252,8 @@ def measure_demo(profile: str) -> dict:
     return {"gpu_gflops": round(6200 * f * j(), 1), "mem_gbs": round(345 * (0.97 + 0.03 * f) * j(), 1),
             "gpu_w": round(20 + 52 * f ** 2.6, 1), "gpu_temp_max": int(55 + 20 * f),
             "gpu_clock_max": int(1300 + 1700 * f),
+            "render_cena_fps": round(74 * f * j(), 1), "render_geo_fps": round(96 * f * j(), 1),
+            "render_w": round(22 + 50 * f ** 2.6, 1), "render_gpu": "ANGLE (NVIDIA, RTX 5050 Laptop GPU simulada)",
             "cpu_multi_mips": round(52 * (0.62 + 0.38 * f) * j(), 2), "cpu_single_mips": round(5.6 * (0.55 + 0.45 * f) * j(), 2),
             "cpu_w": round(18 + 37 * f ** 2, 1), "cpu_temp_max": int(62 + 34 * f),
             **({"limite_termico_cpu": True} if 62 + 34 * f >= CPU_HOT_C else {})}
@@ -188,7 +261,7 @@ def measure_demo(profile: str) -> dict:
 
 def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callable[[dict], None] | None = None,
         should_stop: Callable[[], bool] | None = None, fast: bool = False, demo: bool = False,
-        gpu=None) -> dict:
+        gpu=None, render=None) -> dict:
     """Mede o perfil ativo, ou os três perfis em sequência, e grava um relatório."""
     from . import engine
 
@@ -216,9 +289,8 @@ def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callab
                 for w in engine.apply_named(name, log=log, gpu=gpu, allow_eco=False):
                     log("  " + w)
                 time.sleep(4)   # o sistema se acomoda ao novo perfil
-                if i > 0:
-                    cool_down(seconds["cool_max"], log, should_stop)
-            raw = measure_demo(name) if demo else measure_real(seconds, log, should_stop)
+                cool_down(seconds["cool_max"], log, should_stop)
+            raw = measure_demo(name) if demo else measure_real(seconds, log, should_stop, render)
             res = {"perfil": name, "rotulo": label, "bruto": raw, **scores(raw)}
             report.data["resultados"].append(res)
             report.save()
@@ -245,8 +317,11 @@ def text(d: dict) -> str:
     lines = [f"Pontuação do PerfilCerto {d.get('versao')} - {d.get('inicio')}",
              f"Resultado: {d.get('resultado')} ({d.get('mensagem', '')})", "",
              "Referência: 1000 pontos = " + ", ".join(
-                 f"{LABELS[k]} {v:g} {'GFLOPS' if k == 'gpu_gflops' else 'GB/s' if k == 'mem_gbs' else 'M it/s'}"
-                 for k, v in REFERENCE.items()), ""]
+                 f"{LABELS[k]} {v:g} {UNITS[k]}" for k, v in REFERENCE.items()), ""]
+    if any(r["bruto"].get("render_gpu") for r in d.get("resultados", [])):
+        lines.append("Teste 3D: " + next(r["bruto"]["render_gpu"] for r in d["resultados"]
+                                         if r["bruto"].get("render_gpu")))
+        lines.append("")
     for r in d.get("resultados", []):
         b, n = r["bruto"], r.get("notas", {})
         lines.append(f"{r['rotulo']}: {r['total']} pontos")
@@ -258,6 +333,14 @@ def text(d: dict) -> str:
         lines.append(f"  GPU            {b.get('gpu_gflops', '-')} GFLOPS -> {n.get('gpu_gflops', '-')} pts"
                      f" ({b.get('gpu_w', '-')} W, {b.get('gpu_temp_max', '-')} °C, {b.get('gpu_clock_max', '-')} MHz)")
         lines.append(f"  Memória        {b.get('mem_gbs', '-')} GB/s -> {n.get('mem_gbs', '-')} pts")
+        if b.get("render_cena_fps") or b.get("erro_3d") or b.get("render_integrada"):
+            if b.get("render_cena_fps"):
+                lines.append(f"  3D paisagem    {b['render_cena_fps']} FPS (mín. {b.get('render_cena_min', '-')})"
+                             f" -> {n.get('render_cena_fps', '-')} pts")
+                lines.append(f"  3D geometria   {b.get('render_geo_fps', '-')} FPS (mín. {b.get('render_geo_min', '-')})"
+                             f" -> {n.get('render_geo_fps', '-')} pts ({b.get('render_w', '-')} W)")
+            else:
+                lines.append(f"  3D             {b.get('erro_3d') or 'rodou em outra placa: ' + str(b.get('render_gpu'))}")
         lines.append(f"  CPU (todos)    {b.get('cpu_multi_mips', '-')} M it/s -> {n.get('cpu_multi_mips', '-')} pts"
                      f" ({b.get('cpu_w', '-')} W, {b.get('cpu_temp_max', '-')} °C)")
         lines.append(f"  CPU (1 núcleo) {b.get('cpu_single_mips', '-')} M it/s -> {n.get('cpu_single_mips', '-')} pts")

@@ -1,4 +1,4 @@
-"""Testes da v0.4.1: curva da CPU, Economia no ponto mais eficiente, modo Eco
+"""Testes da v0.4.1 e v0.4.2: curva da CPU (EPP), Economia no ponto mais eficiente, modo Eco
 da GPU, aviso de perfis antigos e marcações da pontuação."""
 
 import json
@@ -43,6 +43,8 @@ class CpuChoose(unittest.TestCase):
 
 
 class CpuSweep(unittest.TestCase):
+    """v0.4.2: a curva da CPU usa a preferência de energia (EPP) do Windows."""
+
     def run_sweep(self, backend):
         from perfilcerto import cpu_sweep
         cpu_sweep.DemoCpuBackend.SPEED = 10_000
@@ -50,31 +52,21 @@ class CpuSweep(unittest.TestCase):
         out = cpu_sweep.sweep(backend, True, lambda m: None, events.append, lambda: False)
         return out, events
 
-    def test_power_limit_with_asus(self):
+    def test_picks_epp_and_restores(self):
         from perfilcerto.cpu_sweep import DemoCpuBackend
         b = DemoCpuBackend()
         out, events = self.run_sweep(b)
-        self.assertEqual(out["tipo"], "potencia")
-        prof = out["perfil"]
-        ref = out["pontos"][0]["watts"]
-        self.assertLess(prof["cpu_pl1_w"], ref)
-        self.assertGreaterEqual(prof["cpu_pl2_w"], prof["cpu_pl1_w"])
-        self.assertLessEqual(prof["cpu_pl2_w"], ref)            # nunca acima do medido de fábrica
-        self.assertEqual(b.power, 0)                             # limites de fábrica restaurados
+        self.assertEqual(out["tipo"], "epp")
+        self.assertIn(out["perfil"].get("epp"), (70, 85))
+        best = next(p for p in out["pontos"] if p["limite"] == out["perfil"]["epp"])
+        self.assertGreaterEqual(best["perf_pct"], 85)
+        self.assertEqual(b.epp, 50)                              # plano volta à EPP de partida
         self.assertTrue(any(e["tipo"] == "ponto_cpu" for e in events))
 
-    def test_falls_back_to_clock_when_bios_ignores_power(self):
+    def test_no_change_when_epp_does_nothing(self):
         from perfilcerto.cpu_sweep import DemoCpuBackend
-        b = DemoCpuBackend(ignores_power=True)
-        out, _ = self.run_sweep(b)
-        self.assertEqual(out["tipo"], "clock")
-        self.assertIn("cpu_freq_cap_mhz", out["perfil"])
-        self.assertEqual((b.power, b.freq), (0, 0))
-
-    def test_clock_when_not_asus(self):
-        from perfilcerto.cpu_sweep import DemoCpuBackend
-        out, _ = self.run_sweep(DemoCpuBackend(power_supported=False))
-        self.assertEqual(out["tipo"], "clock")
+        out, _ = self.run_sweep(DemoCpuBackend(ignores_epp=True))
+        self.assertEqual(out["perfil"], {})
 
     def test_no_power_meter(self):
         from perfilcerto.cpu_sweep import DemoCpuBackend
@@ -144,21 +136,24 @@ class FakeNvml:
         pass
 
 
-class AsusPowerProfile(DataDir, unittest.TestCase):
-    def test_balanced_writes_limit_and_next_profile_clears_it(self):
+class AsusModes(DataDir, unittest.TestCase):
+    def test_no_power_limit_is_written(self):
         from perfilcerto import profiles
-        profs = profiles.build_profiles(0, 0, 1500, 2700, {"cpu_pl1_w": 57, "cpu_pl2_w": 74})
+        profs = profiles.build_profiles(0, 0, 1500, 2700, {"cpu_freq_cap_mhz": 0})
         asus = FakeAsus()
-        profiles.apply_profile(profs["equilibrado"], None, asus, {"perfis_cpu": False})
-        self.assertEqual(asus.calls, [("mode", 0), ("pl", 57, 74)])
-        self.assertTrue(profiles.read_config()["limite_cpu_aplicado"])
-        asus.calls.clear()
-        profiles.apply_profile(profs["desempenho"], None, asus, {"perfis_cpu": False})
-        self.assertEqual(asus.calls, [("reset", 1)])           # passa por outro modo: BIOS recarrega
-        self.assertFalse(profiles.read_config()["limite_cpu_aplicado"])
-        asus.calls.clear()
-        profiles.apply_profile(profs["economia"], None, asus, {"perfis_cpu": False})
-        self.assertEqual(asus.calls, [("mode", 2)])
+        for name in ("equilibrado", "desempenho", "economia"):
+            profiles.apply_profile(profs[name], None, asus, {"perfis_cpu": False})
+        self.assertEqual(asus.calls, [("mode", 0), ("mode", 1), ("mode", 2)])
+        self.assertFalse(any(c[0] == "pl" for c in asus.calls))
+
+    def test_old_limit_is_cleared_once(self):
+        from perfilcerto import profiles
+        profiles.write_config_values(limite_cpu_aplicado=True)     # deixado pela v0.4.1
+        prof = profiles.build_profiles(0, 0, 0, 0)["desempenho"]
+        asus = FakeAsus()
+        profiles.apply_profile(prof, None, asus, {"perfis_cpu": False})
+        profiles.apply_profile(prof, None, asus, {"perfis_cpu": False})
+        self.assertEqual(asus.calls, [("reset", 1), ("mode", 1)])
 
     def test_external_display_rule(self):
         from perfilcerto.asus import external_display_from_status
@@ -260,7 +255,8 @@ class DemoOptimize(DataDir, unittest.TestCase):
         rep = engine.optimize(True, lambda m: None, backend_factory=backend_factory(FakeMonitor()), demo=True)
         self.assertTrue(rep["eficiencia_cpu"]["pontos"])
         bal = profiles.load_profiles()["equilibrado"]
-        self.assertTrue(bal.cpu_pl1_w)
+        self.assertIn(bal.epp, (70, 85))
+        self.assertEqual(bal.cpu_pl1_w, 0)
         self.assertIn("Curva de eficiência da CPU", engine.report_text(engine.load_report(rep["id"])))
 
 
@@ -271,6 +267,42 @@ class ScoreFlags(unittest.TestCase):
              "resultados": [{"rotulo": "Desempenho", "total": 1000,
                              "bruto": {"cpu_multi_mips": 40, "limite_termico_cpu": True}, "notas": {}}]}
         self.assertIn("CPU no limite de temperatura", benchmark.text(d))
+
+
+
+class Score3D(unittest.TestCase):
+    def test_render_result_parsing(self):
+        from perfilcerto import benchmark
+
+        class N:
+            def snapshot(self):
+                from perfilcerto.nvml import GpuSnapshot
+                return GpuSnapshot(70, 60.0, 2800, 6000, 99)
+        res = {"renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5050 Laptop GPU Direct3D11)",
+               "cena": {"fps": 71.2, "fps_min": 66.0}, "geometria": {"fps": 98.5, "fps_min": 90.1, "triangulos": 23592960}}
+        out = benchmark._render(lambda s: res, N(), 1, lambda m: None)
+        self.assertEqual(out["render_cena_fps"], 71.2)
+        self.assertEqual(out["render_geo_fps"], 98.5)
+        out = benchmark._render(lambda s: dict(res, renderer="ANGLE (Intel, UHD Graphics)"), N(), 1, lambda m: None)
+        self.assertTrue(out["render_integrada"])
+        self.assertNotIn("render_cena_fps", out)               # placa integrada: fora da nota
+        self.assertIn("erro_3d", benchmark._render(lambda s: None, N(), 1, lambda m: None))
+
+    def test_server_render_handshake(self):
+        import threading
+        from perfilcerto.server import Api
+        api = Api.__new__(Api)
+        api._render = None
+        api._bench_cancel = threading.Event()
+        ev = threading.Event()
+        api._render = {"id": "abc", "event": ev, "result": None}
+        self.assertTrue(api.render_continue("abc")["continuar"])
+        self.assertFalse(api.render_continue("xyz")["continuar"])
+        self.assertFalse(api.render_result({"id": "xyz"})["ok"])
+        self.assertTrue(api.render_result({"id": "abc", "cena": {"fps": 1}})["ok"])
+        self.assertTrue(ev.is_set())
+        api._bench_cancel.set()
+        self.assertFalse(api.render_continue("abc")["continuar"])
 
 
 if __name__ == "__main__":

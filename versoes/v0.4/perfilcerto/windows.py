@@ -133,6 +133,19 @@ def set_cpu_freq_cap(guid: str, mhz: int) -> bool:
     return ok
 
 
+def set_cpu_epp(guid: str, epp: int) -> bool:
+    """Só a preferência de energia (núcleos P e E), na tomada e na bateria."""
+    ok = True
+    for key in ("epp", "epp1"):
+        for verb in ("/setacvalueindex", "/setdcvalueindex"):
+            out = subprocess.run(["powercfg", verb, guid, SUB_PROCESSOR, PROC_SETTINGS[key], str(int(epp))],
+                                 capture_output=True, text=True, errors="replace",
+                                 creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+            if out.returncode != 0 and key == "epp":
+                ok = False
+    return ok
+
+
 def activate_scheme(guid: str) -> None:
     _run(["powercfg", "/setactive", guid])
 

@@ -66,7 +66,7 @@ class Scores(unittest.TestCase):
         from perfilcerto.benchmark import REFERENCE, scores
         raw = dict(REFERENCE)
         raw["gpu_gflops"] = REFERENCE["gpu_gflops"] / 4      # GPU 250 pontos, resto 1000
-        self.assertEqual(scores(raw)["total"], 707)          # média geométrica, não 812
+        self.assertEqual(scores(raw)["total"], 794)          # média geométrica das 6 notas (v0.4.2)
 
     def test_demo_compare_three_profiles(self):
         d = tempfile.TemporaryDirectory()

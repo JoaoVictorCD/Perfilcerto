@@ -131,10 +131,13 @@ def report_text(d: dict) -> str:
     ec = d.get("eficiencia_cpu")
     if ec and ec.get("pontos"):
         lines += ["", "Curva de eficiência da CPU (perfil Equilibrado):",
-                  "  Limite        Clock médio  Desempenho  Consumo   Temp."]
+                  "  Ajuste        Clock médio  Desempenho  Consumo   Temp."]
         ref = next((p for p in ec["pontos"] if not p["limite"]), None)
         for p in ec["pontos"]:
-            lim = "sem limite" if not p["limite"] else f"{p['limite']} {'W' if p.get('medida') == 'potencia' else 'MHz'}"
+            lim = (f"EPP {p.get('epp', p['limite'])}" + (" (partida)" if not p["limite"] else "")
+                   if p.get("medida") in ("epp", "referencia") and "epp" in p
+                   else "sem limite" if not p["limite"]
+                   else f"{p['limite']} {'W' if p.get('medida') == 'potencia' else 'MHz'}")
             perf = f"{100 * p['rate'] / ref['rate']:5.1f} %" if ref and p.get("rate") else "    -  "
             lines.append(f"  {lim:<12} {str(p.get('mhz') or '-'):>7} MHz   {perf}    "
                          f"{str(p.get('watts') or '-'):>5} W   {str(p.get('temp') or '-'):>3} °C")
@@ -144,8 +147,7 @@ def report_text(d: dict) -> str:
         lines += ["", "Perfis:"]
         for key, p in d["perfis"].items():
             cap = f"clock máx. {p['gpu_clock_cap_mhz']} MHz" if p.get("gpu_clock_cap_mhz") else "sem limite de clock"
-            cpu = (f", CPU {p['cpu_pl1_w']} W (picos {p.get('cpu_pl2_w')} W)" if p.get("cpu_pl1_w")
-                   else f", CPU máx. {p['cpu_freq_cap_mhz']} MHz" if p.get("cpu_freq_cap_mhz") else "")
+            cpu = f", CPU máx. {p['cpu_freq_cap_mhz']} MHz" if p.get("cpu_freq_cap_mhz") else ""
             lines.append(f"  {profiles.DISPLAY.get(key, key)}: turbo modo {p['boost_mode']}, EPP {p.get('epp', '-')}, "
                          f"GPU núcleo +{p['core_offset']}, memória +{p['mem_offset']}, {cap}{cpu}")
     if d.get("cpu"):
@@ -390,6 +392,7 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
     try:
         if not demo:
             _ensure_gpu_on(_log)
+            _turbo_for_gpu_test(_log)
         setup = (backend_factory or _real_backend)(_log)
         if setup is None:
             report.data["resultado"] = "sem-gpu"
@@ -438,7 +441,7 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
         fmax = max([s.get("max_core_mhz", 0) for s in result.steps
                     if s["ok"] and s["core"] == core] or [0]) or max_clock
         sweep = {"pontos": [], "suportado": False, "motivo": "Varredura não executada."}
-        if result.status in ("ok", "sem-suporte") and fmax:
+        if result.status in ("ok", "sem-suporte", "temperatura") and fmax:
             outer_event({"tipo": "fase", "fase": "eficiencia"})
             sweep = efficiency_sweep(backend, core, mem, fmax,
                                      (15 if fast else LIMITS.sweep_seconds), _log, _event, should_stop)
@@ -472,8 +475,8 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
             report.data["cpu"] = {"ok": True, "nucleos": 16, "temp_antes": None, "temp_depois": None,
                                   "temp_confiavel": False, "potencia_w": None}
         else:
-            if profs["equilibrado"].cpu_freq_cap_mhz:
-                profiles.ensure_schemes(profs)
+            if cpu_curve.get("perfil"):
+                profiles.ensure_schemes(profs)   # grava a nova EPP no plano do Equilibrado
             report.data["cpu"] = validate_cpu(profs["desempenho"], fast, _log)
         profiles.save_profiles(profs, {"perfil_ativo": "equilibrado"})
         if not demo:
@@ -501,7 +504,8 @@ def run_cpu_sweep(prof: profiles.Profile, fast: bool, log: Log, on_event: Event,
     from . import cpu_sweep
 
     if demo:
-        return cpu_sweep.sweep(cpu_sweep.DemoCpuBackend(), fast, log, on_event, should_stop)
+        return cpu_sweep.sweep(cpu_sweep.DemoCpuBackend(), fast, log, on_event, should_stop,
+                               start_epp=prof.epp)
     from .asus import open_asus
     from .diagnostics import load_capabilities
 
@@ -511,7 +515,7 @@ def run_cpu_sweep(prof: profiles.Profile, fast: bool, log: Log, on_event: Event,
     try:
         backend = cpu_sweep.RealCpuBackend(prof.scheme_guid, asus if use_asus else None,
                                            prof.asus_mode if use_asus else None)
-        return cpu_sweep.sweep(backend, fast, log, on_event, should_stop)
+        return cpu_sweep.sweep(backend, fast, log, on_event, should_stop, start_epp=prof.epp)
     except Exception as exc:
         log(f"  A curva da CPU falhou ({exc}); o Equilibrado fica sem limite de CPU.")
         return {"pontos": [], "tipo": None, "perfil": {}, "suportado": False,
@@ -526,6 +530,30 @@ def _keep_guids(profs: dict) -> None:
     for key, prof in profs.items():  # reaproveita planos criados antes
         if key in old:
             prof.scheme_guid = old[key].scheme_guid
+
+
+def _turbo_for_gpu_test(log: Log) -> None:
+    """Teste da GPU no modo Turbo da ASUS: ventoinhas no máximo de fábrica.
+
+    No v0.4.1 o teste rodou no modo do perfil ativo (Equilibrado), a GPU bateu
+    87 °C e a busca parou cedo (+90 MHz em vez de +300). O Turbo é um modo
+    de fábrica; a curva da CPU depois troca para o modo Equilibrado.
+    """
+    from .asus import MODE_TURBO, open_asus
+    from .diagnostics import load_capabilities
+
+    if not (load_capabilities() or {}).get("asus_modos", True):
+        return
+    asus = open_asus()
+    if asus is None:
+        return
+    try:
+        if asus.mode_supported() and asus.set_mode(MODE_TURBO):
+            log("Modo Turbo da ASUS durante o teste da GPU (ventoinhas no máximo de fábrica).")
+    except Exception:
+        pass
+    finally:
+        asus.close()
 
 
 def _ensure_gpu_on(log: Log, holder=None) -> None:
@@ -592,6 +620,7 @@ def validate_cpu(prof: profiles.Profile, fast: bool, log: Log) -> dict:
     before = read_temp()
     meter = CpuPowerMeter()
     watts: list[float] = []
+    temps: list[float] = []
     stop = threading.Event()
 
     def sample():
@@ -600,12 +629,19 @@ def validate_cpu(prof: profiles.Profile, fast: bool, log: Log) -> dict:
             w = meter.read_w()
             if w:
                 watts.append(w)
+            if asus is not None:      # temperatura DURANTE a carga (depois ela cai em 1 s)
+                try:
+                    t = asus.cpu_temp()
+                    if t:
+                        temps.append(t)
+                except Exception:
+                    pass
             stop.wait(1)
 
     threading.Thread(target=sample, daemon=True).start()
-    res = run_cpu_stress(seconds)
+    res = run_cpu_stress(seconds, rounds=100_000)
     stop.set()
-    after = read_temp()
+    after = max(temps) if temps else read_temp()
     if asus is not None:
         asus.close()
     # O sensor ACPI de muitos notebooks devolve um valor fixo: se não mudou

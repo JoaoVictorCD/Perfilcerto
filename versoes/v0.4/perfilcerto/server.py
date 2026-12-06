@@ -29,6 +29,7 @@ from . import __version__, benchmark, diagnostics, engine, profiles, sysinfo
 from .safety import LIMITS
 
 UI_FILE = os.path.join(os.path.dirname(__file__), "ui", "index.html")
+RENDER_FILE = os.path.join(os.path.dirname(__file__), "ui", "render.html")
 
 # Faixas da barra de progresso por fase (início, fim) em %
 PHASES = {"baseline": (0, 4), "core": (4, 40), "mem": (40, 66), "confirm": (66, 75),
@@ -144,6 +145,8 @@ class Api:
         self.close_at: float | None = None     # quando a janela avisou que fechou
         self.tray = None
         self.open_window = lambda: None
+        self.url: str | None = None           # endereço da janela (com o token)
+        self._render: dict | None = None      # teste 3D em andamento
 
     @property
     def nvml(self):
@@ -234,7 +237,7 @@ class Api:
         def work():
             try:
                 rep = benchmark.run(todos, self.job.log, on_event, self._bench_cancel.is_set, demo=self.demo,
-                                    gpu=self.gpu)
+                                    gpu=self.gpu, render=None if self.demo else self.render_test)
                 self.bench.update(estado="concluido" if rep.get("resultado") == "ok" else rep.get("resultado"),
                                   mensagem=rep.get("mensagem"), relatorio=rep.get("id"))
             except Exception as exc:
@@ -365,6 +368,34 @@ class Api:
             windows.remove_startup()
         return {"ok": True}
 
+    # -- teste 3D da pontuação ------------------------------------------
+    def render_test(self, seconds: float) -> dict | None:
+        """Abre a janela do teste 3D e espera o resultado (None = não respondeu)."""
+        if self.demo or not self.url or sys.platform != "win32":
+            return None
+        nonce = secrets.token_hex(8)
+        ev = threading.Event()
+        self._render = {"id": nonce, "event": ev, "result": None}
+        base, token = self.url.split("?")[0], self.url.split("t=")[1]
+        open_render_window(f"{base}render?t={token}&id={nonce}&s={int(seconds)}&w=5")
+        end = time.monotonic() + 2 * (seconds + 5) + 90
+        while time.monotonic() < end and not ev.is_set() and not self._bench_cancel.is_set():
+            ev.wait(1)
+        r, self._render = self._render, None
+        return r["result"] if r and ev.is_set() else None
+
+    def render_result(self, body: dict) -> dict:
+        r = self._render
+        if not r or body.get("id") != r["id"]:
+            return {"ok": False}
+        r["result"] = {k: v for k, v in body.items() if k != "id"}
+        r["event"].set()
+        return {"ok": True}
+
+    def render_continue(self, rid: str) -> dict:
+        r = self._render
+        return {"continuar": bool(r and rid == r["id"] and not self._bench_cancel.is_set())}
+
     def shutdown(self) -> None:
         if self.job.running:
             self.cancelar()
@@ -431,10 +462,18 @@ def make_handler(api: Api, token: str, port_ref: list):
                 with open(UI_FILE, encoding="utf-8") as fh:
                     html = fh.read()
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
+            if url.path == "/render":
+                if not secrets.compare_digest(parse_qs(url.query).get("t", [""])[0], token):
+                    return self._send(403, b"forbidden", "text/plain")
+                with open(RENDER_FILE, encoding="utf-8") as fh:
+                    html = fh.read()
+                return self._send(200, html.encode(), "text/html; charset=utf-8")
             if not self._authorized():
                 return self._json({"erro": "não autorizado"}, 403)
             if url.path == "/api/estado":
                 return self._json(api.estado())
+            if url.path == "/api/render-continuar":
+                return self._json(api.render_continue(parse_qs(url.query).get("id", [""])[0]))
             if url.path == "/api/sistema":
                 return self._json(api.sistema())
             if url.path == "/api/relatorios":
@@ -464,6 +503,8 @@ def make_handler(api: Api, token: str, port_ref: list):
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
                     return self._json(api.inicializacao(bool(body.get("ativar"))))
+                if path == "/api/render-resultado":
+                    return self._json(api.render_result(body))
                 if path == "/api/eco":
                     return self._json(api.set_eco(bool(body.get("ativar"))))
                 if path == "/api/exportar":
@@ -513,6 +554,7 @@ def start_server(demo: bool):
     port_ref[0] = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port_ref[0]}/?t={token}"
+    api.url = url
     return api, server, url
 
 
@@ -554,6 +596,23 @@ def open_window(url: str) -> None:
                           "--disable-backgrounding-occluded-windows"])
     else:
         webbrowser.open(url)
+
+
+def open_render_window(url: str) -> None:
+    """Janela do teste 3D: perfil do Edge separado (para os parâmetros valerem)
+    e pedido explícito da placa de vídeo dedicada."""
+    edge = _find_edge()
+    if not edge:
+        webbrowser.open(url)
+        return
+    profile_dir = os.path.join(profiles.data_dir(), "janela-3d")
+    subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={profile_dir}",
+                      "--no-first-run", "--window-size=1280,760",
+                      "--force_high_performance_gpu", "--ignore-gpu-blocklist",
+                      "--disable-features=Translate",
+                      "--disable-background-timer-throttling",
+                      "--disable-renderer-backgrounding",
+                      "--disable-backgrounding-occluded-windows"])
 
 
 def _ask_running_instance(show: bool) -> bool:

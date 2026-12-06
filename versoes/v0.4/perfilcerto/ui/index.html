@@ -203,8 +203,8 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
             <li>A tela pode piscar: é o driver reiniciando, faz parte do teste.</li>
             <li>Se o PC travar, reinicie e abra de novo: o teste continua de onde parou.</li>
             <li>Duração: 35 a 60 min (rápido: cerca de metade). Não use o PC.</li>
-            <li>No fim, a curva da CPU define o limite da CPU no Equilibrado.</li>
-            <li>Voltagem e limites de temperatura não são alterados; a potência só pode ser reduzida.</li>
+            <li>No fim, a curva da CPU escolhe a preferência de energia da CPU no Equilibrado.</li>
+            <li>Voltagem, potência e limites de temperatura não são alterados. O teste da GPU roda no modo Turbo da ASUS (ventoinhas no máximo de fábrica).</li>
           </ul>
         </div>
         <div class="pb" style="border-top:1px solid var(--line)">
@@ -258,8 +258,8 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <tbody id="effRows"><tr><td colspan="7" class="note">Aparece depois dos testes de clock.</td></tr></tbody></table>
     </div>
     <div class="panel">
-      <div class="ph"><span>Curva de eficiência da CPU</span><span class="id">define o limite da CPU no Equilibrado</span></div>
-      <table><thead><tr><th>Limite</th><th>Clock médio</th><th>Desempenho</th><th>Consumo</th><th>Temp.</th><th>Desempenho / W</th><th style="width:24%"></th></tr></thead>
+      <div class="ph"><span>Curva de eficiência da CPU</span><span class="id">define a preferência de energia do Equilibrado</span></div>
+      <table><thead><tr><th>Ajuste</th><th>Clock médio</th><th>Desempenho</th><th>Consumo</th><th>Temp.</th><th>Desempenho / W</th><th style="width:24%"></th></tr></thead>
       <tbody id="cpuEffRows"><tr><td colspan="7" class="note">Aparece no fim da otimização.</td></tr></tbody></table>
     </div>
   </section>
@@ -343,7 +343,8 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
         <div class="ph"><span>Como funciona</span><span class="id">sem ranking por enquanto</span></div>
         <div class="pb">
           <ul class="brief">
-            <li>Mede GPU (GFLOPS), memória de vídeo (GB/s) e CPU em todos os núcleos e em um núcleo.</li>
+            <li>Mede GPU (GFLOPS), memória de vídeo (GB/s), CPU em todos os núcleos e em um núcleo.</li>
+            <li>Teste 3D: abre uma janela que desenha uma paisagem e 23 milhões de triângulos em 1920×1080 e mede os FPS (não mexa nela).</li>
             <li>1000 pontos = valor de referência de cada medição; a nota geral é a média geométrica.</li>
             <li>Eficiência: pontos por watt da GPU e da CPU.</li>
             <li>Compare os três perfis ou acompanhe o notebook ao longo do tempo.</li>
@@ -352,8 +353,8 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
           </ul>
         </div>
         <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
-          <button class="btn pri" id="btnBenchAll">Comparar os 3 perfis (~6 min)</button>
-          <button class="btn" id="btnBenchOne">Medir perfil atual (~1,5 min)</button>
+          <button class="btn pri" id="btnBenchAll">Comparar os 3 perfis (~12 min)</button>
+          <button class="btn" id="btnBenchOne">Medir perfil atual (~3 min)</button>
           <button class="btn danger" id="btnBenchStop" disabled>Cancelar</button></div>
           <div class="note" id="benchStatus" style="margin-top:10px"></div></div>
       </div>
@@ -365,8 +366,8 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
     </div>
     <div class="panel">
       <div class="ph"><span>Resultado</span><span class="id" id="benchMsg"></span></div>
-      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:18%"></th><th>GPU</th><th>Memória</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
-      <tbody id="benchRows"><tr><td colspan="11" class="note">Rode uma medição.</td></tr></tbody></table>
+      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:18%"></th><th>GPU</th><th>Memória</th><th>3D paisagem</th><th>3D geom.</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
+      <tbody id="benchRows"><tr><td colspan="13" class="note">Rode uma medição.</td></tr></tbody></table>
       <div class="pb note" style="border-top:1px solid var(--line)"><span class="warn">▲</span> peça no limite de temperatura durante a medida: ali quem manda é a refrigeração, não o perfil.</div>
     </div>
   </section>
@@ -392,7 +393,7 @@ const CAPS = {otimizacao_gpu:"Otimização da GPU", limite_clock_gpu:"Limite de 
   perfis_cpu:"Perfis de CPU", monitor_gpu:"Monitor da GPU", monitor_cpu:"Monitor da CPU",
   temperatura_cpu:"Temperatura da CPU", consumo_cpu:"Consumo da CPU", bandeja:"Ícone na bandeja",
   inicializacao:"Iniciar com o Windows", asus_acpi:"Interface ASUS", asus_modos:"Modo da ASUS junto com o perfil",
-  asus_potencia:"Limite de potência da CPU (ASUS)", asus_eco_gpu:"Desligar a placa dedicada (ASUS)"};
+  asus_eco_gpu:"Desligar a placa dedicada (ASUS)"};
 const REASON = {"erro-calculo":"Erro de cálculo","erro-memoria":"Erro de memória",driver:"Queda do driver",
   banda:"Queda de banda",temperatura:"Temperatura"};
 const JOB = {parado:"Parada",rodando:"Rodando",concluido:"Concluída",cancelado:"Cancelada",erro:"Erro"};
@@ -532,14 +533,15 @@ function renderEff(points, tbody) {
 }
 
 // Curva da CPU (Otimização e Relatórios)
-const cpuLimit = (v, kind) => !v ? "Sem limite" : kind === "potencia" ? v + " W" : v + " MHz";
+const cpuLimit = (v, kind, epp) => kind === "referencia" ? "EPP " + (epp ?? "") + " (partida)"
+  : kind === "epp" ? (v ? "EPP " + v : "Partida") : !v ? "Sem limite" : kind === "potencia" ? v + " W" : v + " MHz";
 function renderCpuEff(points, tbody) {
   if (!points || !points.length) return;
   const ref = points.find(p => !p.limite);
   const eff = p => p.rate && p.watts ? p.rate / p.watts : null;
   const maxEff = Math.max(...points.map(p => eff(p) || 0), 0);
   const html = points.map(p => { const e = eff(p), w = e && maxEff ? Math.round(100 * e / maxEff) : 0;
-    return `<tr><td>${cpuLimit(p.limite, p.medida)}</td><td>${p.mhz ? p.mhz + " MHz" : "—"}</td>
+    return `<tr><td>${cpuLimit(p.limite, p.medida, p.epp)}</td><td>${p.mhz ? p.mhz + " MHz" : "—"}</td>
       <td>${ref && p.rate ? (100 * p.rate / ref.rate).toFixed(0) + " %" : "—"}</td>
       <td>${p.watts != null ? Math.round(p.watts) + " W" : "—"}</td><td class="${tempCls(p.temp)}">${p.temp ? p.temp + " °C" : "—"}</td>
       <td>${e != null ? e.toFixed(3) : "—"}</td><td><div class="bar"><div style="width:${w}%"></div></div></td></tr>`; }).join("");
@@ -572,7 +574,6 @@ function renderProfiles(st) {
       <tr><td>Clock máx. da GPU</td><td>${p.gpu_clock_cap_mhz ? p.gpu_clock_cap_mhz + " MHz" : "Sem limite"}</td></tr>
       <tr><td>Offsets da GPU</td><td>+${p.core_offset} / +${p.mem_offset} MHz</td></tr>
       <tr><td>Modo da ASUS</td><td>${p.asus_mode == null ? "—" : ASUSMODE[p.asus_mode]}${st.capacidades && !st.capacidades.asus_modos ? " (indisponível)" : ""}</td></tr>
-      <tr><td>Limite da CPU</td><td>${p.cpu_pl1_w ? `${p.cpu_pl1_w} W (picos até ${p.cpu_pl2_w} W)` : p.cpu_freq_cap_mhz ? p.cpu_freq_cap_mhz + " MHz" : "De fábrica"}</td></tr>
       <tr><td>Placa dedicada</td><td>${k === "economia" && eco.ligado_no_economia ? "Desligada (modo Eco)" : "Ligada"}</td></tr></table>
       <div class="foot"><button class="btn ${on ? "" : "pri"}" data-perfil="${k}" ${on || running ? "disabled" : ""}>${on ? "Ativo" : "Ativar"}</button></div></div>`;
   }).join("");
@@ -606,6 +607,8 @@ function benchRows(list) {
     return `<tr><td>${esc(r.rotulo)}</td><td style="font-weight:600">${r.total}</td>
       <td><div class="bar"><div style="width:${Math.round(100 * r.total / max)}%"></div></div></td>
       <td>${b.gpu_desligada ? "desligada" : cell("gpu_gflops", "GFLOPS")}</td><td>${cell("mem_gbs", "GB/s")}</td>
+      <td${b.erro_3d || b.render_integrada ? ` title="${esc(b.erro_3d || "rodou em outra placa: " + b.render_gpu)}"` : ""}>${b.render_cena_fps != null ? cell("render_cena_fps", "FPS") : b.erro_3d || b.render_integrada ? '<span class="warn">falhou</span>' : "—"}</td>
+      <td>${cell("render_geo_fps", "FPS")}</td>
       <td>${cell("cpu_multi_mips", "M/s")}</td><td>${cell("cpu_single_mips", "M/s")}</td>
       <td>${b.gpu_w ?? "—"}${hot("limite_termico_gpu")}</td><td>${b.cpu_w ?? "—"}${hot("limite_termico_cpu")}</td>
       <td>${r.gpu_pontos_por_w ?? "—"}</td><td>${r.cpu_pontos_por_w ?? "—"}</td></tr>`; }).join("");
@@ -735,7 +738,7 @@ async function showReport(id) {
     $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Pontuação ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
       <div class="pb row"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button><span class="note">${esc(d.mensagem || "")}</span></div>
       <div class="msg" id="repExportMsg" hidden style="margin:0 12px 12px"></div>
-      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:14%"></th><th>GPU</th><th>Memória</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
+      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:14%"></th><th>GPU</th><th>Memória</th><th>3D paisagem</th><th>3D geom.</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
       <tbody>${benchRows(d.resultados || [])}</tbody></table></div>`;
     return;
   }
@@ -766,7 +769,7 @@ async function showReport(id) {
     ${d.eficiencia && d.eficiencia.pontos && d.eficiencia.pontos.length ? `<div class="panel"><div class="ph"><span>Curva de eficiência</span><span class="id">${esc(d.eficiencia.motivo || "")}</span></div>
     <table><thead><tr><th>Limite</th><th>Clock</th><th>Desemp.</th><th>Consumo</th><th>Desemp./W</th><th style="width:24%"></th><th>Resultado</th></tr></thead><tbody id="repEff"></tbody></table></div>` : ""}
     ${d.eficiencia_cpu && d.eficiencia_cpu.pontos && d.eficiencia_cpu.pontos.length ? `<div class="panel"><div class="ph"><span>Curva da CPU</span><span class="id">${esc(d.eficiencia_cpu.motivo || "")}</span></div>
-    <table><thead><tr><th>Limite</th><th>Clock médio</th><th>Desemp.</th><th>Consumo</th><th>Temp.</th><th>Desemp./W</th><th style="width:20%"></th></tr></thead><tbody id="repCpuEff"></tbody></table></div>` : ""}
+    <table><thead><tr><th>Ajuste</th><th>Clock médio</th><th>Desemp.</th><th>Consumo</th><th>Temp.</th><th>Desemp./W</th><th style="width:20%"></th></tr></thead><tbody id="repCpuEff"></tbody></table></div>` : ""}
     <div class="panel"><div class="ph"><span>Passos</span><span class="id">${(d.passos || []).length}</span></div>
     <table><thead><tr><th>Fase</th><th>Núcleo</th><th>Memória</th><th>Temp.</th><th>Banda</th><th>Resultado</th></tr></thead><tbody>${steps}</tbody></table></div>`;
   if ($("repEff")) renderEff(d.eficiencia.pontos, $("repEff"));

@@ -131,16 +131,6 @@ def chk_asus_modes(ctx):
                 "Feche o G-Helper ou o Armoury Crate para eles não trocarem o modo por conta própria.")
 
 
-def chk_asus_power(ctx):
-    if getattr(ctx, "asus", None) is None:
-        return NA, "Sem interface da ASUS: o Equilibrado usa o limite de clock do Windows."
-    if not ctx.asus.power_limits_supported():
-        return AVISO, ("A BIOS não aceita limites de potência da CPU: o Equilibrado usa o limite "
-                       "de clock do Windows.")
-    return OK, ("A BIOS aceita limites de potência da CPU (só leitura agora; a otimização mede "
-                "se ela respeita o limite antes de usar).")
-
-
 def chk_asus_eco(ctx):
     from . import gpu_eco
     if getattr(ctx, "asus", None) is None:
@@ -388,7 +378,6 @@ CHECKS: list[tuple[str, str, Callable, str]] = [
     ("Sistema", "Interface ASUS (ACPI)", chk_asus_acpi, "módulo ASUS"),
     ("Sistema", "Sensores da ASUS", chk_asus_temp, "temperatura real da CPU, ventoinhas"),
     ("Sistema", "Modos da ASUS", chk_asus_modes, "modo da ASUS junto com o perfil"),
-    ("Sistema", "Limites de potência da ASUS", chk_asus_power, "limite da CPU no Equilibrado"),
     ("Sistema", "Modo Eco da GPU (ASUS)", chk_asus_eco, "desligar a placa dedicada no Economia"),
     ("Processador", "Identificação", chk_cpu_name, "perfis de CPU"),
     ("Processador", "Contadores de uso e clock", chk_pdh, "Monitor"),
@@ -425,7 +414,6 @@ def capabilities(checks: list[Check]) -> dict:
         "inicializacao": usable("Inicialização com o Windows"),
         "asus_acpi": ok("Interface ASUS (ACPI)"),
         "asus_modos": ok("Modos da ASUS"),
-        "asus_potencia": ok("Limites de potência da ASUS"),
         "asus_eco_gpu": ok("Modo Eco da GPU (ASUS)"),
     }
 
