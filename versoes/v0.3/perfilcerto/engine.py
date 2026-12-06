@@ -1,0 +1,533 @@
+"""Operações do PerfilCerto, sem interface.
+
+A janela (server.py), o modo texto (app.py) e o ícone da bandeja (tray.py)
+chamam as mesmas funções daqui. Nada neste arquivo pergunta coisas ao
+usuário: as confirmações ficam por conta de cada interface.
+
+Cada otimização cria uma pasta própria em
+%LOCALAPPDATA%\\PerfilCerto\\relatorios\\AAAA-MM-DD_HHMMSS\\ com:
+  relatorio.json  - tudo o que aconteceu (lido pela aba Relatórios)
+  relatorio.txt   - o mesmo em texto simples
+  log.txt         - o registro completo da execução
+O relatorio.json é regravado a cada passo: mesmo que o PC trave ou a janela
+seja fechada, o que foi feito até ali fica salvo.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import shutil
+import sys
+import time
+from typing import Callable
+
+from . import __version__, profiles, windows
+from .safety import LIMITS
+
+Log = Callable[[str], None]
+Event = Callable[[dict], None]
+
+
+def reports_dir() -> str:
+    path = os.path.join(profiles.data_dir(), "relatorios")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def open_nvml(log: Log = print):
+    from .nvml import Nvml
+    try:
+        return Nvml()
+    except Exception as exc:  # sem NVIDIA, driver antigo, etc.
+        log(f"GPU NVIDIA não encontrada ({exc}).")
+        return None
+
+
+def driver_major(version: str) -> int:
+    try:
+        return int(version.split(".")[0])
+    except ValueError:
+        return 0
+
+
+# ----------------------------------------------------------------------
+# Relatórios
+class RunReport:
+    """Relatório de uma execução, gravado aos poucos."""
+
+    def __init__(self, kind: str):
+        self.started = dt.datetime.now()
+        self.id = self.started.strftime("%Y-%m-%d_%H%M%S")
+        self.folder = os.path.join(reports_dir(), self.id)
+        os.makedirs(self.folder, exist_ok=True)
+        self.data: dict = {
+            "id": self.id, "tipo": kind, "versao": __version__,
+            "inicio": self.started.isoformat(timespec="seconds"),
+            "resultado": "em-andamento", "passos": [],
+        }
+        self._log = open(os.path.join(self.folder, "log.txt"), "a", encoding="utf-8")
+        self.save()
+
+    def log(self, msg: str) -> None:
+        if not self._log.closed:
+            self._log.write(f"[{dt.datetime.now():%H:%M:%S}] {msg}\n")
+            self._log.flush()
+
+    def save(self) -> None:
+        """Grava o estado atual (chamado a cada passo)."""
+        self.data["duracao_min"] = round((dt.datetime.now() - self.started).total_seconds() / 60, 1)
+        tmp = os.path.join(self.folder, "relatorio.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(self.data, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, os.path.join(self.folder, "relatorio.json"))
+        with open(os.path.join(self.folder, "relatorio.txt"), "w", encoding="utf-8") as fh:
+            fh.write(report_text(self.data))
+
+    def finish(self, profs: dict | None = None) -> None:
+        self.data["fim"] = dt.datetime.now().isoformat(timespec="seconds")
+        if profs:
+            self.data["perfis"] = {k: vars(v) for k, v in profs.items()}
+        self.save()
+        self._log.close()
+
+
+def report_text(d: dict) -> str:
+    lines = [
+        f"Relatório do PerfilCerto {d.get('versao')} - {d.get('inicio')}",
+        f"Duração: {d.get('duracao_min', '?')} min",
+        f"GPU: {d.get('gpu', '?')} (driver {d.get('driver', '?')})",
+        f"Resultado: {d.get('resultado')}",
+    ]
+    if d.get("mensagem"):
+        lines.append(d["mensagem"])
+    if "limite_nucleo" in d:
+        lines += [
+            f"Maior offset aprovado: núcleo +{d['limite_nucleo']} MHz, memória +{d['limite_memoria']} MHz",
+            f"Usado (com margem): núcleo +{d.get('final_nucleo', 0)} MHz, memória +{d.get('final_memoria', 0)} MHz",
+        ]
+    ef = d.get("eficiencia")
+    if ef and ef.get("pontos"):
+        lines += ["", "Varredura de eficiência da GPU:",
+                  "  limite      clock    desempenho   consumo   desempenho/W   resultado"]
+        ref = next((p for p in ef["pontos"] if p["frac"] == 1.0 and p["ok"] and p["rate"]), None)
+        for p in ef["pontos"]:
+            cap = f"{p['cap']} MHz" if p["cap"] else "sem limite"
+            if p["ok"]:
+                perf = f"{100 * p['rate'] / ref['rate']:>6.1f} %" if ref else "     - "
+                eff = f"{p['rate'] / p['watts']:>8.3f}" if p["watts"] else "       -"
+                lines.append(f"  {cap:<11} {p['clock']:>5} MHz  {perf}   "
+                             f"{p['watts']:>5.1f} W   {eff}       ok")
+            else:
+                lines.append(f"  {cap:<11} {p['clock']:>5} MHz        -          -          -          FALHOU ({p['reason']})")
+        if ef.get("motivo"):
+            lines.append(f"  {ef['motivo']}")
+    if d.get("perfis"):
+        lines += ["", "Perfis:"]
+        for key, p in d["perfis"].items():
+            cap = f"clock máx. {p['gpu_clock_cap_mhz']} MHz" if p.get("gpu_clock_cap_mhz") else "sem limite de clock"
+            lines.append(f"  {profiles.DISPLAY.get(key, key)}: turbo modo {p['boost_mode']}, EPP {p.get('epp', '-')}, "
+                         f"GPU núcleo +{p['core_offset']}, memória +{p['mem_offset']}, {cap}")
+    if d.get("cpu"):
+        c = d["cpu"]
+        temp = c.get("temp_depois")
+        temp_txt = "sensor indisponível" if not c.get("temp_confiavel", True) or temp is None else f"{temp} °C"
+        lines += ["", f"CPU: {c['nucleos']} núcleos lógicos, {'sem erros' if c['ok'] else 'COM ERROS'}, "
+                      f"temperatura {temp_txt}"]
+        if c.get("potencia_w"):
+            lines.append(f"  Consumo do processador sob carga: {c['potencia_w']} W")
+    lines += ["", "Passos testados:"]
+    for s in d.get("passos", []):
+        status = "ok" if s["ok"] else f"FALHOU ({s['reason']})"
+        band = f"{s['bandwidth_gbps']:.0f} GB/s" if s.get("bandwidth_gbps") else "-"
+        lines.append(f"  {s['fase']:<9} núcleo +{s['core']:<4} memória +{s['mem']:<4} "
+                     f"{s['max_gpu_temp']:>3} °C  {band:>9}  {status}")
+    return "\n".join(lines) + "\n"
+
+
+def migrate_legacy_report() -> None:
+    """Move o relatório da v0.1 (que ficava solto na pasta principal) para o histórico."""
+    root = profiles.data_dir()
+    old_json = os.path.join(root, "relatorio.json")
+    if not os.path.exists(old_json):
+        return
+    try:
+        with open(old_json, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return
+    when = dt.datetime.fromtimestamp(os.path.getmtime(old_json))
+    rid = when.strftime("%Y-%m-%d_%H%M%S")
+    folder = os.path.join(reports_dir(), rid)
+    os.makedirs(folder, exist_ok=True)
+    d.setdefault("versao", "0.1.0")
+    d.update(id=rid, tipo="otimizacao", inicio=d.get("data") or when.isoformat(timespec="seconds"))
+    with open(os.path.join(folder, "relatorio.json"), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, indent=2, ensure_ascii=False)
+    old_txt = os.path.join(root, "relatorio.txt")
+    if os.path.exists(old_txt):
+        shutil.move(old_txt, os.path.join(folder, "relatorio.txt"))
+    os.remove(old_json)
+
+
+def list_reports() -> list[dict]:
+    migrate_legacy_report()
+    out = []
+    for name in sorted(os.listdir(reports_dir()), reverse=True):
+        path = os.path.join(reports_dir(), name, "relatorio.json")
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        out.append({k: d.get(k) for k in ("id", "inicio", "duracao_min", "resultado",
+                                          "final_nucleo", "final_memoria", "gpu", "versao")})
+    return out
+
+
+def load_report(report_id: str) -> dict | None:
+    if not report_id.replace("-", "").replace("_", "").isdigit():
+        return None  # só nomes no formato AAAA-MM-DD_HHMMSS
+    path = os.path.join(reports_dir(), report_id, "relatorio.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def open_reports_folder() -> None:
+    if sys.platform == "win32":
+        os.startfile(reports_dir())  # type: ignore[attr-defined]
+
+
+# ----------------------------------------------------------------------
+# Varredura de eficiência
+def choose_caps(points: list[dict], min_perf: float = LIMITS.balanced_min_perf) -> tuple[int, int, str]:
+    """Escolhe os limites de clock do Economia e do Equilibrado.
+
+    points: [{"cap", "frac", "ok", "rate", "watts"}], frac 1.0 = sem limite.
+    Devolve (cap_economia, cap_equilibrado, explicação). 0 = sem limite.
+
+    - Equilibrado: entre os pontos que entregam pelo menos `min_perf` do
+      desempenho máximo, o de maior desempenho por watt. Empate: o mais rápido.
+    - Economia: o menor limite que passou no teste (menor consumo estável).
+    """
+    ok = [p for p in points if p["ok"] and p["rate"] > 0 and p["watts"] > 0]
+    ref = next((p for p in ok if p["frac"] == 1.0), None)
+    if ref is None:
+        return 0, 0, "Sem medição no clock máximo: limites calculados por regra."
+    for p in ok:
+        p["perf_pct"] = round(100 * p["rate"] / ref["rate"], 1)
+        p["eff"] = round(p["rate"] / p["watts"], 4)
+    good = [p for p in ok if p["rate"] >= min_perf * ref["rate"]]
+    best = max(good, key=lambda p: (round(p["eff"], 4), p["frac"]))
+    eco = min(ok, key=lambda p: p["frac"])
+    return (eco["cap"] if eco["frac"] < 1.0 else 0,
+            best["cap"] if best["frac"] < 1.0 else 0,
+            f"Equilibrado: {best['perf_pct']:.0f}% do desempenho máximo com "
+            f"{100 * best['watts'] / ref['watts']:.0f}% do consumo.")
+
+
+def efficiency_sweep(backend, core: int, mem: int, fmax: int, seconds: float,
+                     log: Log, on_event: Event, should_stop: Callable[[], bool]) -> dict:
+    """Mede desempenho e consumo da GPU em vários limites de clock."""
+    from .nvml import NvmlError
+
+    fracs = LIMITS.sweep_fractions
+    points = []
+    log(f"Varredura de eficiência: {len(fracs)} limites de clock, {seconds:.0f} s cada "
+        f"(clock máximo medido: {fmax} MHz).")
+    backend.apply(core, mem)
+    for i, frac in enumerate(fracs):
+        if should_stop():
+            break
+        cap = 0 if frac == 1.0 else int(fmax * frac)
+        on_event({"tipo": "teste", "fase": "eficiencia", "core": core, "mem": mem,
+                  "segundos": seconds, "cap": cap, "indice": i, "total": len(fracs)})
+        log(f"Testando limite {'sem limite' if not cap else f'{cap} MHz'}...")
+        try:
+            out = backend.measure(cap, seconds)
+        except NvmlError as exc:
+            log(f"  A GPU não aceita limitar o clock ({exc}). Usando limites por regra.")
+            backend.apply(0, 0)
+            return {"pontos": points, "suportado": False,
+                    "motivo": "A GPU não aceitou limitar o clock; limites calculados por regra."}
+        p = {"frac": frac, "cap": cap, "ok": out.ok, "reason": out.reason, "clock": out.max_core_mhz,
+             "rate": out.alu_rate, "watts": out.avg_power_w, "temp": out.max_gpu_temp}
+        points.append(p)
+        if not out.ok and out.reason == "driver":
+            backend.recover()
+            backend.apply(core, mem)
+        on_event({"tipo": "ponto", **p})
+    backend.apply(0, 0)
+    eco, bal, why = choose_caps(points)
+    log("  " + why)
+    return {"pontos": points, "suportado": True, "economia_cap": eco, "equilibrado_cap": bal, "motivo": why}
+
+
+# ----------------------------------------------------------------------
+def optimize(fast: bool, log: Log, on_event: Event | None = None,
+             should_stop: Callable[[], bool] | None = None, backend_factory=None,
+             demo: bool = False) -> dict:
+    """Roda a otimização completa e devolve o relatório.
+
+    `backend_factory(log)` permite trocar o hardware real por um simulado
+    (modo demonstração). Ele devolve (backend, nvml_ou_None, max_clock, nome, driver).
+    Com `demo=True` nada é alterado no Windows (planos de energia, CPU, GPU).
+    """
+    from .tuner import Checkpoint, Tuner
+
+    report = RunReport("otimizacao")
+    should_stop = should_stop or (lambda: False)
+    outer_event = on_event or (lambda e: None)
+
+    def _log(msg: str) -> None:
+        report.log(msg)
+        log(msg)
+
+    def _event(e: dict) -> None:
+        if e["tipo"] == "passo":
+            report.data["passos"].append({k: v for k, v in e.items() if k != "tipo"})
+            report.save()
+        elif e["tipo"] == "ponto":
+            report.data.setdefault("eficiencia", {"pontos": []})["pontos"].append(
+                {k: v for k, v in e.items() if k != "tipo"})
+            report.save()
+        outer_event(e)
+
+    profs = None
+    backend = None
+    try:
+        setup = (backend_factory or _real_backend)(_log)
+        if setup is None:
+            report.data["resultado"] = "sem-gpu"
+            report.data["mensagem"] = "Sem GPU NVIDIA compatível: só os perfis de CPU foram criados."
+            profs = profiles.build_profiles(0, 0, 0, 0)
+            _keep_guids(profs)
+            if not demo:
+                for w in profiles.ensure_schemes(profs):
+                    _log(w)
+            profiles.save_profiles(profs, {"perfil_ativo": "equilibrado"})
+            return report.data
+        backend, nvml, max_clock, name, drv = setup
+        report.data.update({"gpu": name, "driver": drv, "rapido": fast})
+        report.save()
+
+        if hasattr(backend, "stress_engine"):
+            backend.stress_engine.stop_check = should_stop
+        elif hasattr(backend, "stop_check"):
+            backend.stop_check = should_stop
+
+        cp = Checkpoint(os.path.join(profiles.data_dir(), "checkpoint.json"))
+        tuner = Tuner(backend, cp, LIMITS,
+                      step_seconds=30 if fast else 60, confirm_seconds=180 if fast else 300,
+                      log=_log, on_event=_event, should_stop=should_stop)
+        t0 = time.monotonic()
+        result = tuner.run()
+        _log(f"Ajuste terminado em {(time.monotonic() - t0) / 60:.0f} min: {result.status}")
+        if result.message:
+            _log(result.message)
+        report.data.update({
+            "resultado": result.status, "mensagem": result.message,
+            "limite_nucleo": result.core_limit, "limite_memoria": result.mem_limit,
+            "passos": result.steps,
+        })
+        if result.status == "cancelado":
+            report.data.update({"final_nucleo": 0, "final_memoria": 0})
+            return report.data
+        if result.status in ("instavel-de-fabrica", "sem-suporte"):
+            core, mem = 0, 0
+        else:
+            core, mem = result.core_final, result.mem_final
+        report.data.update({"final_nucleo": core, "final_memoria": mem})
+        report.save()
+
+        # Varredura de eficiência (define Economia e Equilibrado)
+        fmax = max([s.get("max_core_mhz", 0) for s in result.steps
+                    if s["ok"] and s["core"] == core] or [0]) or max_clock
+        sweep = {"pontos": [], "suportado": False, "motivo": "Varredura não executada."}
+        if result.status in ("ok", "sem-suporte") and fmax:
+            outer_event({"tipo": "fase", "fase": "eficiencia"})
+            sweep = efficiency_sweep(backend, core, mem, fmax,
+                                     (15 if fast else LIMITS.sweep_seconds), _log, _event, should_stop)
+        if should_stop():
+            report.data.update(resultado="cancelado", mensagem="Teste cancelado durante a varredura.")
+            return report.data
+        report.data["eficiencia"] = sweep
+        eco_cap, bal_cap = sweep.get("economia_cap"), sweep.get("equilibrado_cap")
+        if not sweep.get("suportado") or eco_cap is None:
+            eco_cap, bal_cap = profiles.fallback_caps(max_clock)
+
+        profs = profiles.build_profiles(core, mem, eco_cap, bal_cap)
+        _keep_guids(profs)
+        outer_event({"tipo": "fase", "fase": "cpu"})
+        if demo:
+            report.data["cpu"] = {"ok": True, "nucleos": 16, "temp_antes": None, "temp_depois": None,
+                                  "temp_confiavel": False, "potencia_w": None}
+        else:
+            _log("Criando os planos de energia do Windows...")
+            for w in profiles.ensure_schemes(profs):
+                _log(w)
+            report.data["cpu"] = validate_cpu(profs["desempenho"], fast, _log)
+        profiles.save_profiles(profs, {"perfil_ativo": "equilibrado"})
+        if not demo:
+            for warn in profiles.apply_profile(profs["equilibrado"], nvml):
+                _log(warn)
+        cp.clear()
+        _log("Perfil Equilibrado ativado.")
+        return report.data
+    except Exception as exc:
+        report.data["resultado"] = "erro"
+        report.data["mensagem"] = f"{type(exc).__name__}: {exc}"
+        _log(f"ERRO: {exc}")
+        raise
+    finally:
+        if backend is not None and hasattr(backend, "stress_engine"):
+            backend.stress_engine.close()
+        report.log(f"Relatório salvo em {report.folder}")
+        report.finish(profs)
+        log(f"Relatório salvo em {report.folder}")
+
+
+def _keep_guids(profs: dict) -> None:
+    old = profiles.load_profiles() or {}
+    for key, prof in profs.items():  # reaproveita planos criados antes
+        if key in old:
+            prof.scheme_guid = old[key].scheme_guid
+
+
+def _real_backend(log: Log):
+    from .gpu_stress import GpuStress
+    from .hardware import HardwareBackend
+    from .nvml import NVML_CLOCK_GRAPHICS
+
+    nvml = open_nvml(log)
+    if nvml is None:
+        return None
+    name, drv = nvml.name(), nvml.driver_version()
+    log(f"GPU: {name} | driver {drv}")
+    if driver_major(drv) < 555:
+        raise RuntimeError("O ajuste de clock precisa do driver NVIDIA 555 ou mais novo.")
+    nvml.reset_all()
+    stress = GpuStress()
+    log("Calibrando o teste...")
+    stress.calibrate()
+    stress.make_reference()
+    backend = HardwareBackend(nvml, stress, log=log)
+    log(f"Limite de temperatura da GPU neste teste: {backend.temp_stop} °C")
+    return backend, nvml, nvml.max_clock_mhz(NVML_CLOCK_GRAPHICS), name, drv
+
+
+def validate_cpu(prof: profiles.Profile, fast: bool, log: Log) -> dict:
+    """Carga em todos os núcleos com o perfil Desempenho ativo."""
+    import threading
+
+    from .cpu_stress import run_cpu_stress
+    from .sensors import CpuPowerMeter
+
+    seconds = 60 if fast else 120
+    log(f"Validando a CPU no perfil Desempenho por {seconds} s...")
+    windows.activate_scheme(prof.scheme_guid)
+    before = windows.cpu_temperature_c()
+    meter = CpuPowerMeter()
+    watts: list[float] = []
+    stop = threading.Event()
+
+    def sample():
+        time.sleep(5)
+        while not stop.is_set():
+            w = meter.read_w()
+            if w:
+                watts.append(w)
+            stop.wait(1)
+
+    threading.Thread(target=sample, daemon=True).start()
+    res = run_cpu_stress(seconds)
+    stop.set()
+    after = windows.cpu_temperature_c()
+    # O sensor ACPI de muitos notebooks devolve um valor fixo: se não mudou
+    # com a CPU a 100%, ele não serve.
+    reliable = before is not None and after is not None and after - before >= 3 and after > 40
+    power = round(sum(watts) / len(watts), 1) if watts else None
+    log(f"  {res.workers} núcleos lógicos, {'sem erros' if res.ok else 'COM ERROS'}; "
+        f"temperatura {after if reliable else 'indisponível (sensor do Windows não confiável)'}; "
+        f"consumo {power if power else 'não disponível'} W")
+    if reliable and after >= LIMITS.cpu_temp_stop_c:
+        log("  A CPU ficou muito quente. Limpe as ventoinhas e use o perfil Equilibrado.")
+    return {"ok": res.ok, "nucleos": res.workers, "temp_antes": before, "temp_depois": after,
+            "temp_confiavel": reliable, "potencia_w": power}
+
+
+# ----------------------------------------------------------------------
+def active_profile() -> str | None:
+    try:
+        with open(profiles.config_path(), encoding="utf-8") as fh:
+            return json.load(fh).get("perfil_ativo")
+    except (OSError, ValueError):
+        return None
+
+
+def set_active(name: str) -> None:
+    try:
+        with open(profiles.config_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    data["perfil_ativo"] = name
+    with open(profiles.config_path(), "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+
+
+def apply_named(name: str, nvml=None, log: Log = print) -> list[str]:
+    profs = profiles.load_profiles()
+    if not profs:
+        return ["Ainda não há perfis. Rode a otimização primeiro."]
+    own = nvml is None
+    if own:
+        nvml = open_nvml(log)
+    warnings = profiles.apply_profile(profs[name], nvml)
+    set_active(name)
+    if own and nvml:
+        nvml.close()
+    return warnings
+
+
+def apply_saved() -> None:
+    name = active_profile()
+    if name:
+        apply_named(name)
+
+
+def restore(nvml=None) -> None:
+    own = nvml is None
+    if own:
+        nvml = open_nvml()
+    if nvml:
+        nvml.reset_all()
+        if own:
+            nvml.close()
+    profs = profiles.load_profiles()
+    if profs:
+        profiles.remove_schemes(profs)
+    windows.remove_startup()
+    try:
+        os.remove(profiles.config_path())
+    except OSError:
+        pass
+
+
+def python_gui_exe() -> str:
+    """pythonw.exe (sem janela de console) quando existir."""
+    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return pythonw if os.path.exists(pythonw) else sys.executable
+
+
+def run_script() -> str:
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "run.py"))
+
+
+def install_startup() -> None:
+    """Ao entrar no Windows: aplica o último perfil e mostra o ícone na bandeja."""
+    windows.install_startup(f'"{python_gui_exe()}" "{run_script()}" --bandeja')
