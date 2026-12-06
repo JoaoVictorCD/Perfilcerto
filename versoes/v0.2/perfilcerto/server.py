@@ -103,6 +103,8 @@ class Api:
             self.monitor = Monitor(self.nvml)
         self.monitor.start()
         self._sysinfo = None
+        self.last_seen: float | None = None   # último pedido da janela (monotonic)
+        self.close_at: float | None = None     # quando a janela avisou que fechou
 
     # -- leitura -------------------------------------------------------
     def estado(self) -> dict:
@@ -241,7 +243,10 @@ def make_handler(api: Api, token: str, port_ref: list):
             self._send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
         def _authorized(self) -> bool:
-            return self._host_ok() and secrets.compare_digest(self.headers.get("X-Token", ""), token)
+            ok = self._host_ok() and secrets.compare_digest(self.headers.get("X-Token", ""), token)
+            if ok:
+                api.last_seen = time.monotonic()
+            return ok
 
         def do_GET(self):
             url = urlparse(self.path)
@@ -286,6 +291,11 @@ def make_handler(api: Api, token: str, port_ref: list):
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
                     return self._json(api.inicializacao(bool(body.get("ativar"))))
+                if path == "/api/fechar":
+                    # A janela foi fechada. Se houver otimização, ela é cancelada com
+                    # segurança (GPU volta ao padrão) antes de o programa sair.
+                    api.close_at = time.monotonic()
+                    return self._json({"ok": True})
             except Exception as exc:
                 return self._json({"erro": str(exc)}, 500)
             return self._json({"erro": "não encontrado"}, 404)
@@ -313,6 +323,13 @@ def _find_edge() -> str | None:
     return shutil.which("msedge")
 
 
+# Tempo sem notícias da janela para considerar que ela foi fechada.
+# Precisa ser maior que 60 s: com a janela minimizada o navegador pode
+# segurar os pedidos por até um minuto.
+HEARTBEAT_TIMEOUT = 90
+FIRST_CONTACT_TIMEOUT = 60
+
+
 def run_gui(demo: bool) -> None:
     if demo:
         import tempfile
@@ -322,15 +339,33 @@ def run_gui(demo: bool) -> None:
     try:
         if edge:
             profile_dir = os.path.join(profiles.data_dir(), "janela")
-            proc = subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={profile_dir}",
-                                     "--no-first-run", "--window-size=1280,820",
-                                     "--disable-features=Translate"])
-            proc.wait()  # quando a janela fecha, o programa termina
+            # Não dá para esperar o processo do Edge terminar: aberto por um programa
+            # que roda como administrador, o Edge se reabre SEM privilégio e o
+            # processo original fecha na hora. Por isso o fim da janela é detectado
+            # pelo aviso de fechamento da página ou pela falta de pedidos.
+            subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={profile_dir}",
+                              "--no-first-run", "--window-size=1280,820",
+                              "--disable-features=Translate",
+                              "--disable-background-timer-throttling",
+                              "--disable-renderer-backgrounding"])
         else:
-            print(f"Abra no navegador: {url}")
             webbrowser.open(url)
-            while True:
-                time.sleep(1)
+        print("PerfilCerto aberto. Se a janela não aparecer, abra este endereço no navegador:")
+        print(url)
+        print("Feche a janela do PerfilCerto para encerrar.")
+        start = time.monotonic()
+        while True:
+            time.sleep(1)
+            now = time.monotonic()
+            # Fechou de verdade (e não só recarregou): nenhum pedido depois do aviso.
+            if api.close_at and now - api.close_at > 4 and (api.last_seen or 0) <= api.close_at + 0.5:
+                break
+            if api.last_seen is None:
+                if time.monotonic() - start > FIRST_CONTACT_TIMEOUT:
+                    print("A janela não se conectou. Abra o endereço acima no navegador.")
+                    start = time.monotonic()  # continua esperando
+            elif time.monotonic() - api.last_seen > HEARTBEAT_TIMEOUT and not api.job.running:
+                break
     except KeyboardInterrupt:
         pass
     finally:

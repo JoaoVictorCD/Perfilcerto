@@ -505,6 +505,12 @@ async function showReport(id) {
     <table><thead><tr><th>Fase</th><th>Núcleo</th><th>Memória</th><th>Temp.</th><th>Banda</th><th>Resultado</th></tr></thead><tbody>${steps}</tbody></table></div>`;
 }
 
+// Avisa o programa quando a janela é fechada (recarregar a página também avisa,
+// mas o programa só encerra se nenhum pedido chegar logo em seguida).
+window.addEventListener("pagehide", () => {
+  try { fetch("/api/fechar", {method: "POST", keepalive: true, headers: {"X-Token": TOKEN}, body: "{}"}); } catch (e) {}
+});
+
 loadSys();
 poll();
 </script>

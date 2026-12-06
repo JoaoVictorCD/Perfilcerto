@@ -10,7 +10,7 @@ cada uma com uma tag (`git tag` lista todas).
 | Pasta | Versão | Novidades |
 |---|---|---|
 | `versoes/v0.1/` | 0.1.0 | Ajuste automático da GPU, 3 perfis, modo texto |
-| `versoes/v0.2/` | 0.2.0 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
+| `versoes/v0.2/` | 0.2.1 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
 
 Para usar, entre na pasta da versão mais nova e dê dois cliques em `run.py`.
 Instruções completas no `README.md` de cada versão.
