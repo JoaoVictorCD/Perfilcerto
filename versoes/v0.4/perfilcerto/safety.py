@@ -7,6 +7,11 @@ Regra geral: o PerfilCerto NUNCA aumenta voltagem, potência máxima ou limite
 de temperatura. Ele só mexe no deslocamento (offset) de clock da GPU, e sempre
 dentro da faixa que o próprio driver da NVIDIA informa, e no modo de turbo da
 CPU que o Windows já oferece.
+
+Desde a v0.4.1 o perfil Equilibrado também pode LIMITAR a CPU (potência pela
+BIOS da ASUS, ou clock máximo pelo Windows). Esses limites só ficam abaixo do
+que o fabricante já permite: o teto usado é o consumo medido no próprio
+notebook com as configurações de fábrica.
 """
 
 from dataclasses import dataclass
@@ -47,6 +52,21 @@ class SafetyLimits:
     # Equilibrado: o ponto de maior desempenho por watt que ainda entrega
     # pelo menos esta fração do desempenho máximo ("sem cortes agressivos").
     balanced_min_perf: float = 0.85
+
+    # --- Varredura de eficiência da CPU (perfil Equilibrado, v0.4.1) -----
+    # Potência testada, como fração do consumo medido sem limite (BIOS ASUS).
+    cpu_power_fractions: tuple = (0.8, 0.65, 0.5)
+    # Clock máximo testado, como fração do clock medido sem limite (Windows).
+    cpu_clock_fractions: tuple = (0.9, 0.8, 0.7)
+    cpu_sweep_seconds: float = 25
+    # Menor limite de potência que o PerfilCerto escreve (W).
+    cpu_min_power_w: int = 15
+    # No perfil, o limite curto (PL2) pode passar o longo (PL1) nesta proporção,
+    # para manter a resposta rápida em cargas curtas; nunca acima do medido de fábrica.
+    cpu_pl2_ratio: float = 1.3
+    # Se o consumo medido passar o limite escrito em mais que isto, a BIOS
+    # ignorou o limite (o PerfilCerto passa a usar o limite de clock do Windows).
+    cpu_power_tolerance: float = 1.15
 
     # --- Valores de reserva (quando a GPU não aceita limitar o clock) -----
     balanced_core_fraction: float = 0.6

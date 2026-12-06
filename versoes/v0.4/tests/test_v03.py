@@ -21,7 +21,7 @@ class ChooseCaps(unittest.TestCase):
                  (0.7, 2100, True, 7.0, 38), (0.4, 1200, True, 4.0, 22)])
         eco, bal, why = choose_caps(p)
         self.assertEqual(bal, 2700)          # 0.8 seria mais eficiente, mas fica abaixo de 85%
-        self.assertEqual(eco, 1200)          # menor limite estável
+        self.assertEqual(eco, 2100)          # v0.4.1: o ponto mais eficiente da curva
         self.assertIn("Equilibrado", why)
 
     def test_no_limit_when_full_speed_is_most_efficient(self):
@@ -29,7 +29,7 @@ class ChooseCaps(unittest.TestCase):
         p = pts([(1.0, 0, True, 10.0, 50), (0.9, 2700, True, 9.0, 50)])
         eco, bal, _ = choose_caps(p)
         self.assertEqual(bal, 0)
-        self.assertEqual(eco, 2700)
+        self.assertEqual(eco, 0)             # v0.4.1: sem limite já é o mais eficiente
 
     def test_failed_points_are_ignored(self):
         from perfilcerto.engine import choose_caps

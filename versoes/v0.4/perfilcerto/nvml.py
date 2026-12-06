@@ -66,6 +66,15 @@ class _Utilization(ctypes.Structure):
     _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
 
 
+class _ProcessInfo(ctypes.Structure):
+    """nvmlProcessInfo_t (usado pelas funções _v3)."""
+    _fields_ = [("pid", ctypes.c_uint), ("usedGpuMemory", ctypes.c_ulonglong),
+                ("gpuInstanceId", ctypes.c_uint), ("computeInstanceId", ctypes.c_uint)]
+
+
+NVML_ERROR_INSUFFICIENT_SIZE = 7
+
+
 class _Memory(ctypes.Structure):
     """nvmlMemory_t: memória de vídeo em bytes."""
     _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong),
@@ -188,6 +197,23 @@ class Nvml:
         except NvmlError:
             return 0, 0
         return mem.used // 2**20, mem.total // 2**20
+
+    def running_pids(self) -> list[int] | None:
+        """Processos usando a placa (gráficos e cálculo). None = o driver não informa."""
+        pids: set[int] = set()
+        answered = False
+        for func in ("nvmlDeviceGetGraphicsRunningProcesses_v3", "nvmlDeviceGetComputeRunningProcesses_v3"):
+            count = ctypes.c_uint(64)
+            arr = (_ProcessInfo * 64)()
+            try:
+                self._call(func, self._dev, ctypes.byref(count), arr)
+            except NvmlError as exc:
+                if exc.code == NVML_ERROR_INSUFFICIENT_SIZE:
+                    return [-1] * 65     # muitos processos: com certeza em uso
+                continue
+            answered = True
+            pids.update(arr[i].pid for i in range(min(count.value, 64)))
+        return sorted(pids) if answered else None
 
     def default_power_limit_w(self) -> float | None:
         """Limite de potência de fábrica (só leitura)."""

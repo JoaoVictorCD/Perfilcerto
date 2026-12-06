@@ -128,12 +128,26 @@ def report_text(d: dict) -> str:
                 lines.append(f"  {cap:<11} {p['clock']:>5} MHz        -          -          -          FALHOU ({p['reason']})")
         if ef.get("motivo"):
             lines.append(f"  {ef['motivo']}")
+    ec = d.get("eficiencia_cpu")
+    if ec and ec.get("pontos"):
+        lines += ["", "Curva de eficiência da CPU (perfil Equilibrado):",
+                  "  Limite        Clock médio  Desempenho  Consumo   Temp."]
+        ref = next((p for p in ec["pontos"] if not p["limite"]), None)
+        for p in ec["pontos"]:
+            lim = "sem limite" if not p["limite"] else f"{p['limite']} {'W' if p.get('medida') == 'potencia' else 'MHz'}"
+            perf = f"{100 * p['rate'] / ref['rate']:5.1f} %" if ref and p.get("rate") else "    -  "
+            lines.append(f"  {lim:<12} {str(p.get('mhz') or '-'):>7} MHz   {perf}    "
+                         f"{str(p.get('watts') or '-'):>5} W   {str(p.get('temp') or '-'):>3} °C")
+    if ec and ec.get("motivo"):
+        lines.append(f"  {ec['motivo']}")
     if d.get("perfis"):
         lines += ["", "Perfis:"]
         for key, p in d["perfis"].items():
             cap = f"clock máx. {p['gpu_clock_cap_mhz']} MHz" if p.get("gpu_clock_cap_mhz") else "sem limite de clock"
+            cpu = (f", CPU {p['cpu_pl1_w']} W (picos {p.get('cpu_pl2_w')} W)" if p.get("cpu_pl1_w")
+                   else f", CPU máx. {p['cpu_freq_cap_mhz']} MHz" if p.get("cpu_freq_cap_mhz") else "")
             lines.append(f"  {profiles.DISPLAY.get(key, key)}: turbo modo {p['boost_mode']}, EPP {p.get('epp', '-')}, "
-                         f"GPU núcleo +{p['core_offset']}, memória +{p['mem_offset']}, {cap}")
+                         f"GPU núcleo +{p['core_offset']}, memória +{p['mem_offset']}, {cap}{cpu}")
     if d.get("cpu"):
         c = d["cpu"]
         temp = c.get("temp_depois")
@@ -280,7 +294,9 @@ def choose_caps(points: list[dict], min_perf: float = LIMITS.balanced_min_perf) 
 
     - Equilibrado: entre os pontos que entregam pelo menos `min_perf` do
       desempenho máximo, o de maior desempenho por watt. Empate: o mais rápido.
-    - Economia: o menor limite que passou no teste (menor consumo estável).
+    - Economia (v0.4.1): o ponto de maior desempenho por watt de toda a curva.
+      Abaixo dele, a placa gasta quase o mesmo e entrega menos (o consumo
+      fixo da placa passa a pesar mais que o ganho de baixar o clock).
     """
     ok = [p for p in points if p["ok"] and p["rate"] > 0 and p["watts"] > 0]
     ref = next((p for p in ok if p["frac"] == 1.0), None)
@@ -291,11 +307,15 @@ def choose_caps(points: list[dict], min_perf: float = LIMITS.balanced_min_perf) 
         p["eff"] = round(p["rate"] / p["watts"], 4)
     good = [p for p in ok if p["rate"] >= min_perf * ref["rate"]]
     best = max(good, key=lambda p: (round(p["eff"], 4), p["frac"]))
-    eco = min(ok, key=lambda p: p["frac"])
+    eco = max(ok, key=lambda p: (round(p["eff"], 4), -p["frac"]))
+    if eco["frac"] > best["frac"]:
+        eco = best
     return (eco["cap"] if eco["frac"] < 1.0 else 0,
             best["cap"] if best["frac"] < 1.0 else 0,
             f"Equilibrado: {best['perf_pct']:.0f}% do desempenho máximo com "
-            f"{100 * best['watts'] / ref['watts']:.0f}% do consumo.")
+            f"{100 * best['watts'] / ref['watts']:.0f}% do consumo. "
+            f"Economia: {eco['perf_pct']:.0f}% com {100 * eco['watts'] / ref['watts']:.0f}% "
+            f"(o ponto mais eficiente).")
 
 
 def efficiency_sweep(backend, core: int, mem: int, fmax: int, seconds: float,
@@ -368,6 +388,8 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
     profs = None
     backend = None
     try:
+        if not demo:
+            _ensure_gpu_on(_log)
         setup = (backend_factory or _real_backend)(_log)
         if setup is None:
             report.data["resultado"] = "sem-gpu"
@@ -431,13 +453,27 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
         profs = profiles.build_profiles(core, mem, eco_cap, bal_cap)
         _keep_guids(profs)
         outer_event({"tipo": "fase", "fase": "cpu"})
+        if not demo:
+            _log("Criando os planos de energia do Windows...")
+            for w in profiles.ensure_schemes(profs):
+                _log(w)
+
+        # Curva da CPU (define o limite da CPU no Equilibrado)
+        cpu_curve = run_cpu_sweep(profs["equilibrado"], fast, _log, _event, should_stop, demo)
+        report.data["eficiencia_cpu"] = cpu_curve
+        report.save()
+        if should_stop():
+            report.data.update(resultado="cancelado", mensagem="Teste cancelado durante a curva da CPU.")
+            return report.data
+        for key, value in cpu_curve.get("perfil", {}).items():
+            setattr(profs["equilibrado"], key, value)
+
         if demo:
             report.data["cpu"] = {"ok": True, "nucleos": 16, "temp_antes": None, "temp_depois": None,
                                   "temp_confiavel": False, "potencia_w": None}
         else:
-            _log("Criando os planos de energia do Windows...")
-            for w in profiles.ensure_schemes(profs):
-                _log(w)
+            if profs["equilibrado"].cpu_freq_cap_mhz:
+                profiles.ensure_schemes(profs)
             report.data["cpu"] = validate_cpu(profs["desempenho"], fast, _log)
         profiles.save_profiles(profs, {"perfil_ativo": "equilibrado"})
         if not demo:
@@ -459,11 +495,57 @@ def optimize(fast: bool, log: Log, on_event: Event | None = None,
         log(f"Relatório salvo em {report.folder}")
 
 
+def run_cpu_sweep(prof: profiles.Profile, fast: bool, log: Log, on_event: Event,
+                  should_stop: Callable[[], bool], demo: bool = False) -> dict:
+    """Curva da CPU com o perfil Equilibrado ativo (ver cpu_sweep.py)."""
+    from . import cpu_sweep
+
+    if demo:
+        return cpu_sweep.sweep(cpu_sweep.DemoCpuBackend(), fast, log, on_event, should_stop)
+    from .asus import open_asus
+    from .diagnostics import load_capabilities
+
+    asus = open_asus()
+    caps = load_capabilities() or {}
+    use_asus = asus is not None and prof.asus_mode is not None and caps.get("asus_modos", True)
+    try:
+        backend = cpu_sweep.RealCpuBackend(prof.scheme_guid, asus if use_asus else None,
+                                           prof.asus_mode if use_asus else None)
+        return cpu_sweep.sweep(backend, fast, log, on_event, should_stop)
+    except Exception as exc:
+        log(f"  A curva da CPU falhou ({exc}); o Equilibrado fica sem limite de CPU.")
+        return {"pontos": [], "tipo": None, "perfil": {}, "suportado": False,
+                "motivo": f"A curva da CPU falhou: {exc}"}
+    finally:
+        if asus is not None:
+            asus.close()
+
+
 def _keep_guids(profs: dict) -> None:
     old = profiles.load_profiles() or {}
     for key, prof in profs.items():  # reaproveita planos criados antes
         if key in old:
             prof.scheme_guid = old[key].scheme_guid
+
+
+def _ensure_gpu_on(log: Log, holder=None) -> None:
+    """Religa a placa dedicada se ela estiver no modo Eco (a otimização e a
+    pontuação precisam dela)."""
+    from . import gpu_eco
+    from .asus import open_asus
+
+    asus = open_asus()
+    if asus is None:
+        return
+    try:
+        if gpu_eco.is_on(asus):
+            own = holder is None
+            holder = holder or gpu_eco.GpuHolder(opener=lambda: open_nvml(lambda m: None))
+            gpu_eco.disable(asus, holder, log)
+            if own:
+                holder.close()
+    finally:
+        asus.close()
 
 
 def _real_backend(log: Log):
@@ -559,24 +641,57 @@ def set_active(name: str) -> None:
         json.dump(data, fh, indent=2, ensure_ascii=False)
 
 
-def apply_named(name: str, nvml=None, log: Log = print, asus=None) -> list[str]:
+def apply_named(name: str, nvml=None, log: Log = print, asus=None, gpu=None,
+                allow_eco: bool = True) -> list[str]:
+    """Aplica um perfil salvo.
+
+    gpu: GpuHolder do programa (a janela usa um só para tudo). Sem ele, a
+         função abre e fecha a própria conexão com a NVML.
+    allow_eco: False na pontuação (ela precisa medir a placa dedicada).
+    """
+    from . import gpu_eco
     from .asus import open_asus
     from .diagnostics import load_capabilities
 
     profs = profiles.load_profiles()
     if not profs:
         return ["Ainda não há perfis. Rode a otimização primeiro."]
-    own_nvml, own_asus = nvml is None, asus is None
-    if own_nvml:
-        nvml = open_nvml(log)
+    own_gpu, own_asus = gpu is None, asus is None
+    if own_gpu:
+        gpu = gpu_eco.GpuHolder(nvml, opener=lambda: open_nvml(lambda m: None))
     if own_asus:
         asus = open_asus()
-    warnings = profiles.apply_profile(profs[name], nvml, asus, load_capabilities())
-    set_active(name)
-    if own_nvml and nvml:
-        nvml.close()
-    if own_asus and asus:
-        asus.close()
+    caps = load_capabilities() or {}
+    warnings: list[str] = []
+    try:
+        want_eco = (allow_eco and name == "economia" and profiles.eco_gpu_enabled()
+                    and asus is not None and caps.get("asus_eco_gpu", True))
+        eco_now = gpu_eco.is_on(asus)
+        if eco_now and not want_eco:
+            if not gpu_eco.disable(asus, gpu, log):
+                warnings.append("A placa de vídeo dedicada foi religada, mas ainda não respondeu; "
+                                "os ajustes dela serão aplicados na próxima troca de perfil.")
+        if want_eco and not eco_now:
+            ok, why = gpu_eco.can_enable(asus, gpu.get())
+            if ok:
+                warnings += profiles.apply_profile(profs[name], None, asus, caps, skip_gpu=True)
+                ok, msg = gpu_eco.enable(asus, gpu, log)
+                if not ok:
+                    warnings.append(msg)
+                    warnings += profiles.apply_profile(profs[name], gpu.get(), None, caps)
+            else:
+                warnings.append(f"A placa de vídeo dedicada continua ligada: {why}")
+                warnings += profiles.apply_profile(profs[name], gpu.get(), asus, caps)
+        elif want_eco and eco_now:
+            warnings += profiles.apply_profile(profs[name], None, asus, caps, skip_gpu=True)
+        else:
+            warnings += profiles.apply_profile(profs[name], gpu.get(), asus, caps)
+        set_active(name)
+    finally:
+        if own_gpu and nvml is None:
+            gpu.close()
+        if own_asus and asus:
+            asus.close()
     return warnings
 
 
@@ -586,7 +701,27 @@ def apply_saved() -> None:
         apply_named(name)
 
 
-def restore(nvml=None) -> None:
+def restore(nvml=None, gpu=None) -> None:
+    """Volta tudo ao padrão de fábrica."""
+    from . import gpu_eco
+    from .asus import open_asus
+
+    asus = open_asus()
+    if asus is not None:
+        try:
+            if gpu_eco.is_on(asus):
+                holder = gpu or gpu_eco.GpuHolder(opener=lambda: open_nvml(lambda m: None))
+                gpu_eco.disable(asus, holder, lambda m: None)
+                nvml = nvml or holder.get()
+            if profiles.read_config().get("limite_cpu_aplicado"):
+                from .asus import MODE_BALANCED
+                asus.reset_power_limits(MODE_BALANCED)   # padrão de fábrica: modo Equilibrado
+        except Exception:
+            pass
+        finally:
+            asus.close()
+    if gpu is not None and nvml is None:
+        nvml = gpu.get()
     own = nvml is None
     if own:
         nvml = open_nvml()

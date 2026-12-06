@@ -131,6 +131,28 @@ def chk_asus_modes(ctx):
                 "Feche o G-Helper ou o Armoury Crate para eles não trocarem o modo por conta própria.")
 
 
+def chk_asus_power(ctx):
+    if getattr(ctx, "asus", None) is None:
+        return NA, "Sem interface da ASUS: o Equilibrado usa o limite de clock do Windows."
+    if not ctx.asus.power_limits_supported():
+        return AVISO, ("A BIOS não aceita limites de potência da CPU: o Equilibrado usa o limite "
+                       "de clock do Windows.")
+    return OK, ("A BIOS aceita limites de potência da CPU (só leitura agora; a otimização mede "
+                "se ela respeita o limite antes de usar).")
+
+
+def chk_asus_eco(ctx):
+    from . import gpu_eco
+    if getattr(ctx, "asus", None) is None:
+        return NA, "Sem interface da ASUS."
+    ok, why = gpu_eco.supported(ctx.asus)
+    if not ok:
+        return (NA if "não tem" in why else AVISO), why
+    state = "desligada agora (Eco)" if gpu_eco.is_on(ctx.asus) else "ligada agora"
+    return OK, (f"Modo Eco disponível; placa dedicada {state}. Ligue \"Desligar a placa de vídeo\" "
+                "na aba Perfis para usar no Economia.")
+
+
 def chk_cpu_name(ctx):
     from .sysinfo import _reg
     name = _reg(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") or "?"
@@ -366,6 +388,8 @@ CHECKS: list[tuple[str, str, Callable, str]] = [
     ("Sistema", "Interface ASUS (ACPI)", chk_asus_acpi, "módulo ASUS"),
     ("Sistema", "Sensores da ASUS", chk_asus_temp, "temperatura real da CPU, ventoinhas"),
     ("Sistema", "Modos da ASUS", chk_asus_modes, "modo da ASUS junto com o perfil"),
+    ("Sistema", "Limites de potência da ASUS", chk_asus_power, "limite da CPU no Equilibrado"),
+    ("Sistema", "Modo Eco da GPU (ASUS)", chk_asus_eco, "desligar a placa dedicada no Economia"),
     ("Processador", "Identificação", chk_cpu_name, "perfis de CPU"),
     ("Processador", "Contadores de uso e clock", chk_pdh, "Monitor"),
     ("Processador", "Planos de energia", chk_powercfg, "perfis de CPU"),
@@ -401,6 +425,8 @@ def capabilities(checks: list[Check]) -> dict:
         "inicializacao": usable("Inicialização com o Windows"),
         "asus_acpi": ok("Interface ASUS (ACPI)"),
         "asus_modos": ok("Modos da ASUS"),
+        "asus_potencia": ok("Limites de potência da ASUS"),
+        "asus_eco_gpu": ok("Modo Eco da GPU (ASUS)"),
     }
 
 
@@ -470,6 +496,7 @@ def _demo_result(nome: str) -> tuple[str, str]:
         "Sensor de temperatura": (OK, "Temperatura lida da BIOS da ASUS (simulado)."),
         "Medidor de consumo": (AVISO, "Medidor de energia do Windows indisponível (simulado)."),
         "Log de quedas do driver": (OK, "Log de eventos legível; 0 quedas nos últimos 7 dias (simulado)."),
+        "Modo Eco da GPU (ASUS)": (OK, "Modo Eco disponível; placa dedicada ligada agora (simulado)."),
     }
     time.sleep(0.15)
     return demo.get(nome, (OK, "Funcionando (simulado)."))

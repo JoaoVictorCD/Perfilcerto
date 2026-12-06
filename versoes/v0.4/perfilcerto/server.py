@@ -32,9 +32,9 @@ UI_FILE = os.path.join(os.path.dirname(__file__), "ui", "index.html")
 
 # Faixas da barra de progresso por fase (início, fim) em %
 PHASES = {"baseline": (0, 4), "core": (4, 40), "mem": (40, 66), "confirm": (66, 75),
-          "eficiencia": (75, 94), "cpu": (94, 100)}
+          "eficiencia": (75, 89), "cpu": (89, 100)}
 PHASE_NAMES = {"baseline": "Teste de fábrica", "core": "Núcleo da GPU", "mem": "Memória da GPU",
-               "confirm": "Confirmação", "eficiencia": "Eficiência", "cpu": "Validação da CPU"}
+               "confirm": "Confirmação", "eficiencia": "Eficiência da GPU", "cpu": "Curva e validação da CPU"}
 
 
 class Job:
@@ -49,7 +49,7 @@ class Job:
     def reset(self) -> None:
         self.state = {
             "estado": "parado", "fase": None, "fase_nome": None, "progresso": 0,
-            "teste": None, "passos": [], "eficiencia": [], "log": [], "inicio": None, "fim": None,
+            "teste": None, "passos": [], "eficiencia": [], "eficiencia_cpu": [], "log": [], "inicio": None, "fim": None,
             "relatorio": None, "mensagem": None,
         }
 
@@ -63,8 +63,9 @@ class Job:
             st = self.state
             if e["tipo"] == "teste":
                 st["fase"], st["fase_nome"] = e["fase"], PHASE_NAMES.get(e["fase"])
-                st["teste"] = {"core": e["core"], "mem": e["mem"], "segundos": e["segundos"],
-                               "inicio": time.time(), "cap": e.get("cap")}
+                st["teste"] = {"core": e.get("core"), "mem": e.get("mem"), "segundos": e["segundos"],
+                               "inicio": time.time(), "cap": e.get("cap"), "limite": e.get("limite"),
+                               "medida": e.get("medida")}
                 lo, hi = PHASES.get(e["fase"], (0, 100))
                 frac = 0.0
                 if e["fase"] == "eficiencia":
@@ -73,6 +74,8 @@ class Job:
                     frac = e["core"] / LIMITS.core_offset_cap_mhz
                 elif e["fase"] == "mem":
                     frac = e["mem"] / LIMITS.mem_offset_cap_mhz
+                elif e["fase"] == "cpu":
+                    frac = len(st["eficiencia_cpu"]) / 6
                 st["progresso"] = max(st["progresso"], int(lo + (hi - lo) * min(frac, 1.0)))
             elif e["tipo"] == "passo":
                 st["passos"].append({k: e[k] for k in ("fase", "core", "mem", "ok", "reason",
@@ -80,6 +83,9 @@ class Job:
                 st["teste"] = None
             elif e["tipo"] == "ponto":
                 st["eficiencia"].append({k: v for k, v in e.items() if k != "tipo"})
+                st["teste"] = None
+            elif e["tipo"] == "ponto_cpu":
+                st["eficiencia_cpu"].append({k: v for k, v in e.items() if k != "tipo"})
                 st["teste"] = None
             elif e["tipo"] == "fase":
                 st["fase"], st["fase_nome"] = e["fase"], PHASE_NAMES.get(e["fase"])
@@ -99,21 +105,28 @@ class Api:
     def __init__(self, demo: bool):
         self.demo = demo
         self.job = Job()
-        self.nvml = None
+        from . import gpu_eco
+        self.gpu = None          # GpuHolder: a conexão com a NVML, que some no modo Eco
         self.asus = None
         self.last_seen: float | None = None
+        self._eco_cache: tuple[float, dict] | None = None
         if demo:
             from .sensors import FakeMonitor
             self.monitor = FakeMonitor()
+            self._demo_eco = False
         else:
             from .asus import open_asus
             from .sensors import Monitor
-            self.nvml = engine.open_nvml(lambda m: None)
             self.asus = open_asus()
+            eco_on = gpu_eco.is_on(self.asus)
+            nvml = None if eco_on else engine.open_nvml(lambda m: None)
             # Só lê os sensores com a janela aberta (pedidos nos últimos 15 s):
             # na bandeja, a GPU pode dormir e economizar bateria.
-            self.monitor = Monitor(self.nvml, asus=self.asus,
+            self.monitor = Monitor(nvml, asus=self.asus,
                                    active=lambda: self.last_seen is not None and time.monotonic() - self.last_seen < 15)
+            self.gpu = gpu_eco.GpuHolder(nvml, opener=lambda: engine.open_nvml(lambda m: None),
+                                         on_change=lambda n: setattr(self.monitor, "nvml", n))
+            self.gpu.parked = eco_on
         self.monitor.start()
         self._sysinfo = None
         self.last_seen: float | None = None   # último pedido da janela (monotonic)
@@ -132,10 +145,48 @@ class Api:
         self.tray = None
         self.open_window = lambda: None
 
+    @property
+    def nvml(self):
+        return self.gpu.get() if self.gpu is not None else None
+
+    def eco(self) -> dict:
+        """Estado do modo Eco (placa dedicada desligada no Economia)."""
+        from . import gpu_eco
+        now = time.monotonic()
+        if self._eco_cache and now - self._eco_cache[0] < 3:
+            return self._eco_cache[1]
+        if self.demo:
+            info = {"suportado": True, "motivo": "Modo demonstração.", "ativo": self._demo_eco and
+                    engine.active_profile() == "economia"}
+        else:
+            ok, why = gpu_eco.supported(self.asus)
+            info = {"suportado": ok, "motivo": why, "ativo": gpu_eco.is_on(self.asus)}
+        info["ligado_no_economia"] = profiles.eco_gpu_enabled()
+        self._eco_cache = (now, info)
+        return info
+
+    def set_eco(self, ativar: bool) -> dict:
+        if self.job.running or self.busy():
+            return {"erro": self.busy() or "Espere a otimização terminar."}
+        profiles.write_config_values(eco_gpu_economia=bool(ativar))
+        self._eco_cache = None
+        if self.demo:
+            self._demo_eco = bool(ativar)
+            return {"ok": True, "avisos": ["Modo demonstração: nada foi alterado no PC."]}
+        avisos: list[str] = []
+        if engine.active_profile() == "economia":     # aplica agora
+            avisos = engine.apply_named("economia", asus=self.asus, gpu=self.gpu, log=self.job.log)
+        self._eco_cache = None
+        return {"ok": True, "avisos": avisos}
+
     # -- leitura -------------------------------------------------------
     def estado(self) -> dict:
         profs = profiles.load_profiles() or {}
+        if self.gpu is not None:
+            self.gpu.get()      # reabre a NVML se a placa voltou
         return {
+            "eco": self.eco(),
+            "perfis_desatualizados": profiles.outdated(),
             "versao": __version__, "demo": self.demo,
             "sensores": self.monitor.snapshot(),
             "cpu_temp_confiavel": getattr(self.monitor, "cpu_temp_reliable", True),
@@ -182,7 +233,8 @@ class Api:
 
         def work():
             try:
-                rep = benchmark.run(todos, self.job.log, on_event, self._bench_cancel.is_set, demo=self.demo)
+                rep = benchmark.run(todos, self.job.log, on_event, self._bench_cancel.is_set, demo=self.demo,
+                                    gpu=self.gpu)
                 self.bench.update(estado="concluido" if rep.get("resultado") == "ok" else rep.get("resultado"),
                                   mensagem=rep.get("mensagem"), relatorio=rep.get("id"))
             except Exception as exc:
@@ -201,11 +253,19 @@ class Api:
         self.diag = {"estado": "rodando", "verificacoes": [], "mensagem": None, "relatorio": None}
 
         def work():
+            from . import gpu_eco
+            eco_was = not self.demo and gpu_eco.is_on(self.asus)
             try:
+                if eco_was:   # o diagnóstico confere a placa dedicada: religa durante o teste
+                    gpu_eco.disable(self.asus, self.gpu, self.job.log)
                 rep = diagnostics.run(lambda m: None, self.diag["verificacoes"].append, demo=self.demo)
                 self.diag.update(estado="concluido", mensagem=rep.get("mensagem"), relatorio=rep.get("id"))
             except Exception as exc:
                 self.diag.update(estado="erro", mensagem=str(exc))
+            finally:
+                if eco_was and engine.active_profile() == "economia":
+                    engine.apply_named("economia", asus=self.asus, gpu=self.gpu, log=self.job.log)
+                self._eco_cache = None
 
         self._diag_thread = threading.Thread(target=work, daemon=True)
         self._diag_thread.start()
@@ -237,6 +297,11 @@ class Api:
                 from .demo import backend_factory
                 factory = backend_factory(self.monitor)
             try:
+                if not self.demo:
+                    from . import gpu_eco
+                    if gpu_eco.is_on(self.asus):    # a otimização precisa da placa dedicada
+                        gpu_eco.disable(self.asus, self.gpu, self.job.log)
+                        self._eco_cache = None
                 rep = engine.optimize(rapido, self.job.log, self.job.event,
                                       self.job.cancel.is_set, backend_factory=factory,
                                       demo=self.demo)
@@ -269,8 +334,10 @@ class Api:
             data = _read_config()
             data["perfil_ativo"] = nome
             _write_config(data)
+            self._eco_cache = None
             return {"ok": True, "avisos": ["Modo demonstração: nada foi alterado no PC."]}
-        avisos = engine.apply_named(nome, nvml=self.nvml, asus=self.asus)
+        avisos = engine.apply_named(nome, asus=self.asus, gpu=self.gpu, log=self.job.log)
+        self._eco_cache = None
         if self.tray is not None:
             self.tray.refresh()
         return {"ok": True, "avisos": avisos}
@@ -279,7 +346,8 @@ class Api:
         if self.job.running:
             return {"erro": "Espere a otimização terminar."}
         if not self.demo:
-            engine.restore(self.nvml)
+            engine.restore(gpu=self.gpu)
+            self._eco_cache = None
         else:
             try:
                 os.remove(profiles.config_path())
@@ -303,6 +371,8 @@ class Api:
             self.job.thread.join(timeout=120)
         self._bench_cancel.set()
         self.monitor.stop()
+        if self.gpu is not None:
+            self.gpu.close()
         if self.asus is not None:
             self.asus.close()
 
@@ -394,6 +464,8 @@ def make_handler(api: Api, token: str, port_ref: list):
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
                     return self._json(api.inicializacao(bool(body.get("ativar"))))
+                if path == "/api/eco":
+                    return self._json(api.set_eco(bool(body.get("ativar"))))
                 if path == "/api/exportar":
                     out = engine.export_report_txt(str(body.get("id", "")), api.nvml, demo=api.demo)
                     if not out:
@@ -520,8 +592,10 @@ def run_gui(demo: bool, show_window: bool = True) -> None:
     token = url.split("t=")[1]
     with open(instance_file(), "w", encoding="utf-8") as fh:
         json.dump({"url": url, "token": token, "pid": os.getpid()}, fh)
-    if not demo:
-        engine.apply_saved()   # o driver zera os offsets ao reiniciar: reaplica o perfil
+    if not demo and engine.active_profile():
+        # o driver zera os offsets ao reiniciar: reaplica o perfil (pela Api,
+        # que guarda a conexão com a placa, por causa do modo Eco)
+        api.perfil(engine.active_profile())
 
     exit_event = threading.Event()
     api.open_window = lambda: open_window(url)

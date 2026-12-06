@@ -1,6 +1,12 @@
 # PerfilCerto
 
 Perfis de desempenho automáticos para notebooks **Intel + NVIDIA** no Windows.
+Versão 0.4.1: curva de eficiência da CPU (o Equilibrado ganha um limite de
+CPU medido no próprio notebook), Economia no ponto mais eficiente da GPU,
+opção de desligar a placa dedicada no Economia (modo Eco da ASUS), aviso de
+perfis antigos e uma pontuação mais justa (aquecimento, espera para esfriar e
+marcação de limite térmico).
+
 Versão 0.4: módulo ASUS (temperatura real da CPU, ventoinhas e o modo
 Silencioso/Equilibrado/Turbo da ASUS trocando junto com o perfil),
 pontuação para comparar os perfis, e um programa só: fechar ou minimizar a
@@ -9,7 +15,8 @@ marcas, o programa libera só o que o diagnóstico confirmar.
 O programa testa a placa de vídeo sob carga, encontra o maior ajuste de clock
 que continua estável e monta três perfis: **Economia**, **Equilibrado** e
 **Desempenho**. Nunca altera voltagem, potência máxima ou limites de
-temperatura do fabricante.
+temperatura do fabricante. Limites de CPU e de GPU só REDUZEM o que o
+fabricante permite.
 
 ## Requisitos (versão 0.4)
 
@@ -24,17 +31,22 @@ temperatura do fabricante.
 
 | Perfil | Princípio | Como é definido |
 |---|---|---|
-| Economia | Consumir o mínimo (código, vídeo, navegador) | Turbo da CPU desligado, preferência de energia 80, núcleos E preferidos, GPU no menor limite de clock estável da varredura |
-| Equilibrado | Só o necessário, sem cortes agressivos | Turbo eficiente, preferência 50, GPU no limite de melhor desempenho por watt que ainda entrega pelo menos 85% do máximo |
-| Desempenho | Tudo, dentro dos limites do fabricante | Turbo agressivo, preferência 0, GPU sem limite de clock com o maior ganho estável |
+| Economia | Consumir o mínimo (código, vídeo, navegador) | Turbo da CPU desligado, preferência de energia 80, núcleos E preferidos, GPU no ponto mais eficiente da curva; opcional: placa dedicada desligada (modo Eco da ASUS) |
+| Equilibrado | Só o necessário, sem cortes agressivos | Turbo eficiente, preferência 50, GPU e CPU no limite de melhor desempenho por watt que ainda entrega pelo menos 85% do máximo |
+| Desempenho | Tudo, dentro dos limites do fabricante | Turbo agressivo, preferência 0, GPU sem limite de clock com o maior ganho estável, CPU com os limites de fábrica |
 
 Em notebooks ASUS, cada perfil também troca o modo da própria ASUS (Economia =
 Silencioso, Equilibrado = Equilibrado, Desempenho = Turbo), que aplica os
 limites de potência e as curvas de ventoinha de fábrica. Feche o G-Helper e o
 Armoury Crate para eles não trocarem o modo por conta própria.
 
-Os limites de clock vêm de uma **varredura de eficiência**: o programa roda o
-teste da GPU em 7 limites de clock e mede desempenho e consumo em cada um.
+Os limites vêm de **varreduras de eficiência**: o programa roda o teste da GPU
+em 7 limites de clock e mede desempenho e consumo em cada um. No fim, faz o
+mesmo com a CPU no perfil Equilibrado: em notebooks ASUS, limita a potência
+pela BIOS (80%, 65% e 50% do consumo medido); se a BIOS não respeitar o
+limite, ou em outras marcas, limita o clock máximo pelo plano de energia do
+Windows. O limite curto (picos) fica no máximo 30% acima do longo e nunca
+acima do consumo medido de fábrica.
 
 ## Como usar
 
@@ -102,11 +114,14 @@ travou como reprovado.
 | `perfilcerto/diagnostics.py` | Diagnóstico rápido e mapa de funções liberadas |
 | `perfilcerto/asus.py` | Módulo ASUS (interface ACPI da BIOS) |
 | `perfilcerto/benchmark.py` | Pontuação |
+| `perfilcerto/cpu_sweep.py` | Curva de eficiência da CPU (limite da CPU no Equilibrado) |
+| `perfilcerto/gpu_eco.py` | Modo Eco: desligar e religar a placa dedicada com segurança |
 | `perfilcerto/app.py` | Ponto de entrada e menu de texto |
 | `tests/test_tuner.py` | Testes do algoritmo com GPU simulada |
 | `tests/test_v02.py` | Cancelamento, relatórios e segurança do servidor |
 | `tests/test_v03.py` | Escolha dos limites por eficiência, relatórios, bandeja |
 | `tests/test_v04.py` | Protocolo ASUS, funcionalidade reduzida, pontuação |
+| `tests/test_v041.py` | Curva da CPU, modo Eco, aviso de perfis antigos |
 
 Rodar os testes (funciona em qualquer sistema):
 

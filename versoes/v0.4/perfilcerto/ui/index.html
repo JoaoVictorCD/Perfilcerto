@@ -129,6 +129,7 @@ tr.sel td, tr.click:hover td { background: #1b2117; cursor: pointer; }
 .empty { padding: 30px; text-align: center; color: var(--dim); border: 1px dashed var(--line2); }
 .msg { padding: 8px 12px; border: 1px solid var(--line2); margin-bottom: 14px; color: var(--dim); }
 .msg.err { border-color: var(--bad); color: var(--bad); }
+.msg.warnbox { border-color: var(--warn); color: var(--warn); }
 label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
 </style>
 </head>
@@ -173,6 +174,7 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       </div>
       <div class="panel">
         <div class="ph"><span>Placa de vídeo</span><span class="id" id="gpuName"></span></div>
+        <div class="msg" id="gpuOff" hidden style="margin:10px 12px 0">Placa de vídeo dedicada desligada (modo Eco do perfil Economia). O vídeo está no processador.</div>
         <div class="reads">
           <div class="read"><div class="k">Temp.</div><span class="v" id="gTemp">—</span><span class="u">°C</span></div>
           <div class="read"><div class="k">Uso</div><span class="v" id="gUtil">—</span><span class="u">%</span></div>
@@ -200,8 +202,9 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
             <li>Zere ou feche outros programas de ajuste (G-Helper, Afterburner).</li>
             <li>A tela pode piscar: é o driver reiniciando, faz parte do teste.</li>
             <li>Se o PC travar, reinicie e abra de novo: o teste continua de onde parou.</li>
-            <li>Duração: 30 a 60 min (rápido: cerca de metade). Não use o PC.</li>
-            <li>Voltagem, potência e limites de temperatura não são alterados.</li>
+            <li>Duração: 35 a 60 min (rápido: cerca de metade). Não use o PC.</li>
+            <li>No fim, a curva da CPU define o limite da CPU no Equilibrado.</li>
+            <li>Voltagem e limites de temperatura não são alterados; a potência só pode ser reduzida.</li>
           </ul>
         </div>
         <div class="pb" style="border-top:1px solid var(--line)">
@@ -254,11 +257,17 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <table><thead><tr><th>Limite de clock</th><th>Clock</th><th>Desempenho</th><th>Consumo</th><th>Desempenho / W</th><th style="width:30%"></th><th>Resultado</th></tr></thead>
       <tbody id="effRows"><tr><td colspan="7" class="note">Aparece depois dos testes de clock.</td></tr></tbody></table>
     </div>
+    <div class="panel">
+      <div class="ph"><span>Curva de eficiência da CPU</span><span class="id">define o limite da CPU no Equilibrado</span></div>
+      <table><thead><tr><th>Limite</th><th>Clock médio</th><th>Desempenho</th><th>Consumo</th><th>Temp.</th><th>Desempenho / W</th><th style="width:24%"></th></tr></thead>
+      <tbody id="cpuEffRows"><tr><td colspan="7" class="note">Aparece no fim da otimização.</td></tr></tbody></table>
+    </div>
   </section>
 
   <!-- 03 PERFIS -->
   <section id="perfis">
     <h2>Seletor de perfil</h2>
+    <div class="msg warnbox" id="pOld" hidden></div>
     <div class="msg" id="pMsg" hidden></div>
     <div id="pCards"></div>
     <div class="panel">
@@ -266,6 +275,10 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <div class="pb row" style="justify-content:space-between">
         <label class="chk"><input type="checkbox" id="chkStart"> Iniciar com o Windows (aplica o último perfil e fica no ícone perto do relógio)</label>
         <button class="btn danger" id="btnRestore">Restaurar padrão de fábrica</button>
+      </div>
+      <div class="pb" id="ecoBox" hidden style="border-top:1px solid var(--line)">
+        <label class="chk"><input type="checkbox" id="chkEco"> Desligar a placa de vídeo dedicada no Economia (modo Eco da ASUS)</label>
+        <div class="note" id="ecoNote" style="margin-top:6px"></div>
       </div>
     </div>
   </section>
@@ -334,12 +347,13 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
             <li>1000 pontos = valor de referência de cada medição; a nota geral é a média geométrica.</li>
             <li>Eficiência: pontos por watt da GPU e da CPU.</li>
             <li>Compare os três perfis ou acompanhe o notebook ao longo do tempo.</li>
+            <li>Cada medição aquece a peça antes e espera o notebook esfriar entre os perfis.</li>
             <li>Notebook na tomada e programas fechados, para medidas consistentes.</li>
           </ul>
         </div>
         <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
-          <button class="btn pri" id="btnBenchAll">Comparar os 3 perfis (~3 min)</button>
-          <button class="btn" id="btnBenchOne">Medir perfil atual (~45 s)</button>
+          <button class="btn pri" id="btnBenchAll">Comparar os 3 perfis (~6 min)</button>
+          <button class="btn" id="btnBenchOne">Medir perfil atual (~1,5 min)</button>
           <button class="btn danger" id="btnBenchStop" disabled>Cancelar</button></div>
           <div class="note" id="benchStatus" style="margin-top:10px"></div></div>
       </div>
@@ -353,6 +367,7 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <div class="ph"><span>Resultado</span><span class="id" id="benchMsg"></span></div>
       <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:18%"></th><th>GPU</th><th>Memória</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
       <tbody id="benchRows"><tr><td colspan="11" class="note">Rode uma medição.</td></tr></tbody></table>
+      <div class="pb note" style="border-top:1px solid var(--line)"><span class="warn">▲</span> peça no limite de temperatura durante a medida: ali quem manda é a refrigeração, não o perfil.</div>
     </div>
   </section>
 </main>
@@ -376,7 +391,8 @@ const STATE = {ok:["OK","ok"], aviso:["Aviso","warn"], falha:["Falha","bad"], "n
 const CAPS = {otimizacao_gpu:"Otimização da GPU", limite_clock_gpu:"Limite de clock (Economia e Equilibrado)",
   perfis_cpu:"Perfis de CPU", monitor_gpu:"Monitor da GPU", monitor_cpu:"Monitor da CPU",
   temperatura_cpu:"Temperatura da CPU", consumo_cpu:"Consumo da CPU", bandeja:"Ícone na bandeja",
-  inicializacao:"Iniciar com o Windows", asus_acpi:"Interface ASUS", asus_modos:"Modo da ASUS junto com o perfil"};
+  inicializacao:"Iniciar com o Windows", asus_acpi:"Interface ASUS", asus_modos:"Modo da ASUS junto com o perfil",
+  asus_potencia:"Limite de potência da CPU (ASUS)", asus_eco_gpu:"Desligar a placa dedicada (ASUS)"};
 const REASON = {"erro-calculo":"Erro de cálculo","erro-memoria":"Erro de memória",driver:"Queda do driver",
   banda:"Queda de banda",temperatura:"Temperatura"};
 const JOB = {parado:"Parada",rodando:"Rodando",concluido:"Concluída",cancelado:"Cancelada",erro:"Erro"};
@@ -457,6 +473,7 @@ function renderMonitor(st) {
     $(row).hidden = r[k] == null;
     if (r[k] != null) { $(bar).style.width = Math.min(100, r[k] / 70) + "%"; $(txt).textContent = r[k] + " RPM"; }
   }
+  $("gpuOff").hidden = !(st.eco && st.eco.ativo);
   chart($("cpuChart"), h, "cpu_temp", 100, "cpu_util", 100);
   chart($("gpuChart"), h, "gpu_temp", 100, "gpu_util", 100);
 }
@@ -471,9 +488,12 @@ function renderJob(st) {
   $("btnCancel").disabled = !running;
   setV("jEstado", JOB[j.estado] || j.estado, j.estado === "erro" ? "bad" : j.estado === "concluido" ? "ok" : running ? "warn" : "");
   setV("jFase", j.fase_nome || "—");
-  setV("jCore", j.teste ? "+" + j.teste.core : "—");
-  setV("jMem", j.teste ? (j.teste.cap ? "lim. " + j.teste.cap : "+" + j.teste.mem) : "—");
+  const cpuTest = j.teste && j.teste.core == null;
+  setV("jCore", !j.teste ? "—" : cpuTest ? "CPU" : "+" + j.teste.core);
+  setV("jMem", !j.teste ? "—" : cpuTest ? cpuLimit(j.teste.limite, j.teste.medida)
+    : (j.teste.cap ? "lim. " + j.teste.cap : "+" + j.teste.mem));
   renderEff(j.eficiencia, $("effRows"));
+  renderCpuEff(j.eficiencia_cpu, $("cpuEffRows"));
   const p = $("prog"); if (!p.children.length) for (let i = 0; i < 40; i++) p.appendChild(document.createElement("i"));
   [...p.children].forEach((c, i) => c.className = i < Math.round(j.progresso / 2.5) ? "f" : "");
   $("progTxt").textContent = j.progresso + "%";
@@ -511,7 +531,30 @@ function renderEff(points, tbody) {
   if (tbody.innerHTML !== html) tbody.innerHTML = html;
 }
 
+// Curva da CPU (Otimização e Relatórios)
+const cpuLimit = (v, kind) => !v ? "Sem limite" : kind === "potencia" ? v + " W" : v + " MHz";
+function renderCpuEff(points, tbody) {
+  if (!points || !points.length) return;
+  const ref = points.find(p => !p.limite);
+  const eff = p => p.rate && p.watts ? p.rate / p.watts : null;
+  const maxEff = Math.max(...points.map(p => eff(p) || 0), 0);
+  const html = points.map(p => { const e = eff(p), w = e && maxEff ? Math.round(100 * e / maxEff) : 0;
+    return `<tr><td>${cpuLimit(p.limite, p.medida)}</td><td>${p.mhz ? p.mhz + " MHz" : "—"}</td>
+      <td>${ref && p.rate ? (100 * p.rate / ref.rate).toFixed(0) + " %" : "—"}</td>
+      <td>${p.watts != null ? Math.round(p.watts) + " W" : "—"}</td><td class="${tempCls(p.temp)}">${p.temp ? p.temp + " °C" : "—"}</td>
+      <td>${e != null ? e.toFixed(3) : "—"}</td><td><div class="bar"><div style="width:${w}%"></div></div></td></tr>`; }).join("");
+  if (tbody.innerHTML !== html) tbody.innerHTML = html;
+}
+
 function renderProfiles(st) {
+  const old = $("pOld"); old.hidden = !st.perfis_desatualizados; old.textContent = st.perfis_desatualizados || "";
+  const eco = st.eco || {};
+  $("ecoBox").hidden = !eco.suportado && !eco.ligado_no_economia;
+  if (document.activeElement !== $("chkEco")) $("chkEco").checked = !!eco.ligado_no_economia;
+  $("chkEco").disabled = !eco.suportado || st.job.estado === "rodando";
+  $("ecoNote").textContent = !eco.suportado ? (eco.motivo || "")
+    : "Garante que nenhum programa acorde a placa dedicada (cada vez que ela acorda, gasta alguns watts). Antes de desligar, o PerfilCerto confere se algum programa usa a placa "
+      + "(ele não fecha programas) e se há monitor externo ligado nela. Placa dedicada agora: " + (eco.ativo ? "desligada." : "ligada.");
   const ps = st.perfis, act = st.perfil_ativo, running = st.job.estado === "rodando";
   if (!Object.keys(ps).length) {
     $("pCards").innerHTML = `<div class="empty">Nenhum perfil ainda. Rode a otimização na aba 02 para criar os três perfis.</div>`;
@@ -519,6 +562,8 @@ function renderProfiles(st) {
   }
   const html = ["economia", "equilibrado", "desempenho"].map(k => {
     const p = ps[k], d = PROFILE[k], on = k === act;
+    if (!p) return `<div class="card"><div class="top"><div class="code">${d.code}</div><div class="name">${d.name}</div>
+      <div class="desc">Perfil não encontrado. Rode a otimização de novo.</div></div></div>`;
     return `<div class="card ${on ? "on" : ""}"><div class="top"><div class="code">${d.code}${on ? " · ATIVO" : ""}</div>
       <div class="name">${d.name}</div><div class="desc">${d.desc}</div></div>
       <table class="kv"><tr><td>Turbo da CPU</td><td>${BOOST[p.boost_mode] ?? p.boost_mode}</td></tr>
@@ -527,7 +572,8 @@ function renderProfiles(st) {
       <tr><td>Clock máx. da GPU</td><td>${p.gpu_clock_cap_mhz ? p.gpu_clock_cap_mhz + " MHz" : "Sem limite"}</td></tr>
       <tr><td>Offsets da GPU</td><td>+${p.core_offset} / +${p.mem_offset} MHz</td></tr>
       <tr><td>Modo da ASUS</td><td>${p.asus_mode == null ? "—" : ASUSMODE[p.asus_mode]}${st.capacidades && !st.capacidades.asus_modos ? " (indisponível)" : ""}</td></tr>
-      <tr><td>Potência</td><td>De fábrica (pelo modo do fabricante)</td></tr></table>
+      <tr><td>Limite da CPU</td><td>${p.cpu_pl1_w ? `${p.cpu_pl1_w} W (picos até ${p.cpu_pl2_w} W)` : p.cpu_freq_cap_mhz ? p.cpu_freq_cap_mhz + " MHz" : "De fábrica"}</td></tr>
+      <tr><td>Placa dedicada</td><td>${k === "economia" && eco.ligado_no_economia ? "Desligada (modo Eco)" : "Ligada"}</td></tr></table>
       <div class="foot"><button class="btn ${on ? "" : "pri"}" data-perfil="${k}" ${on || running ? "disabled" : ""}>${on ? "Ativo" : "Ativar"}</button></div></div>`;
   }).join("");
   const wrap = `<div class="grid3" style="margin-bottom:14px">${html}</div>`;
@@ -556,11 +602,12 @@ function benchRows(list) {
   const max = Math.max(...list.map(r => r.total), 1);
   return list.map(r => { const b = r.bruto || {}, n = r.notas || {};
     const cell = (k, unit) => b[k] != null ? `${n[k] ?? "—"}<span class="note" style="font-size:11px"> · ${b[k]} ${unit}</span>` : "—";
+    const hot = k => b[k] ? ` <span class="warn" title="no limite de temperatura">▲</span>` : "";
     return `<tr><td>${esc(r.rotulo)}</td><td style="font-weight:600">${r.total}</td>
       <td><div class="bar"><div style="width:${Math.round(100 * r.total / max)}%"></div></div></td>
-      <td>${cell("gpu_gflops", "GFLOPS")}</td><td>${cell("mem_gbs", "GB/s")}</td>
+      <td>${b.gpu_desligada ? "desligada" : cell("gpu_gflops", "GFLOPS")}</td><td>${cell("mem_gbs", "GB/s")}</td>
       <td>${cell("cpu_multi_mips", "M/s")}</td><td>${cell("cpu_single_mips", "M/s")}</td>
-      <td>${b.gpu_w ?? "—"}</td><td>${b.cpu_w ?? "—"}</td>
+      <td>${b.gpu_w ?? "—"}${hot("limite_termico_gpu")}</td><td>${b.cpu_w ?? "—"}${hot("limite_termico_cpu")}</td>
       <td>${r.gpu_pontos_por_w ?? "—"}</td><td>${r.cpu_pontos_por_w ?? "—"}</td></tr>`; }).join("");
 }
 
@@ -630,6 +677,13 @@ $("btnRestore").onclick = async () => {
   m.textContent = r.erro || "Tudo voltou ao padrão de fábrica.";
 };
 $("chkStart").onchange = e => api("/api/inicializacao", {ativar: e.target.checked});
+$("chkEco").onchange = async e => {
+  e.target.disabled = true;
+  const r = await api("/api/eco", {ativar: e.target.checked});
+  const m = $("pMsg"), txt = r.erro || (r.avisos || []).join(" ");
+  m.hidden = !txt; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
+  e.target.disabled = false;
+};
 $("btnFolder").onclick = () => api("/api/abrir-relatorios", {});
 $("btnDiag").onclick = () => { $("exportMsg").hidden = true; api("/api/diagnostico", {}); };
 $("btnBenchAll").onclick = () => api("/api/pontuar", {todos: true});
@@ -711,9 +765,12 @@ async function showReport(id) {
     <tr><td>Validação da CPU</td><td>${esc(cpu)}</td></tr><tr><td>Modo</td><td>${d.rapido ? "Rápido" : "Completo"}</td></tr></table></div>
     ${d.eficiencia && d.eficiencia.pontos && d.eficiencia.pontos.length ? `<div class="panel"><div class="ph"><span>Curva de eficiência</span><span class="id">${esc(d.eficiencia.motivo || "")}</span></div>
     <table><thead><tr><th>Limite</th><th>Clock</th><th>Desemp.</th><th>Consumo</th><th>Desemp./W</th><th style="width:24%"></th><th>Resultado</th></tr></thead><tbody id="repEff"></tbody></table></div>` : ""}
+    ${d.eficiencia_cpu && d.eficiencia_cpu.pontos && d.eficiencia_cpu.pontos.length ? `<div class="panel"><div class="ph"><span>Curva da CPU</span><span class="id">${esc(d.eficiencia_cpu.motivo || "")}</span></div>
+    <table><thead><tr><th>Limite</th><th>Clock médio</th><th>Desemp.</th><th>Consumo</th><th>Temp.</th><th>Desemp./W</th><th style="width:20%"></th></tr></thead><tbody id="repCpuEff"></tbody></table></div>` : ""}
     <div class="panel"><div class="ph"><span>Passos</span><span class="id">${(d.passos || []).length}</span></div>
     <table><thead><tr><th>Fase</th><th>Núcleo</th><th>Memória</th><th>Temp.</th><th>Banda</th><th>Resultado</th></tr></thead><tbody>${steps}</tbody></table></div>`;
   if ($("repEff")) renderEff(d.eficiencia.pontos, $("repEff"));
+  if ($("repCpuEff")) renderCpuEff(d.eficiencia_cpu.pontos, $("repCpuEff"));
 }
 
 // Avisa o programa quando a janela é fechada (recarregar a página também avisa,

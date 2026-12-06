@@ -17,6 +17,15 @@ muito fraco puxa a nota para baixo mais do que uma média comum.
 
 Eficiência: pontos da GPU por watt da GPU e pontos da CPU por watt da CPU
 (quando o Windows informa o consumo do processador).
+
+Para as medidas serem comparáveis (v0.4.1):
+  - a GPU é aquecida por 10 s antes de medir: sem limite de clock, o driver
+    da NVIDIA sobe o clock aos poucos e um teste curto pegava a placa no meio
+    da subida (o Desempenho saía com nota menor que o Equilibrado);
+  - a CPU também é aquecida, e as medições ficaram mais longas;
+  - entre um perfil e outro, o programa espera o notebook esfriar;
+  - medidas que bateram no limite de temperatura são marcadas, porque nelas
+    quem manda é a refrigeração, não o perfil.
 """
 
 from __future__ import annotations
@@ -47,6 +56,45 @@ def scores(raw: dict) -> dict:
 
 
 # ----------------------------------------------------------------------
+CPU_HOT_C = 95          # a partir daqui a CPU está no limite térmico
+COOL_CPU_C = 60         # espera esfriar até aqui entre um perfil e outro
+COOL_GPU_C = 55
+
+
+def _seconds(fast: bool) -> dict:
+    if fast:
+        return {"gpu_warm": 5, "gpu": 15, "cpu_warm": 3, "cpu": 10, "cpu1": 6, "cool_max": 45}
+    return {"gpu_warm": 10, "gpu": 30, "cpu_warm": 5, "cpu": 20, "cpu1": 10, "cool_max": 120}
+
+
+def cool_down(max_seconds: float, log: Callable[[str], None], should_stop: Callable[[], bool]) -> None:
+    """Espera a CPU e a GPU esfriarem (no máximo `max_seconds`)."""
+    from .asus import open_asus
+    from .engine import open_nvml
+
+    asus, nvml = open_asus(), open_nvml(lambda m: None)
+    try:
+        if asus is None and nvml is None:
+            time.sleep(min(20, max_seconds))
+            return
+        end = time.monotonic() + max_seconds
+        said = False
+        while time.monotonic() < end and not should_stop():
+            cpu = asus.cpu_temp() if asus is not None else None
+            gpu = nvml.temperature() if nvml is not None else None
+            if (cpu is None or cpu <= COOL_CPU_C) and (gpu is None or gpu <= COOL_GPU_C):
+                return
+            if not said:
+                log(f"  Esperando esfriar (CPU {cpu if cpu else '?'} °C, GPU {gpu if gpu else '?'} °C)...")
+                said = True
+            time.sleep(2)
+    finally:
+        if asus is not None:
+            asus.close()
+        if nvml is not None:
+            nvml.close()
+
+
 def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callable[[], bool]) -> dict:
     """Mede no hardware real com o perfil que estiver ativo."""
     from .asus import open_asus
@@ -60,23 +108,29 @@ def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callabl
     asus = open_asus()
     nvml = open_nvml(log)
     try:
+        if nvml is None:
+            raw["gpu_desligada"] = True
         if nvml is not None and not should_stop():
             log("  GPU e memória de vídeo...")
             stress = GpuStress()
             try:
                 stress.calibrate()
                 stress.make_reference()
+                temp_stop = effective_gpu_temp_stop(nvml.slowdown_temperature())
 
                 def sample():
                     s = nvml.snapshot()
                     return s.temp_c, s.power_w, s.core_mhz
-                out = stress.run(seconds["gpu"], sample, effective_gpu_temp_stop(nvml.slowdown_temperature()))
+                stress.run(seconds["gpu_warm"], sample, temp_stop)     # aquecimento (não conta)
+                out = stress.run(seconds["gpu"], sample, temp_stop)
             finally:
                 stress.close()
             if out.ok:
                 raw.update(gpu_gflops=round(out.alu_rate * stress.flops_per_run / 1e9, 1),
                            mem_gbs=round(out.bandwidth_gbps or 0, 1), gpu_w=out.avg_power_w,
                            gpu_temp_max=out.max_gpu_temp, gpu_clock_max=out.max_core_mhz)
+                if out.max_gpu_temp and out.max_gpu_temp >= temp_stop - 2:
+                    raw["limite_termico_gpu"] = True
             else:
                 raw["erro_gpu"] = out.reason
         for key, workers, secs in (("cpu_multi_mips", None, seconds["cpu"]), ("cpu_single_mips", 1, seconds["cpu1"])):
@@ -96,6 +150,8 @@ def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callabl
                         if t:
                             temps.append(t)
                     stop.wait(1)
+            if workers is None:
+                run_cpu_stress(seconds["cpu_warm"], rounds=100_000)     # aquecimento (não conta)
             th = threading.Thread(target=sampler, daemon=True)
             th.start()
             res = run_cpu_stress(secs, rounds=100_000, workers=workers)
@@ -107,6 +163,8 @@ def measure_real(seconds: dict, log: Callable[[str], None], should_stop: Callabl
                     raw["cpu_w"] = round(sum(watts) / len(watts), 1)
                 if temps:
                     raw["cpu_temp_max"] = max(temps)
+                    if max(temps) >= CPU_HOT_C:
+                        raw["limite_termico_cpu"] = True
     finally:
         if nvml is not None:
             nvml.close()
@@ -124,18 +182,20 @@ def measure_demo(profile: str) -> dict:
             "gpu_w": round(20 + 52 * f ** 2.6, 1), "gpu_temp_max": int(55 + 20 * f),
             "gpu_clock_max": int(1300 + 1700 * f),
             "cpu_multi_mips": round(52 * (0.62 + 0.38 * f) * j(), 2), "cpu_single_mips": round(5.6 * (0.55 + 0.45 * f) * j(), 2),
-            "cpu_w": round(18 + 37 * f ** 2, 1), "cpu_temp_max": int(62 + 30 * f)}
+            "cpu_w": round(18 + 37 * f ** 2, 1), "cpu_temp_max": int(62 + 34 * f),
+            **({"limite_termico_cpu": True} if 62 + 34 * f >= CPU_HOT_C else {})}
 
 
 def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callable[[dict], None] | None = None,
-        should_stop: Callable[[], bool] | None = None, fast: bool = False, demo: bool = False) -> dict:
+        should_stop: Callable[[], bool] | None = None, fast: bool = False, demo: bool = False,
+        gpu=None) -> dict:
     """Mede o perfil ativo, ou os três perfis em sequência, e grava um relatório."""
     from . import engine
 
     on_event = on_event or (lambda e: None)
     should_stop = should_stop or (lambda: False)
     report = engine.RunReport("pontuacao")
-    seconds = {"gpu": 8, "cpu": 6, "cpu1": 4} if fast else {"gpu": 15, "cpu": 12, "cpu1": 8}
+    seconds = _seconds(fast)
     active = engine.active_profile()
     has_profiles = profiles.load_profiles() is not None
     if all_profiles and not has_profiles:
@@ -152,9 +212,12 @@ def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callab
             on_event({"tipo": "etapa", "perfil": name, "indice": i, "total": len(names)})
             log(f"Medindo: {label}")
             if all_profiles and not demo:
-                for w in engine.apply_named(name, log=log):
+                # a placa dedicada fica ligada para ser medida, mesmo no Economia
+                for w in engine.apply_named(name, log=log, gpu=gpu, allow_eco=False):
                     log("  " + w)
                 time.sleep(4)   # o sistema se acomoda ao novo perfil
+                if i > 0:
+                    cool_down(seconds["cool_max"], log, should_stop)
             raw = measure_demo(name) if demo else measure_real(seconds, log, should_stop)
             res = {"perfil": name, "rotulo": label, "bruto": raw, **scores(raw)}
             report.data["resultados"].append(res)
@@ -168,7 +231,7 @@ def run(all_profiles: bool, log: Callable[[str], None] = print, on_event: Callab
         raise
     finally:
         if all_profiles and active and not demo:
-            engine.apply_named(active, log=log)   # volta ao perfil que estava em uso
+            engine.apply_named(active, log=log, gpu=gpu)   # volta ao perfil que estava em uso
             log(f"Perfil {profiles.DISPLAY.get(active, active)} reativado.")
         if report.data["resultados"]:
             best = max(report.data["resultados"], key=lambda r: r["total"])
@@ -187,6 +250,11 @@ def text(d: dict) -> str:
     for r in d.get("resultados", []):
         b, n = r["bruto"], r.get("notas", {})
         lines.append(f"{r['rotulo']}: {r['total']} pontos")
+        flags = [m for k, m in (("limite_termico_cpu", "CPU no limite de temperatura"),
+                                ("limite_termico_gpu", "GPU no limite de temperatura"),
+                                ("gpu_desligada", "placa dedicada desligada: nota sem a GPU")) if b.get(k)]
+        if flags:
+            lines.append("  Atenção:       " + "; ".join(flags))
         lines.append(f"  GPU            {b.get('gpu_gflops', '-')} GFLOPS -> {n.get('gpu_gflops', '-')} pts"
                      f" ({b.get('gpu_w', '-')} W, {b.get('gpu_temp_max', '-')} °C, {b.get('gpu_clock_max', '-')} MHz)")
         lines.append(f"  Memória        {b.get('mem_gbs', '-')} GB/s -> {n.get('mem_gbs', '-')} pts")
