@@ -1,6 +1,11 @@
 # PerfilCerto
 
 Perfis de desempenho automáticos para notebooks **Intel + NVIDIA** no Windows.
+Versão 0.4.3: o ajuste da GPU tenta de novo, com a conexão com o driver
+reaberta, quando a NVIDIA responde "erro desconhecido" (código 999), o que
+acontece logo depois de a placa acordar ou ser religada; correção de um erro
+no registro da bandeja.
+
 Versão 0.4.2: teste 3D na pontuação (uma paisagem traçada por raios e 23,6
 milhões de triângulos em 1920x1080, com FPS medido como num benchmark de
 jogos), teste da GPU no modo Turbo da ASUS e curva da CPU pela preferência de

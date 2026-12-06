@@ -305,5 +305,40 @@ class Score3D(unittest.TestCase):
         self.assertFalse(api.render_continue("abc")["continuar"])
 
 
+class NvmlRetry(unittest.TestCase):
+    def test_unknown_error_is_retried_with_reopen(self):
+        import perfilcerto.nvml as nv
+
+        class Lib:
+            def __init__(self, fails):
+                self.fails, self.calls = fails, []
+
+            def __getattr__(self, name):
+                def f(*a):
+                    self.calls.append(name)
+                    if name == "nvmlDeviceSetClockOffsets" and self.fails:
+                        self.fails -= 1
+                        return 999
+                    return 0
+                return f
+        n = nv.Nvml.__new__(nv.Nvml)
+        n._dev = None
+        n._lib = Lib(2)
+        old = nv.time.sleep
+        nv.time.sleep = lambda s: None
+        try:
+            n.set_offset(nv.NVML_CLOCK_GRAPHICS, 45)          # passa na 3ª tentativa
+            self.assertEqual(n._lib.calls.count("nvmlInit_v2"), 2)
+            n._lib = Lib(5)
+            with self.assertRaises(nv.NvmlError):
+                n.set_offset(nv.NVML_CLOCK_GRAPHICS, 45)
+            n._lib = Lib(0)
+            n._lib.__class__.__getattr__ = lambda self, name: (lambda *a: 3)   # sem suporte: não repete
+            with self.assertRaises(nv.NvmlError):
+                n.set_offset(nv.NVML_CLOCK_GRAPHICS, 45)
+        finally:
+            nv.time.sleep = old
+
+
 if __name__ == "__main__":
     unittest.main()

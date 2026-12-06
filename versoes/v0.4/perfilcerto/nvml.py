@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import time
 from dataclasses import dataclass
 
 # Códigos de retorno da NVML que nos interessam
@@ -22,6 +23,10 @@ NVML_ERROR_NOT_SUPPORTED = 3
 NVML_ERROR_NO_PERMISSION = 4
 NVML_ERROR_FUNCTION_NOT_FOUND = 13
 NVML_ERROR_GPU_IS_LOST = 15
+NVML_ERROR_UNKNOWN = 999
+# Erros que costumam passar sozinhos logo depois de a placa acordar ou ser
+# religada (modo Eco, reinício do driver): vale reabrir a NVML e tentar de novo.
+TRANSIENT = (NVML_ERROR_UNKNOWN, NVML_ERROR_GPU_IS_LOST)
 
 # Tipos de clock (nvmlClockType_t)
 NVML_CLOCK_GRAPHICS = 0
@@ -136,6 +141,27 @@ class Nvml:
         except NvmlError:
             pass
 
+    def _reinit(self, index: int = 0) -> None:
+        """Reabre a NVML (a conexão antiga pode ficar inválida quando a placa é religada)."""
+        self.close()
+        self._call("nvmlInit_v2")
+        self._dev = ctypes.c_void_p()
+        self._call("nvmlDeviceGetHandleByIndex_v2", ctypes.c_uint(index), ctypes.byref(self._dev))
+
+    def _retry(self, fn, attempts: int = 3, wait: float = 2.0):
+        """Repete operações de ajuste em erros passageiros (código 999 ou GPU perdida)."""
+        for i in range(attempts):
+            try:
+                return fn()
+            except NvmlError as exc:
+                if exc.code not in TRANSIENT or i == attempts - 1:
+                    raise
+            time.sleep(wait)
+            try:
+                self._reinit()
+            except NvmlError:
+                pass
+
     # ------------------------------------------------------------------
     # Leitura
     def name(self) -> str:
@@ -237,18 +263,19 @@ class Nvml:
     # Offsets de clock
     def get_offset(self, clock_type: int) -> OffsetRange:
         info = _ClockOffset(version=_CLOCK_OFFSET_V1, type=clock_type, pstate=NVML_PSTATE_0)
-        self._call("nvmlDeviceGetClockOffsets", self._dev, ctypes.byref(info))
+        self._retry(lambda: self._call("nvmlDeviceGetClockOffsets", self._dev, ctypes.byref(info)))
         return OffsetRange(info.clockOffsetMHz, info.minClockOffsetMHz, info.maxClockOffsetMHz)
 
     def set_offset(self, clock_type: int, mhz: int) -> None:
         info = _ClockOffset(version=_CLOCK_OFFSET_V1, type=clock_type,
                             pstate=NVML_PSTATE_0, clockOffsetMHz=int(mhz))
-        self._call("nvmlDeviceSetClockOffsets", self._dev, ctypes.byref(info))
+        self._retry(lambda: self._call("nvmlDeviceSetClockOffsets", self._dev, ctypes.byref(info)))
 
     # ------------------------------------------------------------------
     # Limite de clock (perfil Economia)
     def lock_max_clock(self, max_mhz: int) -> None:
-        self._call("nvmlDeviceSetGpuLockedClocks", self._dev, ctypes.c_uint(0), ctypes.c_uint(int(max_mhz)))
+        self._retry(lambda: self._call("nvmlDeviceSetGpuLockedClocks", self._dev, ctypes.c_uint(0),
+                                       ctypes.c_uint(int(max_mhz))))
 
     def reset_locked_clock(self) -> None:
         try:

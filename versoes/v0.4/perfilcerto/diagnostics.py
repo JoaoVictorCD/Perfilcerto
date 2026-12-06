@@ -275,6 +275,13 @@ def chk_offsets(ctx):
     except NvmlError as exc:
         if exc.not_supported:
             return FALHA, "O driver não permite ajustar o offset de clock desta GPU."
+        from .nvml import TRANSIENT
+        if exc.code in TRANSIENT:
+            # Já foram 3 tentativas com a NVML reaberta. Costuma acontecer logo
+            # depois de a placa ser religada (modo Eco) ou acordar: não é falha da placa.
+            return AVISO, (f"O driver respondeu 'erro desconhecido' ({exc.code}) mesmo depois de 3 "
+                           "tentativas. Costuma passar sozinho: use a placa por alguns segundos "
+                           "(um vídeo, um jogo) e rode o diagnóstico de novo.")
         return FALHA, f"Erro ao ajustar o offset: {exc}"
     if core.maximum <= 0:
         return FALHA, "O driver informa faixa de offset zero para esta GPU."
@@ -403,7 +410,8 @@ def capabilities(checks: list[Check]) -> dict:
     ok = lambda *names: all(st.get(n) == OK for n in names)                      # noqa: E731
     usable = lambda *names: all(st.get(n) in (OK, AVISO) for n in names)         # noqa: E731
     return {
-        "otimizacao_gpu": ok("Administrador", "Driver NVIDIA (NVML)", "Ajuste de offset", "Teste curto (CUDA)"),
+        "otimizacao_gpu": ok("Administrador", "Driver NVIDIA (NVML)", "Teste curto (CUDA)")
+                          and usable("Ajuste de offset"),
         "limite_clock_gpu": ok("Administrador", "Limite de clock"),
         "perfis_cpu": usable("Administrador", "Planos de energia"),
         "monitor_gpu": usable("Driver NVIDIA (NVML)"),

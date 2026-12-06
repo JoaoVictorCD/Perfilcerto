@@ -171,10 +171,12 @@ class TrayApp:
         wc.hInstance = self.hinst
         wc.lpszClassName = TRAY_CLASS
         user32.RegisterClassW(ctypes.byref(wc))
+        # Registrado ANTES de criar a janela: o Windows já manda mensagens para
+        # ela durante a criação (antes isso gerava AttributeError no log).
+        self.taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
         self.hwnd = user32.CreateWindowExW(0, TRAY_CLASS, "PerfilCerto", 0, 0, 0, 0, 0,
                                            None, None, self.hinst, None)
         self.hicon = user32.LoadImageW(None, icon_path(), IMAGE_ICON, 0, 0, LR_LOADFROMFILE)
-        self.taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
         self.nid = NOTIFYICONDATAW()
         self.nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
         self.nid.hWnd = self.hwnd
@@ -223,7 +225,7 @@ class TrayApp:
         if msg == WM_TRAY and (lparam & 0xFFFF) == WM_LBUTTONDBLCLK:
             threading.Thread(target=self.on_open, daemon=True).start()
             return 0
-        if msg == self.taskbar_created:        # o Explorer reiniciou: recoloca o ícone
+        if msg == getattr(self, "taskbar_created", None) and hasattr(self, "nid"):   # o Explorer reiniciou
             shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self.nid))
             return 0
         if msg == WM_DESTROY:
