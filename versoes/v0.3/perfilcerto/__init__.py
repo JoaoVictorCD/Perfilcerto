@@ -4,4 +4,4 @@ Copyright (C) 2026 Contribuidores do PerfilCerto
 Licença: GNU GPL v3 ou posterior (veja LICENSE).
 """
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"

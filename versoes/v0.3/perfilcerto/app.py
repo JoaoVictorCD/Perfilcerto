@@ -47,6 +47,7 @@ def menu(fast: bool) -> None:
         print("5) Iniciar com o Windows (perfil + ícone na bandeja)")
         print("6) Ver último relatório")
         print("7) Restaurar padrão de fábrica")
+        print("8) Diagnóstico rápido (~30 s)")
         print("0) Sair")
         choice = input("> ").strip()
         if choice == "1":
@@ -69,6 +70,9 @@ def menu(fast: bool) -> None:
             if ask("Desfazer todos os ajustes?"):
                 engine.restore()
                 log("Tudo voltou ao padrão de fábrica.")
+        elif choice == "8":
+            from .diagnostics import run
+            run(log)
         elif choice == "0":
             return
 
@@ -83,6 +87,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--bandeja", action="store_true",
                         help="ícone na bandeja com o seletor de perfis (aplica o último perfil)")
     parser.add_argument("--restaurar", action="store_true")
+    parser.add_argument("--diagnostico", action="store_true",
+                        help="confere em ~30 s quais funções funcionam neste PC (não otimiza nada)")
     parser.add_argument("--rapido", action="store_true", help="passos de teste mais curtos")
     args = parser.parse_args(argv)
 
@@ -107,6 +113,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.bandeja:
         from .tray import run_tray
         run_tray()
+    elif args.diagnostico:
+        from .diagnostics import run
+        run(log)
     elif args.restaurar:
         engine.restore()
         log("Tudo voltou ao padrão de fábrica.")

@@ -92,6 +92,51 @@ class Reports(unittest.TestCase):
         self.assertEqual(saved["resultado"], "ok")
 
 
+class Diagnostics(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        os.environ["PERFILCERTO_DATA"] = self.dir.name
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_demo_run_saves_capabilities_and_report(self):
+        from perfilcerto import diagnostics, engine
+        rep = diagnostics.run(lambda m: None, demo=True)
+        self.assertEqual(len(rep["verificacoes"]), len(diagnostics.CHECKS))
+        caps = diagnostics.load_capabilities()
+        self.assertTrue(caps["otimizacao_gpu"])
+        self.assertFalse(caps["temperatura_cpu"])
+        listed = engine.list_reports()[0]
+        self.assertEqual(listed["tipo"], "diagnostico")
+        self.assertIn("Funções liberadas", engine.report_text(engine.load_report(listed["id"])))
+
+    def test_capabilities_turn_off_dependent_features(self):
+        from perfilcerto.diagnostics import AVISO, FALHA, OK, Check, capabilities
+        names = ["Administrador", "Driver NVIDIA (NVML)", "Ajuste de offset", "Teste curto (CUDA)",
+                 "Limite de clock", "Planos de energia"]
+        checks = [Check("g", n, OK) for n in names]
+        self.assertTrue(capabilities(checks)["otimizacao_gpu"])
+        checks[2].estado = FALHA                    # offset não suportado
+        caps = capabilities(checks)
+        self.assertFalse(caps["otimizacao_gpu"])
+        self.assertTrue(caps["perfis_cpu"])
+        checks[5].estado = AVISO                    # perfis de CPU continuam com aviso
+        self.assertTrue(capabilities(checks)["perfis_cpu"])
+
+    def test_one_failing_check_does_not_stop_the_others(self):
+        from perfilcerto import diagnostics
+        original = diagnostics.CHECKS
+        try:
+            def boom(ctx):
+                raise RuntimeError("quebrou")
+            diagnostics.CHECKS = [("G", "A", boom, "x"), ("G", "B", lambda ctx: ("ok", "fine"), "y")]
+            rep = diagnostics.run(lambda m: None)
+            self.assertEqual([c["estado"] for c in rep["verificacoes"]], ["falha", "ok"])
+        finally:
+            diagnostics.CHECKS = original
+
+
 class Tray(unittest.TestCase):
     def test_icon_and_menu(self):
         from perfilcerto.tray import make_icon_bytes, menu_items

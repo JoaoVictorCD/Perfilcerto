@@ -44,6 +44,10 @@ teste da GPU em 7 limites de clock e mede desempenho e consumo em cada um.
    `%LOCALAPPDATA%\PerfilCerto\relatorios\AAAA-MM-DD_HHMMSS\`, que também
    aparece na aba **05 Relatórios**.
 
+**Antes da primeira otimização, rode o Diagnóstico** (aba **06**, ou
+`python run.py --diagnostico`): em cerca de 30 segundos ele confere quais
+funções funcionam neste PC, sem otimizar nada, e desliga as que falharem.
+
 Para ver a interface sem alterar nada no PC: `python run.py --demo`
 (hardware simulado, funciona até sem placa NVIDIA).
 
@@ -62,6 +66,7 @@ travou como reprovado.
 | `python run.py --aplicar desempenho` | Aplica um perfil (`economia`, `equilibrado`, `desempenho`) |
 | `python run.py --aplicar-salvo` | Aplica o último perfil escolhido |
 | `python run.py --bandeja` | Ícone na bandeja com o seletor de perfis (o mesmo que `bandeja.pyw`) |
+| `python run.py --diagnostico` | Diagnóstico rápido das funções (~30 s, não otimiza nada) |
 | `python run.py --restaurar` | Desfaz tudo e volta ao padrão de fábrica |
 
 ## Estrutura do código
@@ -83,6 +88,7 @@ travou como reprovado.
 | `perfilcerto/sysinfo.py` | Informações do sistema |
 | `perfilcerto/demo.py` | Hardware simulado do modo demonstração |
 | `perfilcerto/tray.py` | Ícone na bandeja (API do Windows via ctypes) |
+| `perfilcerto/diagnostics.py` | Diagnóstico rápido e mapa de funções liberadas |
 | `perfilcerto/app.py` | Ponto de entrada e menu de texto |
 | `tests/test_tuner.py` | Testes do algoritmo com GPU simulada |
 | `tests/test_v02.py` | Cancelamento, relatórios e segurança do servidor |

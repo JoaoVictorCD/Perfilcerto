@@ -94,6 +94,8 @@ class RunReport:
 
 
 def report_text(d: dict) -> str:
+    if d.get("tipo") == "diagnostico":
+        return diagnostic_text(d)
     lines = [
         f"Relatório do PerfilCerto {d.get('versao')} - {d.get('inicio')}",
         f"Duração: {d.get('duracao_min', '?')} min",
@@ -146,6 +148,21 @@ def report_text(d: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def diagnostic_text(d: dict) -> str:
+    lines = [f"Diagnóstico do PerfilCerto {d.get('versao')} - {d.get('inicio')}",
+             f"Resultado: {d.get('resultado')} ({d.get('mensagem', '')})", ""]
+    grupo = None
+    for c in d.get("verificacoes", []):
+        if c["grupo"] != grupo:
+            grupo = c["grupo"]
+            lines.append(grupo)
+        lines.append(f"  [{c['estado'].upper():>5}] {c['nome']}: {c['detalhe']}")
+    if d.get("capacidades"):
+        lines += ["", "Funções liberadas neste PC:"]
+        lines += [f"  {'sim' if v else 'não'}  {k}" for k, v in d["capacidades"].items()]
+    return "\n".join(lines) + "\n"
+
+
 def migrate_legacy_report() -> None:
     """Move o relatório da v0.1 (que ficava solto na pasta principal) para o histórico."""
     root = profiles.data_dir()
@@ -181,7 +198,7 @@ def list_reports() -> list[dict]:
                 d = json.load(fh)
         except (OSError, ValueError):
             continue
-        out.append({k: d.get(k) for k in ("id", "inicio", "duracao_min", "resultado",
+        out.append({k: d.get(k) for k in ("id", "tipo", "inicio", "duracao_min", "resultado",
                                           "final_nucleo", "final_memoria", "gpu", "versao")})
     return out
 

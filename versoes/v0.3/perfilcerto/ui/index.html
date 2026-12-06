@@ -149,6 +149,7 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
   <button data-tab="perfis"><span>03</span>Perfis</button>
   <button data-tab="sistema"><span>04</span>Sistema</button>
   <button data-tab="relatorios"><span>05</span>Relatórios</button>
+  <button data-tab="diagnostico"><span>06</span>Diagnóstico</button>
 </nav>
 
 <main>
@@ -206,6 +207,7 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
             <button class="btn" id="btnFast">Modo rápido</button>
             <button class="btn danger" id="btnCancel" disabled>Cancelar</button>
           </div>
+          <div class="note" id="capNote" style="margin-top:10px" hidden></div>
         </div>
       </div>
       <div class="panel">
@@ -284,6 +286,37 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <div id="repDetail"><div class="empty">Selecione um relatório.</div></div>
     </div>
   </section>
+
+  <!-- 06 DIAGNÓSTICO -->
+  <section id="diagnostico">
+    <h2>Diagnóstico rápido</h2>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>O que é</span><span class="id">~30 s · não otimiza nada</span></div>
+        <div class="pb">
+          <ul class="brief">
+            <li>Confere, uma a uma, as funções que o PerfilCerto usa neste notebook.</li>
+            <li>Inclui 8 s de carga na CPU e 4 s de teste curto na GPU.</li>
+            <li>Não muda nenhum ajuste: o que é escrito volta ao valor que já estava.</li>
+            <li>Funções que falharem ficam desligadas no programa.</li>
+            <li>A otimização continua separada, porque exige testes longos.</li>
+          </ul>
+        </div>
+        <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
+          <button class="btn pri" id="btnDiag">Executar diagnóstico</button>
+          <span class="note" id="diagStatus"></span></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Funções liberadas neste PC</span><span class="id" id="capDate"></span></div>
+        <table class="kv" id="capTable"><tr><td colspan="2" class="note">Rode o diagnóstico para ver.</td></tr></table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Verificações</span><span class="id" id="diagCount"></span></div>
+      <table><thead><tr><th style="width:13%">Grupo</th><th style="width:20%">Verificação</th><th style="width:8%">Estado</th><th>Detalhe</th></tr></thead>
+      <tbody id="diagRows"><tr><td colspan="4" class="note">Nenhum diagnóstico nesta sessão.</td></tr></tbody></table>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -299,7 +332,13 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 let tab = "monitor", last = null, sysLoaded = false, selRep = null, restoreArmed = false;
 
 const RESULT = {ok:"Concluído", "instavel-de-fabrica":"Instável de fábrica", temperatura:"Limite de temperatura",
-  "sem-suporte":"Sem suporte", cancelado:"Cancelado", erro:"Erro", "sem-gpu":"Sem GPU NVIDIA", "em-andamento":"Incompleto"};
+  "sem-suporte":"Sem suporte", cancelado:"Cancelado", erro:"Erro", "sem-gpu":"Sem GPU NVIDIA", "em-andamento":"Incompleto",
+  falhas:"Com falhas", avisos:"Com avisos"};
+const STATE = {ok:["OK","ok"], aviso:["Aviso","warn"], falha:["Falha","bad"], "n/a":["N/A",""]};
+const CAPS = {otimizacao_gpu:"Otimização da GPU", limite_clock_gpu:"Limite de clock (Economia e Equilibrado)",
+  perfis_cpu:"Perfis de CPU", monitor_gpu:"Monitor da GPU", monitor_cpu:"Monitor da CPU",
+  temperatura_cpu:"Temperatura da CPU", consumo_cpu:"Consumo da CPU", bandeja:"Ícone na bandeja",
+  inicializacao:"Iniciar com o Windows", asus_acpi:"Interface ASUS (módulo da próxima versão)"};
 const REASON = {"erro-calculo":"Erro de cálculo","erro-memoria":"Erro de memória",driver:"Queda do driver",
   banda:"Queda de banda",temperatura:"Temperatura"};
 const JOB = {parado:"Parada",rodando:"Rodando",concluido:"Concluída",cancelado:"Cancelada",erro:"Erro"};
@@ -381,7 +420,11 @@ function renderMonitor(st) {
 
 function renderJob(st) {
   const j = st.job, r = st.sensores[st.sensores.length - 1] || {}, running = j.estado === "rodando";
-  $("btnStart").disabled = $("btnFast").disabled = running;
+  const caps = st.capacidades, blocked = !!caps && !caps.otimizacao_gpu;
+  $("btnStart").disabled = $("btnFast").disabled = running || blocked;
+  $("capNote").hidden = !!caps && !blocked;
+  $("capNote").textContent = !caps ? "Dica: rode o Diagnóstico (aba 06) antes, para conferir se tudo funciona neste PC."
+    : "O diagnóstico mostrou que a otimização da GPU não funciona neste PC. Veja a aba 06.";
   $("btnCancel").disabled = !running;
   setV("jEstado", JOB[j.estado] || j.estado, j.estado === "erro" ? "bad" : j.estado === "concluido" ? "ok" : running ? "warn" : "");
   setV("jFase", j.fase_nome || "—");
@@ -461,6 +504,29 @@ function render(st) {
   if (tab === "monitor") renderMonitor(st);
   if (tab === "otimizar") renderJob(st);
   if (tab === "perfis") renderProfiles(st);
+  if (tab === "diagnostico") renderDiag(st);
+}
+
+function diagRows(list) {
+  return list.map(c => { const [t, cls] = STATE[c.estado] || [c.estado, ""];
+    return `<tr><td>${esc(c.grupo)}</td><td>${esc(c.nome)}</td><td class="${cls}">${t}</td><td style="font-family:var(--sans)">${esc(c.detalhe)}</td></tr>`; }).join("");
+}
+
+function renderDiag(st) {
+  const d = st.diagnostico, running = d.estado === "rodando";
+  $("btnDiag").disabled = running || st.job.estado === "rodando";
+  $("diagStatus").textContent = running ? `Verificando... ${d.verificacoes.length} feitas` : (d.mensagem || "");
+  if (d.verificacoes.length) {
+    const html = diagRows(d.verificacoes);
+    if ($("diagRows").innerHTML !== html) $("diagRows").innerHTML = html;
+    $("diagCount").textContent = d.verificacoes.length;
+  }
+  const c = st.capacidades;
+  if (c) {
+    $("capDate").textContent = (c.data || "").replace("T", " ");
+    const html = Object.entries(CAPS).map(([k, label]) => `<tr><td>${label}</td><td class="${c[k] ? "ok" : "bad"}">${c[k] ? "Liberada" : "Desligada"}</td></tr>`).join("");
+    if ($("capTable").innerHTML !== html) $("capTable").innerHTML = html;
+  }
 }
 
 async function poll() {
@@ -490,6 +556,7 @@ $("btnRestore").onclick = async () => {
 };
 $("chkStart").onchange = e => api("/api/inicializacao", {ativar: e.target.checked});
 $("btnFolder").onclick = () => api("/api/abrir-relatorios", {});
+$("btnDiag").onclick = () => api("/api/diagnostico", {});
 $("btnTray").onclick = async () => { await api("/api/bandeja", {});
   const m = $("pMsg"); m.hidden = false; m.className = "msg";
   m.textContent = "Ícone aberto na bandeja, perto do relógio. Clique nele para trocar de perfil sem abrir esta janela."; };
@@ -510,7 +577,7 @@ async function loadReports() {
   $("nRep").textContent = list.length;
   $("repList").innerHTML = list.length ? list.map(r => `<tr class="click ${r.id === selRep ? "sel" : ""}" data-id="${esc(r.id)}">
     <td>${esc(r.id.slice(0, 10))} ${esc(r.id.slice(11, 13))}:${esc(r.id.slice(13, 15))}</td>
-    <td class="${r.resultado === "ok" ? "ok" : r.resultado === "erro" ? "bad" : ""}">${esc(RESULT[r.resultado] || r.resultado)}</td>
+    <td class="${r.resultado === "ok" ? "ok" : r.resultado === "erro" || r.resultado === "falhas" ? "bad" : ""}">${r.tipo === "diagnostico" ? "Diagnóstico · " : ""}${esc(RESULT[r.resultado] || r.resultado)}</td>
     <td>${r.final_nucleo != null ? "+" + r.final_nucleo + " / +" + r.final_memoria : "—"}</td></tr>`).join("")
     : `<tr><td colspan="3" class="note">Nenhuma execução ainda.</td></tr>`;
   if (!selRep && list.length) showReport(list[0].id);
@@ -522,6 +589,12 @@ async function showReport(id) {
   document.querySelectorAll("#repList tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === id));
   const d = await api("/api/relatorio?id=" + encodeURIComponent(id));
   if (d.erro) { $("repDetail").innerHTML = `<div class="empty">${esc(d.erro)}</div>`; return; }
+  if (d.tipo === "diagnostico") {
+    $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Diagnóstico ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
+      <div class="pb"><div class="msg" style="margin:0">${esc(d.mensagem || "")}</div></div>
+      <table><thead><tr><th>Grupo</th><th>Verificação</th><th>Estado</th><th>Detalhe</th></tr></thead><tbody>${diagRows(d.verificacoes || [])}</tbody></table></div>`;
+    return;
+  }
   const steps = (d.passos || []).map(s => `<tr><td>${esc(s.fase)}</td><td>+${s.core}</td><td>+${s.mem}</td>
     <td>${s.max_gpu_temp} °C</td><td>${s.bandwidth_gbps ? Math.round(s.bandwidth_gbps) + " GB/s" : "—"}</td>
     <td class="${s.ok ? "ok" : "bad"}">${s.ok ? "Aprovado" : esc(REASON[s.reason] || s.reason)}</td></tr>`).join("");

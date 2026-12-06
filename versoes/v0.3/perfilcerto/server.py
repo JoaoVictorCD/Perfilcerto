@@ -25,7 +25,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, engine, profiles, sysinfo
+from . import __version__, diagnostics, engine, profiles, sysinfo
 from .safety import LIMITS
 
 UI_FILE = os.path.join(os.path.dirname(__file__), "ui", "index.html")
@@ -110,6 +110,8 @@ class Api:
         self.monitor.start()
         self._sysinfo = None
         self.last_seen: float | None = None   # último pedido da janela (monotonic)
+        self.diag = {"estado": "parado", "verificacoes": [], "mensagem": None, "relatorio": None}
+        self._diag_thread: threading.Thread | None = None
         self.close_at: float | None = None     # quando a janela avisou que fechou
 
     # -- leitura -------------------------------------------------------
@@ -122,7 +124,25 @@ class Api:
             "job": self.job.snapshot(),
             "perfil_ativo": engine.active_profile(),
             "perfis": {k: vars(v) for k, v in profs.items()},
+            "diagnostico": json.loads(json.dumps(self.diag)),
+            "capacidades": diagnostics.load_capabilities(),
         }
+
+    def diagnosticar(self) -> dict:
+        if self.job.running or (self._diag_thread and self._diag_thread.is_alive()):
+            return {"erro": "Espere a tarefa em andamento terminar."}
+        self.diag = {"estado": "rodando", "verificacoes": [], "mensagem": None, "relatorio": None}
+
+        def work():
+            try:
+                rep = diagnostics.run(lambda m: None, self.diag["verificacoes"].append, demo=self.demo)
+                self.diag.update(estado="concluido", mensagem=rep.get("mensagem"), relatorio=rep.get("id"))
+            except Exception as exc:
+                self.diag.update(estado="erro", mensagem=str(exc))
+
+        self._diag_thread = threading.Thread(target=work, daemon=True)
+        self._diag_thread.start()
+        return {"ok": True}
 
     def sistema(self) -> dict:
         if self._sysinfo is None:
@@ -137,6 +157,8 @@ class Api:
     def otimizar(self, rapido: bool) -> dict:
         if self.job.running:
             return {"erro": "Já existe uma otimização em andamento."}
+        if self._diag_thread and self._diag_thread.is_alive():
+            return {"erro": "Espere o diagnóstico terminar."}
         self.job.reset()
         self.job.cancel.clear()
         self.job.state.update(estado="rodando", inicio=time.time(), fase_nome="Preparando")
@@ -298,6 +320,8 @@ def make_handler(api: Api, token: str, port_ref: list):
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
                     return self._json(api.inicializacao(bool(body.get("ativar"))))
+                if path == "/api/diagnostico":
+                    return self._json(api.diagnosticar())
                 if path == "/api/bandeja":
                     if not api.demo:
                         subprocess.Popen([engine.python_gui_exe(), engine.run_script(), "--bandeja"],
