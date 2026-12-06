@@ -1,0 +1,24 @@
+# PerfilCerto
+
+Perfis de desempenho automáticos para notebooks. Software livre (GPL-3.0).
+
+## Organização
+
+Cada versão fica completa na sua própria pasta, e o histórico do git marca
+cada uma com uma tag (`git tag` lista todas).
+
+| Pasta | Versão | Novidades |
+|---|---|---|
+| `versoes/v0.1/` | 0.1.0 | Ajuste automático da GPU, 3 perfis, modo texto |
+| `versoes/v0.2/` | 0.2.0 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
+
+Para usar, entre na pasta da versão mais nova e dê dois cliques em `run.py`.
+Instruções completas no `README.md` de cada versão.
+
+## Comandos úteis do git
+
+```
+git log --oneline      # histórico
+git tag                # versões marcadas
+git diff v0.1 v0.2     # o que mudou entre versões
+```
