@@ -12,6 +12,7 @@ cada uma com uma tag (`git tag` lista todas).
 | `versoes/v0.1/` | 0.1.0 | Ajuste automático da GPU, 3 perfis, modo texto |
 | `versoes/v0.2/` | 0.2.1 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
 | `versoes/v0.3/` | 0.3.2 | Perfis por princípio com varredura de eficiência, ajustes oficiais de CPU (EPP e núcleos preferidos), ícone na bandeja, relatórios gravados a cada passo, diagnóstico rápido das funções e exportação em .txt |
+| `versoes/v0.4/` | 0.4.0 | Módulo ASUS (temperatura real, ventoinhas, modo da ASUS por perfil), funcionalidade reduzida em outras marcas, pontuação dos perfis, programa único com a bandeja |
 
 Para usar, entre na pasta da versão mais nova e dê dois cliques em `run.py`.
 Instruções completas no `README.md` de cada versão.
