@@ -111,6 +111,11 @@ class Api:
         self._sysinfo = None
         self.last_seen: float | None = None   # último pedido da janela (monotonic)
         self.diag = {"estado": "parado", "verificacoes": [], "mensagem": None, "relatorio": None}
+        last = next((r for r in engine.list_reports() if r.get("tipo") == "diagnostico"), None)
+        if last:  # mostra o último diagnóstico ao abrir o programa
+            rep = engine.load_report(last["id"]) or {}
+            self.diag.update(estado="concluido", verificacoes=rep.get("verificacoes", []),
+                             mensagem=rep.get("mensagem"), relatorio=last["id"])
         self._diag_thread: threading.Thread | None = None
         self.close_at: float | None = None     # quando a janela avisou que fechou
 
@@ -320,6 +325,13 @@ def make_handler(api: Api, token: str, port_ref: list):
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
                     return self._json(api.inicializacao(bool(body.get("ativar"))))
+                if path == "/api/exportar":
+                    out = engine.export_report_txt(str(body.get("id", "")), api.nvml, demo=api.demo)
+                    if not out:
+                        return self._json({"erro": "Relatório não encontrado."}, 404)
+                    if not api.demo:
+                        engine.show_in_explorer(out)
+                    return self._json({"ok": True, "caminho": out})
                 if path == "/api/diagnostico":
                     return self._json(api.diagnosticar())
                 if path == "/api/bandeja":

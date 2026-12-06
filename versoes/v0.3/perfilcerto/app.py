@@ -72,7 +72,8 @@ def menu(fast: bool) -> None:
                 log("Tudo voltou ao padrão de fábrica.")
         elif choice == "8":
             from .diagnostics import run
-            run(log)
+            rep = run(log)
+            log(f"Arquivo para enviar: {engine.export_report_txt(rep['id'])}")
         elif choice == "0":
             return
 
@@ -115,7 +116,8 @@ def main(argv: list[str] | None = None) -> None:
         run_tray()
     elif args.diagnostico:
         from .diagnostics import run
-        run(log)
+        rep = run(log)
+        log(f"Arquivo para enviar: {engine.export_report_txt(rep['id'])}")
     elif args.restaurar:
         engine.restore()
         log("Tudo voltou ao padrão de fábrica.")

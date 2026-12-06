@@ -214,6 +214,51 @@ def load_report(report_id: str) -> dict | None:
         return None
 
 
+def export_dir() -> str:
+    """Pasta Downloads do usuário (ou Documentos); no modo demo/teste, dentro da pasta de dados."""
+    if os.environ.get("PERFILCERTO_DATA"):
+        path = os.path.join(profiles.data_dir(), "exportados")
+    else:
+        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        path = next((p for p in (os.path.join(home, "Downloads"), os.path.join(home, "Documents"))
+                     if os.path.isdir(p)), home)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def export_report_txt(report_id: str, nvml=None, demo: bool = False) -> str | None:
+    """Exporta um relatório para um .txt fácil de achar e de enviar.
+
+    No diagnóstico, junta as informações do sistema e as funções liberadas,
+    para quem for analisar ter tudo num arquivo só.
+    """
+    d = load_report(report_id)
+    if d is None:
+        return None
+    from . import sysinfo
+    kind = "diagnostico" if d.get("tipo") == "diagnostico" else "otimizacao"
+    lines = [report_text(d).rstrip(), ""]
+    try:
+        groups = sysinfo.demo() if demo else sysinfo.collect(nvml)
+        lines += ["=" * 60, "Informações do sistema", "=" * 60]
+        for g in groups:
+            lines.append(g["grupo"])
+            lines += [f"  {k}: {v}" for k, v in g["itens"]]
+    except Exception as exc:  # o relatório sai mesmo sem as informações extras
+        lines.append(f"(não foi possível ler as informações do sistema: {exc})")
+    lines += ["", f"Exportado pelo PerfilCerto {__version__} em {dt.datetime.now():%Y-%m-%d %H:%M:%S}"]
+    path = os.path.join(export_dir(), f"PerfilCerto_{kind}_{d['id']}.txt")
+    with open(path, "w", encoding="utf-8-sig") as fh:   # com BOM: acentos certos no Bloco de Notas
+        fh.write("\n".join(lines) + "\n")
+    return path
+
+
+def show_in_explorer(path: str) -> None:
+    if sys.platform == "win32":
+        import subprocess
+        subprocess.Popen(["explorer", f"/select,{path}"])
+
+
 def open_reports_folder() -> None:
     if sys.platform == "win32":
         os.startfile(reports_dir())  # type: ignore[attr-defined]

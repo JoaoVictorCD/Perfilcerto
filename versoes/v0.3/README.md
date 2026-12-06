@@ -47,6 +47,10 @@ teste da GPU em 7 limites de clock e mede desempenho e consumo em cada um.
 **Antes da primeira otimização, rode o Diagnóstico** (aba **06**, ou
 `python run.py --diagnostico`): em cerca de 30 segundos ele confere quais
 funções funcionam neste PC, sem otimizar nada, e desliga as que falharem.
+O botão **Exportar .txt** salva o resultado, junto com as informações do
+sistema, na pasta Downloads (`PerfilCerto_diagnostico_<data>.txt`), pronto
+para enviar a quem for ajudar. Qualquer relatório da aba 05 também pode ser
+exportado.
 
 Para ver a interface sem alterar nada no PC: `python run.py --demo`
 (hardware simulado, funciona até sem placa NVIDIA).

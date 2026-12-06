@@ -111,6 +111,17 @@ class Diagnostics(unittest.TestCase):
         self.assertEqual(listed["tipo"], "diagnostico")
         self.assertIn("Funções liberadas", engine.report_text(engine.load_report(listed["id"])))
 
+    def test_export_txt(self):
+        from perfilcerto import diagnostics, engine
+        rep = diagnostics.run(lambda m: None, demo=True)
+        path = engine.export_report_txt(rep["id"], demo=True)
+        text = open(path, encoding="utf-8-sig").read()
+        self.assertIn("Diagnóstico do PerfilCerto", text)
+        self.assertIn("Informações do sistema", text)
+        self.assertIn("Funções liberadas", text)
+        self.assertTrue(os.path.basename(path).startswith("PerfilCerto_diagnostico_"))
+        self.assertIsNone(engine.export_report_txt("../../x"))
+
     def test_capabilities_turn_off_dependent_features(self):
         from perfilcerto.diagnostics import AVISO, FALHA, OK, Check, capabilities
         names = ["Administrador", "Driver NVIDIA (NVML)", "Ajuste de offset", "Teste curto (CUDA)",

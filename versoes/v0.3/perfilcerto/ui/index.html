@@ -304,7 +304,9 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
         </div>
         <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
           <button class="btn pri" id="btnDiag">Executar diagnóstico</button>
-          <span class="note" id="diagStatus"></span></div></div>
+          <button class="btn" id="btnDiagTxt" disabled>Exportar .txt</button>
+          <span class="note" id="diagStatus"></span></div>
+          <div class="msg" id="exportMsg" hidden style="margin:10px 0 0"></div></div>
       </div>
       <div class="panel">
         <div class="ph"><span>Funções liberadas neste PC</span><span class="id" id="capDate"></span></div>
@@ -515,6 +517,8 @@ function diagRows(list) {
 function renderDiag(st) {
   const d = st.diagnostico, running = d.estado === "rodando";
   $("btnDiag").disabled = running || st.job.estado === "rodando";
+  $("btnDiagTxt").disabled = running || !d.relatorio;
+  $("btnDiagTxt").dataset.id = d.relatorio || "";
   $("diagStatus").textContent = running ? `Verificando... ${d.verificacoes.length} feitas` : (d.mensagem || "");
   if (d.verificacoes.length) {
     const html = diagRows(d.verificacoes);
@@ -556,7 +560,19 @@ $("btnRestore").onclick = async () => {
 };
 $("chkStart").onchange = e => api("/api/inicializacao", {ativar: e.target.checked});
 $("btnFolder").onclick = () => api("/api/abrir-relatorios", {});
-$("btnDiag").onclick = () => api("/api/diagnostico", {});
+$("btnDiag").onclick = () => { $("exportMsg").hidden = true; api("/api/diagnostico", {}); };
+
+// Exporta um relatório (diagnóstico ou otimização) para .txt
+async function exportTxt(id, msgEl) {
+  const r = await api("/api/exportar", {id});
+  msgEl.hidden = false;
+  msgEl.className = "msg" + (r.erro ? " err" : "");
+  msgEl.textContent = r.erro || `Arquivo salvo em ${r.caminho}`;
+}
+$("btnDiagTxt").onclick = e => exportTxt(e.target.dataset.id, $("exportMsg"));
+$("repDetail").addEventListener("click", e => {
+  const b = e.target.closest("button[data-export]"); if (b) exportTxt(b.dataset.export, $("repExportMsg"));
+});
 $("btnTray").onclick = async () => { await api("/api/bandeja", {});
   const m = $("pMsg"); m.hidden = false; m.className = "msg";
   m.textContent = "Ícone aberto na bandeja, perto do relógio. Clique nele para trocar de perfil sem abrir esta janela."; };
@@ -591,7 +607,8 @@ async function showReport(id) {
   if (d.erro) { $("repDetail").innerHTML = `<div class="empty">${esc(d.erro)}</div>`; return; }
   if (d.tipo === "diagnostico") {
     $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Diagnóstico ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
-      <div class="pb"><div class="msg" style="margin:0">${esc(d.mensagem || "")}</div></div>
+      <div class="pb row"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button><span class="note">${esc(d.mensagem || "")}</span></div>
+      <div class="msg" id="repExportMsg" hidden style="margin:0 12px 12px"></div>
       <table><thead><tr><th>Grupo</th><th>Verificação</th><th>Estado</th><th>Detalhe</th></tr></thead><tbody>${diagRows(d.verificacoes || [])}</tbody></table></div>`;
     return;
   }
@@ -606,7 +623,9 @@ async function showReport(id) {
       <div><div class="k">Duração</div><div class="v">${d.duracao_min ?? "—"} min</div></div>
       <div><div class="k">Núcleo final</div><div class="v">${d.final_nucleo != null ? "+" + d.final_nucleo : "—"}</div></div>
       <div><div class="k">Memória final</div><div class="v">${d.final_memoria != null ? "+" + d.final_memoria : "—"}</div></div></div>
-    ${d.mensagem ? `<div class="msg" style="margin:12px 0 0">${esc(d.mensagem)}</div>` : ""}</div>
+    ${d.mensagem ? `<div class="msg" style="margin:12px 0 0">${esc(d.mensagem)}</div>` : ""}
+    <div class="row" style="margin-top:12px"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button></div>
+    <div class="msg" id="repExportMsg" hidden style="margin:12px 0 0"></div></div>
     <table class="kv"><tr><td>GPU</td><td>${esc(d.gpu || "—")}</td></tr><tr><td>Driver</td><td>${esc(d.driver || "—")}</td></tr>
     <tr><td>Maior offset aprovado</td><td>${d.limite_nucleo != null ? `núcleo +${d.limite_nucleo} · memória +${d.limite_memoria}` : "—"}</td></tr>
     <tr><td>Validação da CPU</td><td>${esc(cpu)}</td></tr><tr><td>Modo</td><td>${d.rapido ? "Rápido" : "Completo"}</td></tr></table></div>
