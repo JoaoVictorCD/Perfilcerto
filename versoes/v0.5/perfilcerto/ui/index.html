@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PerfilCerto</title>
+<style>
+/* Estilo: minimalista militar. Sem animações nem transições, para não pesar. */
+:root {
+  --bg: #0d100c; --panel: #141912; --panel2: #10140e;
+  --line: #273022; --line2: #394531;
+  --text: #d5dbc9; --dim: #848e7a; --faint: #5b6453;
+  --accent: #c8b45a; --ok: #8db35a; --warn: #d9973a; --bad: #c9533b;
+  --mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --sans: Bahnschrift, "Segoe UI", "DejaVu Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.45 var(--sans); }
+body { display: grid; grid-template-rows: 44px 1fr 24px; grid-template-columns: 188px 1fr; }
+button { font: inherit; cursor: pointer; }
+
+/* Cabeçalho */
+header { grid-column: 1 / 3; display: flex; align-items: center; gap: 18px; padding: 0 16px;
+  border-bottom: 1px solid var(--line2); background: var(--panel2); }
+.brand { font-weight: 700; letter-spacing: .22em; font-size: 14px; }
+.brand b { color: var(--accent); font-weight: 700; }
+.ver { color: var(--faint); font-family: var(--mono); font-size: 11px; }
+.chips { margin-left: auto; display: flex; gap: 8px; }
+.chip { border: 1px solid var(--line2); padding: 3px 9px; font-size: 11px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--dim); }
+.chip strong { color: var(--text); font-weight: 600; }
+.chip.demo { border-color: var(--warn); color: var(--warn); }
+
+/* Navegação */
+nav { border-right: 1px solid var(--line2); background: var(--panel2); padding-top: 10px; }
+nav button { display: block; width: 100%; text-align: left; background: none; border: 0;
+  border-left: 3px solid transparent; color: var(--dim); padding: 10px 14px;
+  letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+nav button span { font-family: var(--mono); color: var(--faint); margin-right: 10px; }
+nav button:hover { color: var(--text); background: #171d14; }
+nav button.on { color: var(--text); border-left-color: var(--accent); background: #1a2016; }
+nav button.on span { color: var(--accent); }
+
+main { overflow: auto; padding: 16px 18px 24px; }
+footer { grid-column: 1 / 3; border-top: 1px solid var(--line2); background: var(--panel2);
+  display: flex; align-items: center; padding: 0 16px; gap: 20px; font: 11px var(--mono); color: var(--faint); }
+
+section { display: none; }
+section.on { display: block; }
+h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--dim); font-weight: 600; }
+h2::before { content: "■ "; color: var(--accent); }
+
+/* Painéis */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.panel { border: 1px solid var(--line2); background: var(--panel); margin-bottom: 14px; }
+.ph { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px;
+  border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--dim); }
+.ph .id { font-family: var(--mono); color: var(--faint); letter-spacing: 0; text-transform: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb { padding: 12px; }
+
+/* Leituras */
+.reads { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
+.read { padding: 10px 12px; border-right: 1px solid var(--line); }
+.read:last-child { border-right: 0; }
+.read .k { font-size: 10px; letter-spacing: .18em; color: var(--faint); text-transform: uppercase; }
+.read .v { font: 600 24px/1.2 var(--mono); }
+.read .u { font: 12px var(--mono); color: var(--dim); margin-left: 3px; }
+.warn { color: var(--warn) !important; } .bad { color: var(--bad) !important; } .ok { color: var(--ok) !important; }
+
+canvas { display: block; width: 100%; height: 130px; }
+.legend { display: flex; gap: 14px; padding: 6px 12px 0; font: 11px var(--mono); color: var(--dim); }
+.legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; }
+
+.bar { height: 8px; border: 1px solid var(--line2); background: var(--panel2); }
+.bar > div { height: 100%; background: var(--accent); }
+.barrow { display: grid; grid-template-columns: 70px 1fr 120px; gap: 10px; align-items: center;
+  padding: 8px 12px; font: 11px var(--mono); color: var(--dim); border-top: 1px solid var(--line); }
+.barrow span:last-child { text-align: right; color: var(--text); }
+
+/* Botões */
+.btn { border: 1px solid var(--line2); background: var(--panel2); color: var(--text);
+  padding: 8px 16px; letter-spacing: .14em; text-transform: uppercase; font-size: 12px; }
+.btn:hover { border-color: var(--accent); }
+.btn.pri { border-color: var(--accent); color: var(--accent); }
+.btn.pri:hover { background: #22261a; }
+.btn.danger { border-color: #5a2f25; color: var(--bad); }
+.btn:disabled { opacity: .35; cursor: default; border-color: var(--line2); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Progresso segmentado */
+.prog { display: grid; grid-template-columns: repeat(40, 1fr); gap: 2px; height: 14px; margin: 10px 0 4px; }
+.prog i { background: var(--line); }
+.prog i.f { background: var(--accent); }
+
+/* Tabelas */
+table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+th { text-align: left; font: 10px var(--sans); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--faint); padding: 6px 10px; border-bottom: 1px solid var(--line2); font-weight: 600; }
+td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+tr.sel td, tr.click:hover td { background: #1b2117; cursor: pointer; }
+.kv td:first-child { color: var(--dim); width: 44%; font-family: var(--sans); }
+
+.log { height: 300px; overflow: auto; padding: 8px 12px; font: 11.5px/1.5 var(--mono);
+  color: var(--dim); background: var(--panel2); white-space: pre-wrap; }
+.brief { margin: 0; padding: 0 0 0 0; list-style: none; }
+.brief li { padding: 3px 0 3px 18px; position: relative; color: var(--dim); }
+.brief li::before { content: "›"; position: absolute; left: 4px; color: var(--accent); }
+.stat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line); }
+.stat > div { padding: 8px 10px; border-right: 1px solid var(--line); }
+.stat > div:last-child { border-right: 0; }
+.stat .k { font-size: 10px; letter-spacing: .16em; color: var(--faint); text-transform: uppercase; }
+.stat .v { font: 600 15px var(--mono); margin-top: 2px; }
+
+/* Cartões de perfil */
+.card { border: 1px solid var(--line2); background: var(--panel); display: flex; flex-direction: column; }
+.card.on { border-color: var(--accent); }
+.card .top { padding: 12px; border-bottom: 1px solid var(--line); }
+.card .code { font: 11px var(--mono); color: var(--faint); }
+.card .name { font-size: 17px; letter-spacing: .18em; text-transform: uppercase; font-weight: 700; margin-top: 2px; }
+.card.on .name { color: var(--accent); }
+.card .desc { color: var(--dim); margin-top: 6px; min-height: 38px; }
+.card table { margin: 4px 0; }
+.card .foot { margin-top: auto; padding: 12px; border-top: 1px solid var(--line); }
+.note { color: var(--dim); }
+.empty { padding: 30px; text-align: center; color: var(--dim); border: 1px dashed var(--line2); }
+.msg { padding: 8px 12px; border: 1px solid var(--line2); margin-bottom: 14px; color: var(--dim); }
+.msg.err { border-color: var(--bad); color: var(--bad); }
+.msg.warnbox { border-color: var(--warn); color: var(--warn); }
+.muted td { color: var(--faint); }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line2); }
+.seg button { background: var(--panel2); color: var(--dim); border: 0; border-right: 1px solid var(--line2);
+  padding: 8px 14px; font: 600 12px var(--sans, inherit); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--accent); color: #11140f; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 18px; }
+.form label { display: flex; flex-direction: column; gap: 5px; color: var(--dim); font-size: 12px; letter-spacing: .06em; }
+.form input, .form select, .fan input { background: var(--panel2); color: var(--text); border: 1px solid var(--line2);
+  padding: 6px 8px; font: 13px var(--mono); }
+.form input:focus, .form select:focus, .fan input:focus { outline: 1px solid var(--accent); }
+.form .hint { color: var(--faint); font-size: 11px; letter-spacing: 0; }
+.fan { display: grid; grid-template-columns: 70px repeat(8, 1fr); gap: 4px; align-items: center; }
+.fan input { width: 100%; box-sizing: border-box; padding: 4px; text-align: center; }
+.fan .lbl { color: var(--faint); font-size: 11px; }
+.fanbox { border-top: 1px solid var(--line); padding: 12px; }
+.fanbox svg { width: 100%; height: auto; max-height: 190px; display: block; margin-top: 8px; background: var(--panel2); border: 1px solid var(--line); }
+label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">PERFIL<b>CERTO</b></div>
+  <div class="ver" id="ver"></div>
+  <div class="chips">
+    <div class="chip demo" id="chipDemo" hidden>Demonstração</div>
+    <div class="chip">Perfil <strong id="chipPerfil">—</strong></div>
+    <div class="chip">Otimização <strong id="chipJob">—</strong></div>
+  </div>
+</header>
+
+<nav id="nav">
+  <button data-tab="monitor" class="on"><span>01</span>Monitor</button>
+  <button data-tab="otimizar"><span>02</span>Otimização</button>
+  <button data-tab="perfis"><span>03</span>Perfis</button>
+  <button data-tab="sistema"><span>04</span>Sistema</button>
+  <button data-tab="relatorios"><span>05</span>Relatórios</button>
+  <button data-tab="diagnostico"><span>06</span>Diagnóstico</button>
+  <button data-tab="pontuacao"><span>07</span>Pontuação</button>
+</nav>
+
+<main>
+  <!-- 01 MONITOR -->
+  <section id="monitor" class="on">
+    <h2>Monitor em tempo real</h2>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>Processador</span><span class="id" id="cpuName"></span></div>
+        <div class="reads">
+          <div class="read"><div class="k">Temp.</div><span class="v" id="cTemp">—</span><span class="u">°C</span></div>
+          <div class="read"><div class="k">Uso</div><span class="v" id="cUtil">—</span><span class="u">%</span></div>
+          <div class="read"><div class="k">Clock</div><span class="v" id="cMhz">—</span><span class="u">MHz</span></div>
+          <div class="read"><div class="k">Potência</div><span class="v" id="cPow">—</span><span class="u">W</span></div>
+        </div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>Temp. °C</span><span><i style="background:var(--dim)"></i>Uso %</span><span style="margin-left:auto">últimos 120 s</span></div>
+        <canvas id="cpuChart"></canvas>
+        <div class="barrow"><span>RAM</span><div class="bar"><div id="ramBar" style="width:0"></div></div><span id="ramTxt">—</span></div>
+        <div class="barrow" id="fanRowC" hidden><span>Ventoinha</span><div class="bar"><div id="fanBarC" style="width:0"></div></div><span id="fanTxtC">—</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Placa de vídeo</span><span class="id" id="gpuName"></span></div>
+        <div class="msg" id="gpuOff" hidden style="margin:10px 12px 0">Placa de vídeo dedicada desligada (modo Eco do perfil Economia). O vídeo está no processador.</div>
+        <div class="reads">
+          <div class="read"><div class="k">Temp.</div><span class="v" id="gTemp">—</span><span class="u">°C</span></div>
+          <div class="read"><div class="k">Uso</div><span class="v" id="gUtil">—</span><span class="u">%</span></div>
+          <div class="read"><div class="k">Clock</div><span class="v" id="gMhz">—</span><span class="u">MHz</span></div>
+          <div class="read"><div class="k">Potência</div><span class="v" id="gPow">—</span><span class="u">W</span></div>
+        </div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>Temp. °C</span><span><i style="background:var(--dim)"></i>Uso %</span><span style="margin-left:auto">últimos 120 s</span></div>
+        <canvas id="gpuChart"></canvas>
+        <div class="barrow"><span>VRAM</span><div class="bar"><div id="vramBar" style="width:0"></div></div><span id="vramTxt">—</span></div>
+        <div class="barrow" id="fanRowG" hidden><span>Ventoinha</span><div class="bar"><div id="fanBarG" style="width:0"></div></div><span id="fanTxtG">—</span></div>
+      </div>
+    </div>
+    <p class="note" id="monNote">Em notebooks ASUS, a temperatura da CPU e as ventoinhas vêm da BIOS. Em outras marcas, a temperatura vem do sensor do Windows e aparece como "—" quando ele não reage à carga. O consumo da CPU vem do medidor de energia do Windows, quando o notebook oferece. Os sensores só são lidos com esta janela aberta, para a placa de vídeo poder dormir quando o programa está na bandeja.</p>
+  </section>
+
+  <!-- 02 OTIMIZAÇÃO -->
+  <section id="otimizar">
+    <h2>Otimização automática</h2>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>Briefing</span><span class="id">leia antes de iniciar</span></div>
+        <div class="pb">
+          <ul class="brief">
+            <li>Notebook na tomada; feche jogos e programas pesados.</li>
+            <li>Zere ou feche outros programas de ajuste (G-Helper, Afterburner).</li>
+            <li>A tela pode piscar: é o driver reiniciando, faz parte do teste.</li>
+            <li>Se o PC travar, reinicie e abra de novo: o teste continua de onde parou.</li>
+            <li>Duração: 35 a 60 min (rápido: cerca de metade). Não use o PC.</li>
+            <li>No fim, a curva da CPU mede se o Equilibrado fica melhor no modo Silencioso ou no Equilibrado da ASUS.</li>
+            <li>Voltagem, potência e limites de temperatura não são alterados. O teste da GPU roda no modo Turbo da ASUS (ventoinhas no máximo de fábrica).</li>
+          </ul>
+        </div>
+        <div class="pb" style="border-top:1px solid var(--line)">
+          <div class="row">
+            <button class="btn pri" id="btnStart">Iniciar</button>
+            <button class="btn" id="btnFast">Modo rápido</button>
+            <button class="btn danger" id="btnCancel" disabled>Cancelar</button>
+          </div>
+          <div class="note" id="capNote" style="margin-top:10px" hidden></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Situação</span><span class="id" id="jobElapsed">00:00</span></div>
+        <div class="pb">
+          <div class="stat">
+            <div><div class="k">Estado</div><div class="v" id="jEstado">—</div></div>
+            <div><div class="k">Fase</div><div class="v" id="jFase">—</div></div>
+            <div><div class="k">Núcleo</div><div class="v" id="jCore">—</div></div>
+            <div><div class="k">Memória</div><div class="v" id="jMem">—</div></div>
+          </div>
+          <div class="prog" id="prog"></div>
+          <div class="row" style="justify-content:space-between;font:11px var(--mono);color:var(--dim)">
+            <span id="progTxt">0%</span><span id="jStep"></span>
+          </div>
+          <div class="stat" style="margin-top:12px">
+            <div><div class="k">GPU temp.</div><div class="v" id="oTemp">—</div></div>
+            <div><div class="k">GPU potência</div><div class="v" id="oPow">—</div></div>
+            <div><div class="k">GPU clock</div><div class="v" id="oMhz">—</div></div>
+            <div><div class="k">CPU temp.</div><div class="v" id="oCpu">—</div></div>
+          </div>
+          <div class="msg" id="jMsg" hidden style="margin:12px 0 0"></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>Passos testados</span><span class="id" id="nSteps">0</span></div>
+        <div style="max-height:300px;overflow:auto">
+          <table><thead><tr><th>Fase</th><th>Núcleo</th><th>Memória</th><th>Temp.</th><th>Banda</th><th>Resultado</th></tr></thead>
+          <tbody id="steps"></tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Registro</span><span class="id">log</span></div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Curva de eficiência da GPU</span><span class="id">define os perfis Economia e Equilibrado</span></div>
+      <table><thead><tr><th>Limite de clock</th><th>Clock</th><th>Desempenho</th><th>Consumo</th><th>Desempenho / W</th><th style="width:30%"></th><th>Resultado</th></tr></thead>
+      <tbody id="effRows"><tr><td colspan="7" class="note">Aparece depois dos testes de clock.</td></tr></tbody></table>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Curva da CPU</span><span class="id">modo Equilibrado x Silencioso da ASUS para o perfil Equilibrado</span></div>
+      <table><thead><tr><th>Medição</th><th>Clock médio</th><th>Desempenho</th><th>Consumo</th><th>Temp.</th><th>Desempenho / W</th><th style="width:24%"></th></tr></thead>
+      <tbody id="cpuEffRows"><tr><td colspan="7" class="note">Aparece no fim da otimização.</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <!-- 03 PERFIS -->
+  <section id="perfis">
+    <h2>Seletor de perfil</h2>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap">
+      <div class="seg" id="srcSeg"><button data-fonte="perfilcerto">Perfis do PerfilCerto</button><button data-fonte="fabrica">Perfis de fábrica (ASUS)</button></div>
+      <span class="note" id="srcNote"></span>
+    </div>
+    <div class="msg warnbox" id="pOld" hidden></div>
+    <div class="msg" id="pMsg" hidden></div>
+    <div id="pCards"></div>
+    <div class="panel" id="manualPanel" hidden>
+      <div class="ph"><span>Perfil Manual</span><span class="id">seus próprios ajustes, dentro dos limites do fabricante</span></div>
+      <div class="pb">
+        <div class="form">
+          <label id="fModeWrap">Modo base da ASUS
+            <select id="fMode"><option value="2">Silencioso</option><option value="0">Equilibrado</option><option value="1">Turbo</option></select>
+            <span class="hint">Define os limites de potência e a curva de ventoinha de fábrica.</span></label>
+          <label>Turbo da CPU
+            <select id="fBoost"><option value="0">Desligado</option><option value="4">Eficiente agressivo</option><option value="2">Agressivo</option></select></label>
+          <label>Preferência de energia (0 a 100)
+            <input id="fEpp" type="number" min="0" max="100" step="5"><span class="hint">0 = desempenho, 100 = economia.</span></label>
+          <label>Clock máximo da CPU (MHz)
+            <input id="fCpuCap" type="number" min="0" max="6000" step="100"><span class="hint">0 = sem limite. Vale também para tarefas leves.</span></label>
+          <label>Limite da GPU (consumo)
+            <select id="fGpuPick"></select><span class="hint" id="fGpuHint">Pontos medidos na otimização.</span></label>
+          <label>Clock máximo da GPU (MHz)
+            <input id="fGpuCap" type="number" min="0" step="10"><span class="hint">0 = sem limite.</span></label>
+          <label>Offset do núcleo da GPU (MHz)
+            <input id="fCore" type="number" step="15"><span class="hint" id="fCoreHint"></span></label>
+          <label>Offset da memória da GPU (MHz)
+            <input id="fMem" type="number" step="50"><span class="hint" id="fMemHint"></span></label>
+        </div>
+        <div class="note" style="margin-top:10px">Limites de potência na BIOS não são gravados: no TUF F16 de teste a BIOS manteve o limite até ser zerado pelo G-Helper. O consumo é controlado pelo modo base da ASUS e pelos limites de clock.</div>
+      </div>
+      <div id="fanWrap"></div>
+      <div class="pb row" style="border-top:1px solid var(--line);gap:8px;flex-wrap:wrap">
+        <button class="btn pri" id="mSaveOn">Salvar e ativar</button>
+        <button class="btn" id="mSave">Salvar</button>
+        <button class="btn" id="mFromBal">Copiar do Equilibrado</button>
+        <button class="btn" id="mClose">Fechar</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Opções</span></div>
+      <div class="pb row" style="justify-content:space-between">
+        <label class="chk"><input type="checkbox" id="chkStart"> Iniciar com o Windows (aplica o último perfil e fica no ícone perto do relógio)</label>
+        <button class="btn danger" id="btnRestore">Restaurar padrão de fábrica</button>
+      </div>
+      <div class="pb" id="ecoBox" hidden style="border-top:1px solid var(--line)">
+        <label class="chk"><input type="checkbox" id="chkEco"> Desligar a placa de vídeo dedicada no Economia (modo Eco da ASUS)</label>
+        <div class="note" id="ecoNote" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 SISTEMA -->
+  <section id="sistema">
+    <h2>Informações do sistema</h2>
+    <div class="grid2" id="sysGroups" style="align-items:start"></div>
+  </section>
+
+  <!-- 05 RELATÓRIOS -->
+  <section id="relatorios">
+    <h2>Relatórios de execução</h2>
+    <div style="display:grid;grid-template-columns:360px 1fr;gap:14px">
+      <div class="panel">
+        <div class="ph"><span>Histórico</span><span class="id" id="nRep">0</span></div>
+        <div class="pb" style="border-bottom:1px solid var(--line)"><button class="btn" id="btnFolder">Abrir pasta dos relatórios</button></div>
+        <table><thead><tr><th>Data</th><th>Resultado</th><th>Núcleo / Mem.</th></tr></thead><tbody id="repList"></tbody></table>
+      </div>
+      <div id="repDetail"><div class="empty">Selecione um relatório.</div></div>
+    </div>
+  </section>
+
+  <!-- 06 DIAGNÓSTICO -->
+  <section id="diagnostico">
+    <h2>Diagnóstico rápido</h2>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>O que é</span><span class="id">~30 s · não otimiza nada</span></div>
+        <div class="pb">
+          <ul class="brief">
+            <li>Confere, uma a uma, as funções que o PerfilCerto usa neste notebook.</li>
+            <li>Inclui 8 s de carga na CPU e 4 s de teste curto na GPU.</li>
+            <li>Não muda nenhum ajuste: o que é escrito volta ao valor que já estava.</li>
+            <li>Funções que falharem ficam desligadas no programa.</li>
+            <li>A otimização continua separada, porque exige testes longos.</li>
+          </ul>
+        </div>
+        <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
+          <button class="btn pri" id="btnDiag">Executar diagnóstico</button>
+          <button class="btn" id="btnDiagTxt" disabled>Exportar .txt</button>
+          <span class="note" id="diagStatus"></span></div>
+          <div class="msg" id="exportMsg" hidden style="margin:10px 0 0"></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Funções liberadas neste PC</span><span class="id" id="capDate"></span></div>
+        <table class="kv" id="capTable"><tr><td colspan="2" class="note">Rode o diagnóstico para ver.</td></tr></table>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Verificações</span><span class="id" id="diagCount"></span></div>
+      <table><thead><tr><th style="width:13%">Grupo</th><th style="width:20%">Verificação</th><th style="width:8%">Estado</th><th>Detalhe</th></tr></thead>
+      <tbody id="diagRows"><tr><td colspan="4" class="note">Nenhum diagnóstico nesta sessão.</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <!-- 07 PONTUAÇÃO -->
+  <section id="pontuacao">
+    <h2>Pontuação</h2>
+    <div class="grid2">
+      <div class="panel">
+        <div class="ph"><span>Como funciona</span><span class="id">sem ranking por enquanto</span></div>
+        <div class="pb">
+          <ul class="brief">
+            <li>Mede GPU (GFLOPS), memória de vídeo (GB/s), CPU em todos os núcleos e em um núcleo.</li>
+            <li>Teste 3D: abre uma janela que desenha uma paisagem e 23 milhões de triângulos em 1920×1080 e mede os FPS (não mexa nela).</li>
+            <li>1000 pontos = valor de referência de cada medição; a nota geral é a média geométrica.</li>
+            <li>Eficiência: pontos por watt da GPU e da CPU.</li>
+            <li>Compare os três perfis ou acompanhe o notebook ao longo do tempo.</li>
+            <li>Cada medição aquece a peça antes e espera o notebook esfriar entre os perfis.</li>
+            <li>Notebook na tomada e programas fechados, para medidas consistentes.</li>
+          </ul>
+        </div>
+        <div class="pb" style="border-top:1px solid var(--line)"><div class="row">
+          <button class="btn pri" id="btnBenchAll">Comparar os 3 perfis (~12 min)</button>
+          <button class="btn" id="btnBenchOne">Medir perfil atual (~3 min)</button>
+          <button class="btn" id="btnBenchFab">Fábrica × PerfilCerto (~24 min)</button>
+          <button class="btn danger" id="btnBenchStop" disabled>Cancelar</button></div>
+          <div class="note" id="benchStatus" style="margin-top:10px"></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Histórico</span><span class="id">últimas medições</span></div>
+        <div style="max-height:260px;overflow:auto"><table><thead><tr><th>Data</th><th>Perfil</th><th>Pontuação</th></tr></thead>
+        <tbody id="benchHist"><tr><td colspan="3" class="note">Nenhuma medição ainda.</td></tr></tbody></table></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span>Resultado</span><span class="id" id="benchMsg"></span></div>
+      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:18%"></th><th>GPU</th><th>Memória</th><th>3D paisagem</th><th>3D geom.</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
+      <tbody id="benchRows"><tr><td colspan="13" class="note">Rode uma medição.</td></tr></tbody></table>
+      <div class="pb note" style="border-top:1px solid var(--line)"><span class="warn">▲</span> peça no limite de temperatura durante a medida: ali quem manda é a refrigeração, não o perfil.</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="fStatus">conectando…</span>
+  <span id="fClock" style="margin-left:auto"></span>
+</footer>
+
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let tab = "monitor", last = null, sysLoaded = false, selRep = null, restoreArmed = false;
+
+const RESULT = {ok:"Concluído", "instavel-de-fabrica":"Instável de fábrica", temperatura:"Limite de temperatura",
+  "sem-suporte":"Sem suporte", cancelado:"Cancelado", erro:"Erro", "sem-gpu":"Sem GPU NVIDIA", "em-andamento":"Incompleto",
+  falhas:"Com falhas", avisos:"Com avisos"};
+const STATE = {ok:["OK","ok"], aviso:["Aviso","warn"], falha:["Falha","bad"], "n/a":["N/A",""]};
+const CAPS = {otimizacao_gpu:"Otimização da GPU", limite_clock_gpu:"Limite de clock (Economia e Equilibrado)",
+  perfis_cpu:"Perfis de CPU", monitor_gpu:"Monitor da GPU", monitor_cpu:"Monitor da CPU",
+  temperatura_cpu:"Temperatura da CPU", consumo_cpu:"Consumo da CPU", bandeja:"Ícone na bandeja",
+  inicializacao:"Iniciar com o Windows", asus_acpi:"Interface ASUS", asus_modos:"Modo da ASUS junto com o perfil",
+  asus_eco_gpu:"Desligar a placa dedicada (ASUS)"};
+const REASON = {"erro-calculo":"Erro de cálculo","erro-memoria":"Erro de memória",driver:"Queda do driver",
+  banda:"Queda de banda",temperatura:"Temperatura"};
+const JOB = {parado:"Parada",rodando:"Rodando",concluido:"Concluída",cancelado:"Cancelada",erro:"Erro"};
+const PROFILE = {
+  economia:{code:"P-1",name:"Economia",desc:"O mínimo de consumo para código, vídeo e navegador."},
+  equilibrado:{code:"P-2",name:"Equilibrado",desc:"Só a energia necessária, sem cortes agressivos de desempenho."},
+  desempenho:{code:"P-3",name:"Desempenho",desc:"Tudo o que o notebook oferece, nos limites do fabricante."},
+  manual:{code:"P-4",name:"Manual",desc:"Seus ajustes: modo da ASUS, clocks e curvas de ventoinha."}};
+const FACTORY_MODE = {economia: 2, equilibrado: 0, desempenho: 1};
+const BOOST = {0:"Desligado",1:"Ligado",2:"Agressivo",3:"Eficiente",4:"Eficiente agressivo"};
+const SCHED = {0:"Todos",2:"Prefere núcleos P",4:"Prefere núcleos E",5:"Automático"};
+const ASUSMODE = {0:"Equilibrado", 1:"Turbo", 2:"Silencioso"};
+const eppTxt = v => v == null ? "—" : v + (v >= 70 ? " · economia" : v <= 10 ? " · desempenho" : " · meio-termo");
+
+async function api(path, body) {
+  const opt = {headers: {"X-Token": TOKEN}};
+  if (body !== undefined) { opt.method = "POST"; opt.body = JSON.stringify(body);
+    opt.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(path, opt);
+  return r.json();
+}
+
+// Navegação
+$("nav").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
+  if (tab === "sistema") loadSys();
+  if (tab === "relatorios") loadReports();
+  if (last) render(last);
+});
+
+// Gráfico simples: redesenhado a cada leitura, sem animação
+function chart(canvas, hist, keyA, maxA, keyB, maxB) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const g = canvas.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const padL = 30, padR = 8, padT = 8, padB = 14, W = w - padL - padR, H = h - padT - padB;
+  g.font = "10px " + css.getPropertyValue("--mono"); g.fillStyle = css.getPropertyValue("--faint");
+  g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1;
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    const y = Math.round(padT + H * (1 - f)) + .5;
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(w - padR, y); g.stroke();
+    g.fillText(String(Math.round(maxA * f)), 2, y + 3);
+  }
+  const n = 120, step = W / (n - 1), off = n - hist.length;
+  const line = (key, max, color, width) => {
+    g.strokeStyle = color; g.lineWidth = width; g.beginPath(); let started = false;
+    hist.forEach((r, i) => { const v = r[key]; if (v == null) { started = false; return; }
+      const x = padL + (off + i) * step, y = padT + H * (1 - Math.min(v / max, 1));
+      if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y); });
+    g.stroke();
+  };
+  line(keyB, maxB, css.getPropertyValue("--dim"), 1);
+  line(keyA, maxA, css.getPropertyValue("--accent"), 1.6);
+}
+
+const tempCls = t => t == null ? "" : t >= 92 ? "bad" : t >= 85 ? "warn" : "";
+function setV(id, v, cls) { const el = $(id); el.textContent = v ?? "—"; el.className = "v " + (cls || ""); }
+const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); };
+
+function renderMonitor(st) {
+  const h = st.sensores, r = h[h.length - 1] || {};
+  setV("cTemp", r.cpu_temp != null ? Math.round(r.cpu_temp) : null, tempCls(r.cpu_temp));
+  setV("cUtil", r.cpu_util != null ? Math.round(r.cpu_util) : null);
+  setV("cMhz", r.cpu_mhz);
+  setV("cPow", r.cpu_power_w != null ? Math.round(r.cpu_power_w) : null);
+  setV("gTemp", r.gpu_temp, tempCls(r.gpu_temp));
+  setV("gUtil", r.gpu_util);
+  setV("gMhz", r.gpu_core_mhz);
+  setV("gPow", r.gpu_power_w != null ? Math.round(r.gpu_power_w) : null);
+  if (r.ram_total_mb) { $("ramBar").style.width = (100 * r.ram_used_mb / r.ram_total_mb) + "%";
+    $("ramTxt").textContent = `${(r.ram_used_mb/1024).toFixed(1)} / ${(r.ram_total_mb/1024).toFixed(1)} GB`; }
+  if (r.vram_total_mb) { $("vramBar").style.width = (100 * r.vram_used_mb / r.vram_total_mb) + "%";
+    $("vramTxt").textContent = `${(r.vram_used_mb/1024).toFixed(1)} / ${(r.vram_total_mb/1024).toFixed(1)} GB`; }
+  for (const [k, row, bar, txt] of [["cpu_fan_rpm", "fanRowC", "fanBarC", "fanTxtC"], ["gpu_fan_rpm", "fanRowG", "fanBarG", "fanTxtG"]]) {
+    $(row).hidden = r[k] == null;
+    if (r[k] != null) { $(bar).style.width = Math.min(100, r[k] / 70) + "%"; $(txt).textContent = r[k] + " RPM"; }
+  }
+  $("gpuOff").hidden = !(st.eco && st.eco.ativo);
+  chart($("cpuChart"), h, "cpu_temp", 100, "cpu_util", 100);
+  chart($("gpuChart"), h, "gpu_temp", 100, "gpu_util", 100);
+}
+
+function renderJob(st) {
+  const j = st.job, r = st.sensores[st.sensores.length - 1] || {}, running = j.estado === "rodando";
+  const caps = st.capacidades, blocked = !!caps && !caps.otimizacao_gpu;
+  $("btnStart").disabled = $("btnFast").disabled = running || blocked;
+  $("capNote").hidden = !!caps && !blocked;
+  $("capNote").textContent = !caps ? "Dica: rode o Diagnóstico (aba 06) antes, para conferir se tudo funciona neste PC."
+    : "O diagnóstico mostrou que a otimização da GPU não funciona neste PC. Veja a aba 06.";
+  $("btnCancel").disabled = !running;
+  setV("jEstado", JOB[j.estado] || j.estado, j.estado === "erro" ? "bad" : j.estado === "concluido" ? "ok" : running ? "warn" : "");
+  setV("jFase", j.fase_nome || "—");
+  const cpuTest = j.teste && j.teste.core == null;
+  setV("jCore", !j.teste ? "—" : cpuTest ? "CPU" : "+" + j.teste.core);
+  setV("jMem", !j.teste ? "—" : cpuTest ? cpuLimit(j.teste.limite, j.teste.medida)
+    : (j.teste.cap ? "lim. " + j.teste.cap : "+" + j.teste.mem));
+  renderEff(j.eficiencia, $("effRows"));
+  renderCpuEff(j.eficiencia_cpu, $("cpuEffRows"));
+  const p = $("prog"); if (!p.children.length) for (let i = 0; i < 40; i++) p.appendChild(document.createElement("i"));
+  [...p.children].forEach((c, i) => c.className = i < Math.round(j.progresso / 2.5) ? "f" : "");
+  $("progTxt").textContent = j.progresso + "%";
+  $("jStep").textContent = j.teste ? `passo: ${mmss(Date.now()/1000 - j.teste.inicio)} / ${mmss(j.teste.segundos)}` : "";
+  $("jobElapsed").textContent = j.inicio ? mmss((j.fim || Date.now()/1000) - j.inicio) : "00:00";
+  setV("oTemp", r.gpu_temp != null ? r.gpu_temp + " °C" : null, tempCls(r.gpu_temp));
+  setV("oPow", r.gpu_power_w != null ? Math.round(r.gpu_power_w) + " W" : null);
+  setV("oMhz", r.gpu_core_mhz != null ? r.gpu_core_mhz + " MHz" : null);
+  setV("oCpu", r.cpu_temp != null ? Math.round(r.cpu_temp) + " °C" : null, tempCls(r.cpu_temp));
+  const m = $("jMsg"); m.hidden = !j.mensagem; m.textContent = j.mensagem || "";
+  m.className = "msg" + (j.estado === "erro" ? " err" : "");
+  $("nSteps").textContent = j.passos.length;
+  $("steps").innerHTML = j.passos.slice().reverse().map(s => `<tr><td>${esc(s.fase)}</td><td>+${s.core}</td><td>+${s.mem}</td>
+    <td class="${tempCls(s.max_gpu_temp)}">${s.max_gpu_temp} °C</td><td>${s.bandwidth_gbps ? Math.round(s.bandwidth_gbps) + " GB/s" : "—"}</td>
+    <td class="${s.ok ? "ok" : "bad"}">${s.ok ? "Aprovado" : esc(REASON[s.reason] || s.reason)}</td></tr>`).join("");
+  const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  const text = j.log.join("\n");
+  if (log.textContent !== text) { log.textContent = text; if (atEnd) log.scrollTop = log.scrollHeight; }
+}
+
+// Tabela da curva de eficiência (usada na Otimização e nos Relatórios)
+function renderEff(points, tbody) {
+  if (!points || !points.length) return;
+  const ref = points.find(p => p.frac === 1 && p.ok);
+  const effs = points.filter(p => p.ok && p.watts > 0).map(p => p.rate / p.watts);
+  const maxEff = Math.max(...effs, 0);
+  const html = points.map(p => {
+    const perf = ref && p.ok ? 100 * p.rate / ref.rate : null, eff = p.ok && p.watts > 0 ? p.rate / p.watts : null;
+    const w = eff && maxEff ? Math.round(100 * eff / maxEff) : 0;
+    return `<tr><td>${p.cap ? p.cap + " MHz" : "Sem limite"}</td><td>${p.clock ? p.clock + " MHz" : "—"}</td>
+      <td>${perf != null ? perf.toFixed(0) + " %" : "—"}</td><td>${p.ok && p.watts ? p.watts.toFixed(0) + " W" : "—"}</td>
+      <td>${eff != null ? eff.toFixed(3) : "—"}</td><td><div class="bar"><div style="width:${w}%"></div></div></td>
+      <td class="${p.ok ? "ok" : "bad"}">${p.ok ? "Estável" : esc(REASON[p.reason] || p.reason)}</td></tr>`;
+  }).join("");
+  if (tbody.innerHTML !== html) tbody.innerHTML = html;
+}
+
+// Curva da CPU (Otimização e Relatórios)
+const cpuLimit = (v, kind, epp) => kind === "referencia" ? "EPP " + (epp ?? "") + " (partida)"
+  : kind === "epp" ? (v ? "EPP " + v : "Partida") : !v ? "Sem limite" : kind === "potencia" ? v + " W" : v + " MHz";
+function renderCpuEff(points, tbody) {
+  if (!points || !points.length) return;
+  const ref = points.find(p => p.medida === "modo" ? p.limite === 0 : !p.limite);
+  const eff = p => p.rate && p.watts ? p.rate / p.watts : null;
+  const maxEff = Math.max(...points.map(p => eff(p) || 0), 0);
+  const html = points.map(p => { const e = eff(p), w = e && maxEff ? Math.round(100 * e / maxEff) : 0;
+    return `<tr${p.valido === false ? ' class="muted"' : ""}><td>${p.rotulo ? esc(p.rotulo) : cpuLimit(p.limite, p.medida, p.epp)}</td><td>${p.mhz ? p.mhz + " MHz" : "—"}</td>
+      <td>${ref && p.rate ? (100 * p.rate / ref.rate).toFixed(0) + " %" : "—"}</td>
+      <td>${p.watts != null ? Math.round(p.watts) + " W" : "—"}</td><td class="${tempCls(p.temp)}">${p.temp ? p.temp + " °C" : "—"}</td>
+      <td>${e != null ? e.toFixed(3) : "—"}</td><td><div class="bar"><div style="width:${w}%"></div></div></td></tr>`; }).join("");
+  if (tbody.innerHTML !== html) tbody.innerHTML = html;
+}
+
+function renderProfiles(st) {
+  const old = $("pOld"); old.hidden = !st.perfis_desatualizados; old.textContent = st.perfis_desatualizados || "";
+  const eco = st.eco || {};
+  $("ecoBox").hidden = !eco.suportado && !eco.ligado_no_economia;
+  if (document.activeElement !== $("chkEco")) $("chkEco").checked = !!eco.ligado_no_economia;
+  $("chkEco").disabled = !eco.suportado || st.job.estado === "rodando";
+  $("ecoNote").textContent = !eco.suportado ? (eco.motivo || "")
+    : "Garante que nenhum programa acorde a placa dedicada (cada vez que ela acorda, gasta alguns watts). Antes de desligar, o PerfilCerto confere se algum programa usa a placa "
+      + "(ele não fecha programas) e se há monitor externo ligado nela. Placa dedicada agora: " + (eco.ativo ? "desligada." : "ligada.");
+  const ps = st.perfis, act = st.perfil_ativo, running = st.job.estado === "rodando";
+  const fab = st.fonte === "fabrica";
+  document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.fonte === st.fonte));
+  $("srcNote").textContent = fab
+    ? "Modos oficiais da ASUS, plano Equilibrado do Windows e placa de vídeo sem ajustes. Use para comparar."
+    : "Ajustes medidos pelo PerfilCerto neste notebook.";
+  const cards = ["economia", "equilibrado", "desempenho"].map(k => {
+    const p = ps[k], d = PROFILE[k], on = k === act;
+    const btn = `<div class="foot"><button class="btn ${on ? "" : "pri"}" data-perfil="${k}" ${on || running ? "disabled" : ""}>${on ? "Ativo" : "Ativar"}</button></div>`;
+    if (fab) return `<div class="card ${on ? "on" : ""}"><div class="top"><div class="code">${d.code} · FÁBRICA${on ? " · ATIVO" : ""}</div>
+      <div class="name">${d.name}</div><div class="desc">Como o notebook vem da ASUS, para comparar.</div></div>
+      <table class="kv"><tr><td>Modo da ASUS</td><td>${ASUSMODE[FACTORY_MODE[k]]}</td></tr>
+      <tr><td>Plano do Windows</td><td>Equilibrado (padrão)</td></tr>
+      <tr><td>Placa de vídeo</td><td>Sem offsets nem limite</td></tr>
+      <tr><td>Ventoinhas</td><td>Curva de fábrica</td></tr></table>${btn}</div>`;
+    if (!p) return `<div class="card"><div class="top"><div class="code">${d.code}</div><div class="name">${d.name}</div>
+      <div class="desc">Ainda não medido. Rode a otimização na aba 02, ou use os perfis de fábrica.</div></div></div>`;
+    return `<div class="card ${on ? "on" : ""}"><div class="top"><div class="code">${d.code}${on ? " · ATIVO" : ""}</div>
+      <div class="name">${d.name}</div><div class="desc">${d.desc}</div></div>
+      <table class="kv"><tr><td>Turbo da CPU</td><td>${BOOST[p.boost_mode] ?? p.boost_mode}</td></tr>
+      <tr><td>Preferência de energia</td><td>${eppTxt(p.epp)}</td></tr>
+      <tr><td>Núcleos preferidos</td><td>${SCHED[p.sched] ?? "—"}</td></tr>
+      <tr><td>Clock máx. da GPU</td><td>${p.gpu_clock_cap_mhz ? p.gpu_clock_cap_mhz + " MHz" : "Sem limite"}</td></tr>
+      <tr><td>Offsets da GPU</td><td>+${p.core_offset} / +${p.mem_offset} MHz</td></tr>
+      <tr><td>Modo da ASUS</td><td>${p.asus_mode == null ? "—" : ASUSMODE[p.asus_mode]}${st.capacidades && !st.capacidades.asus_modos ? " (indisponível)" : ""}</td></tr>
+      <tr><td>Placa dedicada</td><td>${k === "economia" && eco.ligado_no_economia ? "Desligada (modo Eco)" : "Ligada"}</td></tr></table>${btn}</div>`;
+  });
+  const m = st.manual, onM = act === "manual";
+  const fanTxt = c => c ? "Própria" : "De fábrica";
+  cards.push(`<div class="card ${onM ? "on" : ""}"><div class="top"><div class="code">P-4${onM ? " · ATIVO" : ""}</div>
+    <div class="name">Manual</div><div class="desc">${PROFILE.manual.desc}</div></div>
+    ${m ? `<table class="kv"><tr><td>Modo base da ASUS</td><td>${m.asus_mode == null ? "—" : ASUSMODE[m.asus_mode]}</td></tr>
+      <tr><td>Turbo da CPU</td><td>${BOOST[m.boost_mode] ?? m.boost_mode}</td></tr>
+      <tr><td>Clock máx. da CPU</td><td>${m.cpu_freq_cap_mhz ? m.cpu_freq_cap_mhz + " MHz" : "Sem limite"}</td></tr>
+      <tr><td>Clock máx. da GPU</td><td>${m.gpu_clock_cap_mhz ? m.gpu_clock_cap_mhz + " MHz" : "Sem limite"}</td></tr>
+      <tr><td>Offsets da GPU</td><td>${m.core_offset >= 0 ? "+" : ""}${m.core_offset} / ${m.mem_offset >= 0 ? "+" : ""}${m.mem_offset} MHz</td></tr>
+      <tr><td>Ventoinhas CPU / GPU</td><td>${fanTxt(m.fan_cpu)} / ${fanTxt(m.fan_gpu)}</td></tr></table>`
+      : `<div class="pb note">Ainda não configurado. Comece do Equilibrado e ajuste o que quiser.</div>`}
+    <div class="foot row" style="gap:8px"><button class="btn ${onM ? "" : "pri"}" data-perfil="manual" ${onM || running || !m ? "disabled" : ""}>${onM ? "Ativo" : "Ativar"}</button>
+      <button class="btn" id="btnManualEdit" ${running ? "disabled" : ""}>Editar</button></div></div>`);
+  const wrap = `<div class="grid4" style="margin-bottom:14px">${cards.join("")}</div>`;
+  if ($("pCards").innerHTML !== wrap) $("pCards").innerHTML = wrap;
+}
+
+// ---- Perfil Manual -------------------------------------------------------
+let manual = null;          // {perfil, limites}
+const FANS = {cpu: "CPU", gpu: "GPU"};
+function curveSvg(user, factory, floor) {
+  const W = 1000, H = 160, x = t => 40 + (t - 20) / 90 * (W - 60), y = v => H - 18 - v / 100 * (H - 30);
+  const line = (c, color, dash) => c ? `<polyline fill="none" stroke="${color}" stroke-width="2" ${dash ? 'stroke-dasharray="4 4"' : ""}
+    points="${c.map(([t, v]) => x(t) + "," + y(v)).join(" ")}"/>` : "";
+  let grid = "";
+  for (let t = 30; t <= 110; t += 10) grid += `<line x1="${x(t)}" x2="${x(t)}" y1="8" y2="${H - 18}" stroke="#273022"/><text x="${x(t)}" y="${H - 4}" fill="#848e7a" font-size="10" text-anchor="middle">${t}°</text>`;
+  for (let v = 0; v <= 100; v += 25) grid += `<text x="4" y="${y(v) + 3}" fill="#848e7a" font-size="10">${v}%</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${grid}${line(floor, "#c9533b", true)}${line(factory, "#848e7a", true)}${line(user, "#c8b45a")}</svg>`;
+}
+function fanRows(fan) {
+  const p = manual.perfil, lim = manual.limites, mode = +$("fMode").value;
+  const fac = lim.curvas_fabrica && lim.curvas_fabrica[mode] ? lim.curvas_fabrica[mode][fan] : null;
+  const cur = p["fan_" + fan] || fac;
+  const own = !!p["fan_" + fan];
+  const inputs = (i) => cur ? cur.map((pt, j) => `<input data-fan="${fan}" data-i="${j}" data-k="${i}" type="number" value="${pt[i]}" ${own ? "" : "disabled"}>`).join("") : "";
+  return `<div class="fanbox"><label class="chk"><input type="checkbox" data-fanuse="${fan}" ${own ? "checked" : ""}> Curva própria da ventoinha da ${FANS[fan]}</label>
+    ${cur ? `<div class="fan" style="margin-top:8px"><span class="lbl">Temp. °C</span>${inputs(0)}</div>
+    <div class="fan" style="margin-top:4px"><span class="lbl">Veloc. %</span>${inputs(1)}</div>
+    <div id="svg-${fan}">${curveSvg(cur, fac, lim.piso ? lim.piso[fan] : null)}</div>
+    <div class="note" style="font-size:11px;margin-top:4px"><span style="color:#c8b45a">━</span> sua curva &nbsp; <span style="color:#848e7a">┅</span> fábrica do modo base &nbsp; <span style="color:#c9533b">┅</span> mínimo permitido (Silencioso de fábrica)</div>` : ""}</div>`;
+}
+function readFan(fan) {
+  const pts = [];
+  for (let j = 0; j < 8; j++) pts.push([0, 1].map(i => +document.querySelector(`input[data-fan="${fan}"][data-i="${j}"][data-k="${i}"]`).value));
+  return pts;
+}
+function renderFans() {
+  const lim = manual.limites;
+  $("fanWrap").innerHTML = lim.curvas_fabrica ? Object.keys(FANS).map(fanRows).join("")
+    : `<div class="fanbox note">Curvas de ventoinha: só em notebooks ASUS com as curvas de fábrica legíveis.</div>`;
+}
+function fillManual() {
+  const p = manual.perfil, lim = manual.limites;
+  $("fModeWrap").hidden = !lim.asus;
+  $("fMode").value = p.asus_mode ?? 0;
+  $("fBoost").value = [0, 2, 4].includes(p.boost_mode) ? p.boost_mode : 4;
+  $("fEpp").value = p.epp; $("fCpuCap").value = p.cpu_freq_cap_mhz || 0;
+  $("fGpuCap").value = p.gpu_clock_cap_mhz || 0;
+  $("fCore").min = lim.core_min; $("fCore").max = lim.core_max; $("fCore").value = p.core_offset;
+  $("fMem").min = lim.mem_min; $("fMem").max = lim.mem_max; $("fMem").value = p.mem_offset;
+  $("fCoreHint").textContent = `De ${lim.core_min} até +${lim.core_max} (o máximo aprovado na otimização, com margem).`;
+  $("fMemHint").textContent = `De ${lim.mem_min} até +${lim.mem_max}.`;
+  const curve = lim.curva_gpu || [];
+  $("fGpuPick").innerHTML = `<option value="">Escolher pelo consumo...</option>` + curve.map(c =>
+    `<option value="${c.cap || 0}">${c.cap ? c.cap + " MHz" : "Sem limite"} · ${c.perf_pct}% do desempenho · ~${Math.round(c.watts)} W</option>`).join("");
+  $("fGpuHint").textContent = curve.length ? "Pontos medidos na última otimização (consumo da GPU em carga total)."
+    : "Rode a otimização para ver o consumo de cada limite.";
+  renderFans();
+}
+async function openManual() {
+  manual = await api("/api/manual");
+  $("manualPanel").hidden = false;
+  fillManual();
+  $("manualPanel").scrollIntoView({block: "start"});
+}
+function manualForm() {
+  const f = {asus_mode: manual.limites.asus ? +$("fMode").value : null, boost_mode: +$("fBoost").value,
+    epp: +$("fEpp").value, cpu_freq_cap_mhz: +$("fCpuCap").value, gpu_clock_cap_mhz: +$("fGpuCap").value,
+    core_offset: +$("fCore").value, mem_offset: +$("fMem").value};
+  for (const fan of Object.keys(FANS)) {
+    const use = document.querySelector(`input[data-fanuse="${fan}"]`);
+    f["fan_" + fan] = use && use.checked ? readFan(fan) : null;
+  }
+  return f;
+}
+async function saveManual(activate) {
+  const r = await api("/api/manual", manualForm());
+  const m = $("pMsg");
+  let txt = r.erro || (r.avisos || []).join(" · ") || "Perfil Manual salvo.";
+  if (!r.erro) { manual.perfil = r.perfil; fillManual(); }
+  if (!r.erro && activate) {
+    const a = await api("/api/perfil", {nome: "manual"});
+    txt = a.erro || ["Perfil Manual salvo e ativado.", ...(r.avisos || []), ...(a.avisos || [])].join(" · ");
+  }
+  m.hidden = false; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
+  m.scrollIntoView({block: "nearest"});
+  poll();
+}
+document.addEventListener("click", e => {
+  const src = e.target.closest("#srcSeg button");
+  if (src) { api("/api/fonte", {fonte: src.dataset.fonte}).then(r => { const m = $("pMsg");
+    const t = r.erro || (r.avisos || []).join(" "); m.hidden = !t; m.textContent = t; poll(); }); return; }
+  if (e.target.id === "btnManualEdit") { openManual(); return; }
+});
+document.addEventListener("change", e => {
+  if (!manual) return;
+  const use = e.target.dataset && e.target.dataset.fanuse;
+  if (use) {
+    const mode = +$("fMode").value, fac = manual.limites.curvas_fabrica[mode][use];
+    manual.perfil["fan_" + use] = e.target.checked ? (manual.perfil["fan_" + use] || fac.map(p => [...p])) : null;
+    renderFans(); return;
+  }
+  if (e.target.id === "fMode") { renderFans(); return; }
+  if (e.target.id === "fGpuPick" && e.target.value !== "") { $("fGpuCap").value = e.target.value; return; }
+});
+document.addEventListener("input", e => {
+  const fan = e.target.dataset && e.target.dataset.fan;
+  if (!fan || !manual) return;
+  const pts = readFan(fan);
+  manual.perfil["fan_" + fan] = pts;
+  const lim = manual.limites, mode = +$("fMode").value;
+  $("svg-" + fan).innerHTML = curveSvg(pts, lim.curvas_fabrica[mode][fan], lim.piso ? lim.piso[fan] : null);
+});
+$("mSave").onclick = () => saveManual(false);
+$("mSaveOn").onclick = () => saveManual(true);
+$("mClose").onclick = () => { $("manualPanel").hidden = true; };
+$("mFromBal").onclick = () => {
+  const b = last && last.perfis && last.perfis.equilibrado;
+  if (!b) return;
+  Object.assign(manual.perfil, {asus_mode: b.asus_mode, boost_mode: b.boost_mode, epp: b.epp,
+    cpu_freq_cap_mhz: b.cpu_freq_cap_mhz, gpu_clock_cap_mhz: b.gpu_clock_cap_mhz, core_offset: b.core_offset,
+    mem_offset: b.mem_offset});
+  fillManual();
+};
+
+let lastJob = null;
+function render(st) {
+  if (lastJob === "rodando" && st.job.estado !== "rodando") { selRep = null; if (tab === "relatorios") loadReports(); }
+  lastJob = st.job.estado;
+  last = st;
+  $("ver").textContent = "// v" + st.versao;
+  $("chipDemo").hidden = !st.demo;
+  $("chipPerfil").textContent = st.perfil_ativo ? PROFILE[st.perfil_ativo].name
+    + (st.fonte === "fabrica" && st.perfil_ativo !== "manual" ? " · fábrica" : "") : "Nenhum";
+  $("chipJob").textContent = JOB[st.job.estado] || st.job.estado;
+  $("fStatus").textContent = "conectado · leitura a cada 1 s";
+  $("fClock").textContent = new Date().toLocaleTimeString("pt-BR");
+  if (tab === "monitor") renderMonitor(st);
+  if (tab === "otimizar") renderJob(st);
+  if (tab === "perfis") renderProfiles(st);
+  if (tab === "diagnostico") renderDiag(st);
+  if (tab === "pontuacao") renderBench(st);
+}
+
+function benchRows(list) {
+  const max = Math.max(...list.map(r => r.total), 1);
+  return list.map(r => { const b = r.bruto || {}, n = r.notas || {};
+    const cell = (k, unit) => b[k] != null ? `${n[k] ?? "—"}<span class="note" style="font-size:11px"> · ${b[k]} ${unit}</span>` : "—";
+    const hot = k => b[k] ? ` <span class="warn" title="no limite de temperatura">▲</span>` : "";
+    return `<tr><td>${esc(r.rotulo)}</td><td style="font-weight:600">${r.total}</td>
+      <td><div class="bar"><div style="width:${Math.round(100 * r.total / max)}%"></div></div></td>
+      <td>${b.gpu_desligada ? "desligada" : cell("gpu_gflops", "GFLOPS")}</td><td>${cell("mem_gbs", "GB/s")}</td>
+      <td${b.erro_3d || b.render_integrada ? ` title="${esc(b.erro_3d || "rodou em outra placa: " + b.render_gpu)}"` : ""}>${b.render_cena_fps != null ? cell("render_cena_fps", "FPS") : b.erro_3d || b.render_integrada ? '<span class="warn">falhou</span>' : "—"}</td>
+      <td>${cell("render_geo_fps", "FPS")}</td>
+      <td>${cell("cpu_multi_mips", "M/s")}</td><td>${cell("cpu_single_mips", "M/s")}</td>
+      <td>${b.gpu_w ?? "—"}${hot("limite_termico_gpu")}</td><td>${b.cpu_w ?? "—"}${hot("limite_termico_cpu")}</td>
+      <td>${r.gpu_pontos_por_w ?? "—"}</td><td>${r.cpu_pontos_por_w ?? "—"}</td></tr>`; }).join("");
+}
+
+function renderBench(st) {
+  const b = st.pontuacao, running = b.estado === "rodando", busy = running || st.job.estado === "rodando" || st.diagnostico.estado === "rodando";
+  $("btnBenchAll").disabled = $("btnBenchOne").disabled = busy;
+  $("btnBenchAll").disabled = busy || (!Object.keys(st.perfis).length && st.fonte !== "fabrica");
+  $("btnBenchFab").disabled = busy;
+  $("btnBenchStop").disabled = !running;
+  const e = b.etapa;
+  $("benchStatus").textContent = running ? (e ? `Medindo ${e.rotulo || (PROFILE[e.perfil] ? PROFILE[e.perfil].name : "configuração atual")} (${e.indice + 1} de ${e.total})... ${mmss(Date.now() / 1000 - e.inicio)}` : "Preparando...")
+    : (!Object.keys(st.perfis).length && st.fonte !== "fabrica" ? "Para comparar os perfis do PerfilCerto, rode a otimização antes (os de fábrica já podem ser medidos)." : "");
+  $("benchMsg").textContent = b.mensagem || "";
+  if (b.resultados.length) { const h = benchRows(b.resultados); if ($("benchRows").innerHTML !== h) $("benchRows").innerHTML = h; }
+  if (b.historico && b.historico.length) {
+    const h = b.historico.map(x => `<tr><td>${esc(x.inicio.slice(0, 16).replace("T", " "))}</td><td>${esc(x.rotulo)}</td><td>${x.total}</td></tr>`).join("");
+    if ($("benchHist").innerHTML !== h) $("benchHist").innerHTML = h;
+  }
+}
+
+function diagRows(list) {
+  return list.map(c => { const [t, cls] = STATE[c.estado] || [c.estado, ""];
+    return `<tr><td>${esc(c.grupo)}</td><td>${esc(c.nome)}</td><td class="${cls}">${t}</td><td style="font-family:var(--sans)">${esc(c.detalhe)}</td></tr>`; }).join("");
+}
+
+function renderDiag(st) {
+  const d = st.diagnostico, running = d.estado === "rodando";
+  $("btnDiag").disabled = running || st.job.estado === "rodando";
+  $("btnDiagTxt").disabled = running || !d.relatorio;
+  $("btnDiagTxt").dataset.id = d.relatorio || "";
+  $("diagStatus").textContent = running ? `Verificando... ${d.verificacoes.length} feitas` : (d.mensagem || "");
+  if (d.verificacoes.length) {
+    const html = diagRows(d.verificacoes);
+    if ($("diagRows").innerHTML !== html) $("diagRows").innerHTML = html;
+    $("diagCount").textContent = d.verificacoes.length;
+  }
+  const c = st.capacidades;
+  if (c) {
+    $("capDate").textContent = (c.data || "").replace("T", " ");
+    const html = Object.entries(CAPS).map(([k, label]) => `<tr><td>${label}</td><td class="${c[k] ? "ok" : "bad"}">${c[k] ? "Liberada" : "Desligada"}</td></tr>`).join("");
+    if ($("capTable").innerHTML !== html) $("capTable").innerHTML = html;
+  }
+}
+
+async function poll() {
+  try { render(await api("/api/estado")); }
+  catch (e) { $("fStatus").textContent = "sem conexão com o PerfilCerto"; }
+  setTimeout(poll, 1000);
+}
+
+// Ações
+$("btnStart").onclick = () => api("/api/otimizar", {rapido: false});
+$("btnFast").onclick = () => api("/api/otimizar", {rapido: true});
+$("btnCancel").onclick = () => api("/api/cancelar", {});
+$("pCards").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-perfil]"); if (!b) return;
+  b.disabled = true;
+  const r = await api("/api/perfil", {nome: b.dataset.perfil});
+  const m = $("pMsg"), txt = r.erro || (r.avisos || []).join(" ");
+  m.hidden = !txt; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
+});
+$("btnRestore").onclick = async () => {
+  const b = $("btnRestore");
+  if (!restoreArmed) { restoreArmed = true; b.textContent = "Confirmar restauração"; return; }
+  restoreArmed = false; b.textContent = "Restaurar padrão de fábrica";
+  const r = await api("/api/restaurar", {});
+  const m = $("pMsg"); m.hidden = false; m.className = "msg" + (r.erro ? " err" : "");
+  m.textContent = r.erro || "Tudo voltou ao padrão de fábrica.";
+};
+$("chkStart").onchange = e => api("/api/inicializacao", {ativar: e.target.checked});
+$("chkEco").onchange = async e => {
+  e.target.disabled = true;
+  const r = await api("/api/eco", {ativar: e.target.checked});
+  const m = $("pMsg"), txt = r.erro || (r.avisos || []).join(" ");
+  m.hidden = !txt; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
+  e.target.disabled = false;
+};
+$("btnFolder").onclick = () => api("/api/abrir-relatorios", {});
+$("btnDiag").onclick = () => { $("exportMsg").hidden = true; api("/api/diagnostico", {}); };
+$("btnBenchAll").onclick = () => api("/api/pontuar", {todos: true});
+$("btnBenchOne").onclick = () => api("/api/pontuar", {todos: false});
+$("btnBenchFab").onclick = () => api("/api/pontuar", {todos: true, fabrica: true});
+$("btnBenchStop").onclick = () => api("/api/pontuar-cancelar", {});
+
+// Exporta um relatório (diagnóstico ou otimização) para .txt
+async function exportTxt(id, msgEl) {
+  const r = await api("/api/exportar", {id});
+  msgEl.hidden = false;
+  msgEl.className = "msg" + (r.erro ? " err" : "");
+  msgEl.textContent = r.erro || `Arquivo salvo em ${r.caminho}`;
+}
+$("btnDiagTxt").onclick = e => exportTxt(e.target.dataset.id, $("exportMsg"));
+$("repDetail").addEventListener("click", e => {
+  const b = e.target.closest("button[data-export]"); if (b) exportTxt(b.dataset.export, $("repExportMsg"));
+});
+
+
+async function loadSys() {
+  if (sysLoaded) return;
+  const s = await api("/api/sistema"); sysLoaded = true;
+  $("chkStart").checked = !!s.inicializacao;
+  $("sysGroups").innerHTML = s.grupos.map(g => `<div class="panel"><div class="ph"><span>${esc(g.grupo)}</span></div>
+    <table class="kv">${g.itens.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div>`).join("");
+  const cpu = s.grupos.find(g => g.grupo === "Processador"), gpu = s.grupos.find(g => g.grupo === "Placa de vídeo");
+  if (cpu) $("cpuName").textContent = cpu.itens[0][1];
+  if (gpu) $("gpuName").textContent = gpu.itens[0][1];
+}
+
+async function loadReports() {
+  const list = await api("/api/relatorios");
+  $("nRep").textContent = list.length;
+  $("repList").innerHTML = list.length ? list.map(r => `<tr class="click ${r.id === selRep ? "sel" : ""}" data-id="${esc(r.id)}">
+    <td>${esc(r.id.slice(0, 10))} ${esc(r.id.slice(11, 13))}:${esc(r.id.slice(13, 15))}</td>
+    <td class="${r.resultado === "ok" ? "ok" : r.resultado === "erro" || r.resultado === "falhas" ? "bad" : ""}">${r.tipo === "diagnostico" ? "Diagnóstico · " : r.tipo === "pontuacao" ? "Pontuação · " : ""}${r.tipo === "pontuacao" && r.melhor ? r.melhor + " pts" : esc(RESULT[r.resultado] || r.resultado)}</td>
+    <td>${r.final_nucleo != null ? "+" + r.final_nucleo + " / +" + r.final_memoria : "—"}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="note">Nenhuma execução ainda.</td></tr>`;
+  if (!selRep && list.length) showReport(list[0].id);
+}
+$("repList").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) showReport(tr.dataset.id); });
+
+async function showReport(id) {
+  selRep = id;
+  document.querySelectorAll("#repList tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === id));
+  const d = await api("/api/relatorio?id=" + encodeURIComponent(id));
+  if (d.erro) { $("repDetail").innerHTML = `<div class="empty">${esc(d.erro)}</div>`; return; }
+  if (d.tipo === "pontuacao") {
+    $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Pontuação ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
+      <div class="pb row"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button><span class="note">${esc(d.mensagem || "")}</span></div>
+      <div class="msg" id="repExportMsg" hidden style="margin:0 12px 12px"></div>
+      <table><thead><tr><th>Perfil</th><th>Geral</th><th style="width:14%"></th><th>GPU</th><th>Memória</th><th>3D paisagem</th><th>3D geom.</th><th>CPU todos</th><th>CPU 1 núcleo</th><th>GPU W</th><th>CPU W</th><th>Pts/W GPU</th><th>Pts/W CPU</th></tr></thead>
+      <tbody>${benchRows(d.resultados || [])}</tbody></table></div>`;
+    return;
+  }
+  if (d.tipo === "diagnostico") {
+    $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Diagnóstico ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
+      <div class="pb row"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button><span class="note">${esc(d.mensagem || "")}</span></div>
+      <div class="msg" id="repExportMsg" hidden style="margin:0 12px 12px"></div>
+      <table><thead><tr><th>Grupo</th><th>Verificação</th><th>Estado</th><th>Detalhe</th></tr></thead><tbody>${diagRows(d.verificacoes || [])}</tbody></table></div>`;
+    return;
+  }
+  const steps = (d.passos || []).map(s => `<tr><td>${esc(s.fase)}</td><td>+${s.core}</td><td>+${s.mem}</td>
+    <td>${s.max_gpu_temp} °C</td><td>${s.bandwidth_gbps ? Math.round(s.bandwidth_gbps) + " GB/s" : "—"}</td>
+    <td class="${s.ok ? "ok" : "bad"}">${s.ok ? "Aprovado" : esc(REASON[s.reason] || s.reason)}</td></tr>`).join("");
+  const cpuTemp = d.cpu && d.cpu.temp_confiavel !== false && d.cpu.temp_depois != null ? d.cpu.temp_depois + " °C" : "temperatura indisponível";
+  const cpu = d.cpu ? `${d.cpu.nucleos} núcleos · ${d.cpu.ok ? "sem erros" : "COM ERROS"} · ${cpuTemp}${d.cpu.potencia_w ? " · " + d.cpu.potencia_w + " W" : ""}` : "—";
+  $("repDetail").innerHTML = `<div class="panel"><div class="ph"><span>Execução ${esc(d.id)}</span><span class="id">${esc(d.versao)}</span></div>
+    <div class="pb"><div class="stat">
+      <div><div class="k">Resultado</div><div class="v ${d.resultado === "ok" ? "ok" : ""}">${esc(RESULT[d.resultado] || d.resultado)}</div></div>
+      <div><div class="k">Duração</div><div class="v">${d.duracao_min ?? "—"} min</div></div>
+      <div><div class="k">Núcleo final</div><div class="v">${d.final_nucleo != null ? "+" + d.final_nucleo : "—"}</div></div>
+      <div><div class="k">Memória final</div><div class="v">${d.final_memoria != null ? "+" + d.final_memoria : "—"}</div></div></div>
+    ${d.mensagem ? `<div class="msg" style="margin:12px 0 0">${esc(d.mensagem)}</div>` : ""}
+    <div class="row" style="margin-top:12px"><button class="btn" data-export="${esc(d.id)}">Exportar .txt</button></div>
+    <div class="msg" id="repExportMsg" hidden style="margin:12px 0 0"></div></div>
+    <table class="kv"><tr><td>GPU</td><td>${esc(d.gpu || "—")}</td></tr><tr><td>Driver</td><td>${esc(d.driver || "—")}</td></tr>
+    <tr><td>Maior offset aprovado</td><td>${d.limite_nucleo != null ? `núcleo +${d.limite_nucleo} · memória +${d.limite_memoria}` : "—"}</td></tr>
+    <tr><td>Validação da CPU</td><td>${esc(cpu)}</td></tr><tr><td>Modo</td><td>${d.rapido ? "Rápido" : "Completo"}</td></tr></table></div>
+    ${d.eficiencia && d.eficiencia.pontos && d.eficiencia.pontos.length ? `<div class="panel"><div class="ph"><span>Curva de eficiência</span><span class="id">${esc(d.eficiencia.motivo || "")}</span></div>
+    <table><thead><tr><th>Limite</th><th>Clock</th><th>Desemp.</th><th>Consumo</th><th>Desemp./W</th><th style="width:24%"></th><th>Resultado</th></tr></thead><tbody id="repEff"></tbody></table></div>` : ""}
+    ${d.eficiencia_cpu && d.eficiencia_cpu.pontos && d.eficiencia_cpu.pontos.length ? `<div class="panel"><div class="ph"><span>Curva da CPU</span><span class="id">${esc(d.eficiencia_cpu.motivo || "")}</span></div>
+    <table><thead><tr><th>Medição</th><th>Clock médio</th><th>Desemp.</th><th>Consumo</th><th>Temp.</th><th>Desemp./W</th><th style="width:20%"></th></tr></thead><tbody id="repCpuEff"></tbody></table></div>` : ""}
+    <div class="panel"><div class="ph"><span>Passos</span><span class="id">${(d.passos || []).length}</span></div>
+    <table><thead><tr><th>Fase</th><th>Núcleo</th><th>Memória</th><th>Temp.</th><th>Banda</th><th>Resultado</th></tr></thead><tbody>${steps}</tbody></table></div>`;
+  if ($("repEff")) renderEff(d.eficiencia.pontos, $("repEff"));
+  if ($("repCpuEff")) renderCpuEff(d.eficiencia_cpu.pontos, $("repCpuEff"));
+}
+
+// Avisa o programa quando a janela é fechada (recarregar a página também avisa,
+// mas o programa só encerra se nenhum pedido chegar logo em seguida).
+// Minimizar esconde a janela na bandeja (o programa continua rodando)
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { try { fetch("/api/minimizado", {method: "POST", keepalive: true, headers: {"X-Token": TOKEN}, body: "{}"}); } catch (e) {} }
+});
+window.addEventListener("pagehide", () => {
+  try { fetch("/api/fechar", {method: "POST", keepalive: true, headers: {"X-Token": TOKEN}, body: "{}"}); } catch (e) {}
+});
+
+loadSys();
+poll();
+</script>
+</body>
+</html>

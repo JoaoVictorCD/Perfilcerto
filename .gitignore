@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
+
+# gerados pelo PyInstaller
+dist/
+versoes/*/build/PerfilCerto/
+versoes/*/build/perfilcerto.ico
+versoes/*/build/versao.txt

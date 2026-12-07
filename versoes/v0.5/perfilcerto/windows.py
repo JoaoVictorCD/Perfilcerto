@@ -1,0 +1,251 @@
+"""Integração com o Windows: planos de energia, administrador, log de eventos.
+
+Tudo aqui usa ferramentas que já vêm no Windows (powercfg, wevtutil, schtasks,
+PowerShell), sem drivers extras. O PerfilCerto evita de propósito drivers de
+kernel como o WinRing0, que o Microsoft Defender bloqueia como vulnerável.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import re
+import subprocess
+import sys
+
+BALANCED_SCHEME = "381b4222-f694-41f0-9685-ff5bb260df2e"
+_GUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+# Valores do "Modo de aumento de desempenho do processador" (PERFBOOSTMODE)
+BOOST_DISABLED = 0
+BOOST_ENABLED = 1
+BOOST_AGGRESSIVE = 2
+BOOST_EFFICIENT_ENABLED = 3
+BOOST_EFFICIENT_AGGRESSIVE = 4
+
+# Política de agendamento em processadores híbridos (núcleos P e E)
+SCHED_ALL = 0
+SCHED_PREFER_PERFORMANT = 2
+SCHED_PREFER_EFFICIENT = 4
+SCHED_AUTOMATIC = 5
+
+# GUIDs oficiais das opções do processador nos planos de energia do Windows.
+# Usamos os GUIDs (e não apelidos) porque eles são iguais em qualquer idioma.
+SUB_PROCESSOR = "54533251-82be-4824-96c1-47b60b740d00"
+PROC_SETTINGS = {
+    "boost": "be337238-0d82-4146-a960-4f3749d470c7",     # Modo de aumento de desempenho
+    "max": "bc5038f7-23e0-4960-96da-33abaf5935ec",       # Estado máximo do processador
+    "epp": "36687f9e-e3a5-4dbf-b1dc-15eb381c6863",       # Preferência de energia (EPP), núcleos P
+    "epp1": "36687f9e-e3a5-4dbf-b1dc-15eb381c6864",      # EPP, núcleos E (classe 1)
+    "sched": "93b8b6dc-0698-4d1c-9ee4-0644e900c85d",     # Agendamento de threads híbrido
+    "sched_short": "bae08b81-2d5e-4688-ad6a-13243356654b",  # Agendamento de threads curtas
+    "freq": "75b0ae3f-bce0-45a7-8c89-c9611c25e100",      # Frequência máxima (MHz), núcleos P; 0 = sem limite
+    "freq1": "75b0ae3f-bce0-45a7-8c89-c9611c25e101",     # Frequência máxima (MHz), núcleos E
+}
+
+_NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
+
+
+def _run(args: list[str], check: bool = True) -> str:
+    proc = subprocess.run(args, capture_output=True, text=True, errors="replace",
+                          creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+    if check and proc.returncode != 0:
+        raise RuntimeError(f"{' '.join(args)} falhou: {proc.stdout.strip()} {proc.stderr.strip()}")
+    return proc.stdout
+
+
+# ----------------------------------------------------------------------
+# Administrador
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+    except Exception:
+        return False
+
+
+def relaunch_as_admin() -> None:
+    """Abre o programa de novo pedindo permissão de administrador (UAC).
+
+    Na interface gráfica, a nova cópia roda com pythonw.exe (sem a janela
+    preta do console). Como .exe, o próprio .exe já pede administrador.
+    """
+    import os
+    if getattr(sys, "frozen", False):
+        params = " ".join(f'"{a}"' for a in sys.argv[1:])
+        ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params,  # type: ignore[attr-defined]
+                                            os.path.dirname(sys.executable), 1)
+        return
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    script = os.path.join(root, "run.py")
+    exe = sys.executable
+    if "--cli" not in sys.argv:
+        pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        if os.path.exists(pythonw):
+            exe = pythonw
+    params = " ".join(f'"{a}"' for a in [script, *sys.argv[1:]])
+    ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, root, 1)  # type: ignore[attr-defined]
+
+
+# ----------------------------------------------------------------------
+# Planos de energia
+def unhide_processor_settings() -> None:
+    """Mostra no Painel de Controle as opções que o PerfilCerto altera."""
+    for guid in PROC_SETTINGS.values():
+        _run(["powercfg", "-attributes", SUB_PROCESSOR, guid, "-ATTRIB_HIDE"], check=False)
+
+
+def scheme_exists(guid: str) -> bool:
+    return guid.lower() in _run(["powercfg", "/list"], check=False).lower()
+
+
+def create_scheme(name: str) -> str:
+    out = _run(["powercfg", "/duplicatescheme", BALANCED_SCHEME])
+    match = _GUID_RE.search(out)
+    if not match:
+        raise RuntimeError(f"Não consegui ler o GUID do novo plano: {out!r}")
+    guid = match.group(0)
+    _run(["powercfg", "/changename", guid, name, "Criado pelo PerfilCerto"])
+    return guid
+
+
+def set_cpu_policy(guid: str, boost: int, epp: int, sched: int, freq_cap_mhz: int = 0) -> list[str]:
+    """Grava as opções de CPU de um plano, na tomada e na bateria.
+
+    freq_cap_mhz: clock máximo da CPU (0 = sem limite), nos núcleos P e E.
+    Opções que este Windows ou processador não tem são puladas e viram aviso.
+    """
+    values = {"boost": boost, "max": 100, "epp": epp, "epp1": epp,
+              "sched": sched, "sched_short": sched,
+              "freq": int(freq_cap_mhz), "freq1": int(freq_cap_mhz)}
+    skipped = []
+    for key, value in values.items():
+        for verb in ("/setacvalueindex", "/setdcvalueindex"):
+            out = subprocess.run(["powercfg", verb, guid, SUB_PROCESSOR, PROC_SETTINGS[key], str(value)],
+                                 capture_output=True, text=True, errors="replace",
+                                 creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+            if out.returncode != 0:
+                if not (key in ("freq", "freq1") and not freq_cap_mhz):   # sem limite: não precisa avisar
+                    skipped.append(key)
+                break
+    names = {"epp": "preferência de energia", "epp1": "preferência de energia dos núcleos E",
+             "sched": "agendamento híbrido", "sched_short": "agendamento de threads curtas",
+             "boost": "modo de turbo", "max": "estado máximo",
+             "freq": "clock máximo da CPU", "freq1": "clock máximo dos núcleos E"}
+    return [f"Este Windows não oferece o ajuste de {names[k]}; ele foi pulado." for k in skipped]
+
+
+def set_cpu_freq_cap(guid: str, mhz: int) -> bool:
+    """Só o clock máximo da CPU (usado na varredura). Devolve False se o
+    Windows não tiver esse ajuste."""
+    ok = True
+    for key in ("freq", "freq1"):
+        for verb in ("/setacvalueindex", "/setdcvalueindex"):
+            out = subprocess.run(["powercfg", verb, guid, SUB_PROCESSOR, PROC_SETTINGS[key], str(int(mhz))],
+                                 capture_output=True, text=True, errors="replace",
+                                 creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+            if out.returncode != 0 and key == "freq":
+                ok = False
+    return ok
+
+
+def set_cpu_epp(guid: str, epp: int) -> bool:
+    """Só a preferência de energia (núcleos P e E), na tomada e na bateria."""
+    ok = True
+    for key in ("epp", "epp1"):
+        for verb in ("/setacvalueindex", "/setdcvalueindex"):
+            out = subprocess.run(["powercfg", verb, guid, SUB_PROCESSOR, PROC_SETTINGS[key], str(int(epp))],
+                                 capture_output=True, text=True, errors="replace",
+                                 creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+            if out.returncode != 0 and key == "epp":
+                ok = False
+    return ok
+
+
+def activate_scheme(guid: str) -> None:
+    _run(["powercfg", "/setactive", guid])
+
+
+def delete_scheme(guid: str) -> None:
+    _run(["powercfg", "/delete", guid], check=False)
+
+
+# ----------------------------------------------------------------------
+# Serviços da NVIDIA (desligar/ligar a placa dedicada no modo Eco).
+# Mesmos serviços que o G-Helper para e reinicia.
+NV_SERVICES = ("NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem")
+
+
+def stop_nv_services() -> None:
+    for name in NV_SERVICES:
+        _run(["powershell", "-NoProfile", "-Command",
+              f"Stop-Service -Name '{name}' -Force -ErrorAction SilentlyContinue"], check=False)
+
+
+def restart_nv_services() -> None:
+    for name in reversed(NV_SERVICES):
+        _run(["powershell", "-NoProfile", "-Command",
+              f"Restart-Service -Name '{name}' -Force -ErrorAction SilentlyContinue"], check=False)
+
+
+def process_name(pid: int) -> str:
+    """Nome do executável de um processo (vazio se não der para ler)."""
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p,
+                                                   ctypes.POINTER(ctypes.c_uint32)]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k32.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(520)
+            size = ctypes.c_uint32(len(buf))
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return buf.value.rsplit("\\", 1)[-1]
+        finally:
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+    return ""
+
+
+# ----------------------------------------------------------------------
+# Quedas do driver de vídeo (TDR) registradas pelo Windows
+def count_display_resets(since_ms: int) -> int:
+    query = ("*[System[Provider[@Name='Display'] and (EventID=4101) and "
+             f"TimeCreated[timediff(@SystemTime) <= {int(since_ms)}]]]")
+    out = _run(["wevtutil", "qe", "System", f"/q:{query}", "/f:xml", "/c:100"], check=False)
+    return out.count("<Event ")
+
+
+# ----------------------------------------------------------------------
+# Temperatura da CPU (aproximada)
+def cpu_temperature_c() -> float | None:
+    """Lê o sensor térmico ACPI. Em alguns notebooks o valor é fixo ou ausente."""
+    ps = ("Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature "
+          "-ErrorAction SilentlyContinue | ForEach-Object { $_.CurrentTemperature }")
+    out = _run(["powershell", "-NoProfile", "-Command", ps], check=False)
+    values = [int(v) for v in out.split() if v.isdigit()]
+    if not values:
+        return None
+    return round(max(values) / 10 - 273.15, 1)
+
+
+# ----------------------------------------------------------------------
+# Inicialização automática (aplicar o perfil ao entrar no Windows)
+TASK_NAME = "PerfilCerto"
+
+
+def install_startup(command: str) -> None:
+    _run(["schtasks", "/create", "/tn", TASK_NAME, "/tr", command,
+          "/sc", "onlogon", "/rl", "highest", "/f"])
+
+
+def startup_installed() -> bool:
+    proc = subprocess.run(["schtasks", "/query", "/tn", TASK_NAME], capture_output=True,
+                          creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+    return proc.returncode == 0
+
+
+def remove_startup() -> None:
+    _run(["schtasks", "/delete", "/tn", TASK_NAME, "/f"], check=False)

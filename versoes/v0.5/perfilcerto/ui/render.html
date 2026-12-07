@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Teste 3D · PerfilCerto</title>
+<style>
+/* Teste 3D da pontuação: duas cenas renderizadas pela placa de vídeo (WebGL 2).
+   A cena é desenhada em 1920x1080 fora da tela, várias vezes por quadro da
+   tela, e o tempo é medido com a GPU sincronizada: o resultado não depende
+   da taxa de atualização do monitor. */
+html, body { margin: 0; height: 100%; background: #0d100c; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+#hud { position: fixed; left: 14px; top: 12px; font: 12px "Cascadia Mono", Consolas, monospace;
+  color: #d5dbc9; background: rgba(13,16,12,.78); border: 1px solid #394531; padding: 8px 12px; min-width: 300px; }
+#hud b { color: #c8b45a; font-weight: 600; letter-spacing: .14em; }
+#hud .k { color: #848e7a; }
+#bar { height: 4px; background: #273022; margin-top: 6px; }
+#bar div { height: 100%; width: 0; background: #c8b45a; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><b>TESTE 3D</b> <span id="scene" class="k">preparando</span><br>
+<span class="k">FPS</span> <span id="fps">—</span> &nbsp; <span class="k">resolução</span> <span id="res">—</span><br>
+<span class="k">GPU</span> <span id="gpu">—</span>
+<div id="bar"><div id="prog"></div></div></div>
+<script>
+"use strict";
+const P = new URLSearchParams(location.search);
+const TOKEN = P.get("t") || "", RID = P.get("id") || "", LOW = P.get("q") === "low";
+const SECS = Math.max(3, +P.get("s") || 20), WARM = Math.max(1, +P.get("w") || 5);
+const W = LOW ? 320 : 1920, H = LOW ? 180 : 1080;
+const $ = id => document.getElementById(id);
+const canvas = $("c");
+let stopped = false;
+
+function post(path, body) {
+  return fetch(path, {method: "POST", headers: {"X-Token": TOKEN, "Content-Type": "application/json"},
+                      body: JSON.stringify(body)}).catch(() => null);
+}
+function finish(result) {
+  post("/api/render-resultado", Object.assign({id: RID}, result)).then(() => setTimeout(() => window.close(), 800));
+}
+// O programa pode cancelar a pontuação: a página pergunta de tempos em tempos.
+setInterval(async () => {
+  try {
+    const r = await (await fetch("/api/render-continuar?id=" + encodeURIComponent(RID), {headers: {"X-Token": TOKEN}})).json();
+    if (!r.continuar) { stopped = true; window.close(); }
+  } catch (e) {}
+}, 2000);
+
+const gl = canvas.getContext("webgl2", {powerPreference: "high-performance", antialias: false, alpha: false,
+  depth: false, desynchronized: true, preserveDrawingBuffer: false});
+if (!gl) {
+  finish({erro: "WebGL 2 indisponível nesta janela."});
+  throw new Error("sem webgl2");
+}
+const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+const RENDERER = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+$("gpu").textContent = RENDERER;
+$("res").textContent = W + "×" + H;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
+}
+resize(); addEventListener("resize", resize);
+
+// ---------------------------------------------------------------- utilidades
+function program(vs, fs) {
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+// Alvo fora da tela em 1920x1080 (cor + profundidade)
+const fbo = gl.createFramebuffer(), tex = gl.createTexture(), depth = gl.createRenderbuffer();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H);
+gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+const px = new Uint8Array(4);
+
+// ---------------------------------------------------------------- cena 1: paisagem (pixels)
+// Terreno procedural traçado por raios (raymarching) com sombras suaves,
+// oclusão de ambiente, água com reflexo e neblina. Pesa no cálculo por pixel.
+const sceneA = program(`#version 300 es
+in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`, `#version 300 es
+precision highp float;
+uniform vec2 res; uniform float t; out vec4 o;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }
+const mat2 R = mat2(1.6, 1.2, -1.2, 1.6);
+float terrain(vec2 p, int oct) { float a = 0.0, b = 0.5;
+  for (int i = 0; i < 9; i++) { if (i >= oct) break; a += b * vnoise(p); p = R * p; b *= 0.5; }
+  return a * a * 3.2 - 0.35; }
+float map(vec3 p, int oct) {
+  float d = p.y - terrain(p.xz * 0.35, oct);
+  vec3 q = p - vec3(sin(t * 0.3) * 2.0, 1.4, 6.0 + t * 0.9);       // esfera e toro flutuando
+  d = min(d, length(q) - 0.45);
+  vec2 tq = vec2(length(q.xz + vec2(1.4, 0.0)) - 0.6, q.y + 0.2);
+  return min(d, length(tq) - 0.12);
+}
+vec3 normal(vec3 p) { vec2 e = vec2(0.002, 0.0);
+  return normalize(vec3(map(p + e.xyy, 9) - map(p - e.xyy, 9), map(p + e.yxy, 9) - map(p - e.yxy, 9),
+                        map(p + e.yyx, 9) - map(p - e.yyx, 9))); }
+float march(vec3 ro, vec3 rd, out vec3 hit) { float d = 0.05;
+  for (int i = 0; i < 180; i++) { vec3 p = ro + rd * d; float h = map(p, 7);
+    if (h < 0.0015 * d || d > 60.0) break; d += h * 0.6; }
+  hit = ro + rd * d; return d; }
+float shadow(vec3 p, vec3 l) { float s = 1.0, d = 0.05;
+  for (int i = 0; i < 48; i++) { float h = map(p + l * d, 5); s = min(s, 10.0 * h / d); d += clamp(h, 0.04, 0.6);
+    if (s < 0.01 || d > 20.0) break; }
+  return clamp(s, 0.0, 1.0); }
+float ao(vec3 p, vec3 n) { float a = 0.0, w = 1.0;
+  for (int i = 1; i <= 6; i++) { float h = 0.06 * float(i); a += w * (h - map(p + n * h, 6)); w *= 0.7; }
+  return clamp(1.0 - 3.0 * a, 0.0, 1.0); }
+vec3 sky(vec3 rd, vec3 l) { float s = max(dot(rd, l), 0.0);
+  return mix(vec3(0.62, 0.68, 0.58), vec3(0.22, 0.30, 0.38), clamp(rd.y * 2.0, 0.0, 1.0))
+       + vec3(1.0, 0.8, 0.5) * pow(s, 64.0); }
+vec3 shade(vec3 ro, vec3 rd, vec3 l, out vec3 hit, out float dist) {
+  dist = march(ro, rd, hit);
+  if (dist > 60.0) return sky(rd, l);
+  vec3 n = normal(hit);
+  float dif = max(dot(n, l), 0.0) * shadow(hit + n * 0.01, l);
+  float occ = ao(hit, n);
+  vec3 rock = mix(vec3(0.33, 0.30, 0.24), vec3(0.42, 0.45, 0.30), smoothstep(0.6, 0.9, n.y));
+  rock = mix(rock, vec3(0.85, 0.86, 0.82), smoothstep(1.3, 1.6, hit.y + vnoise(hit.xz * 4.0) * 0.2));
+  vec3 c = rock * (vec3(1.0, 0.92, 0.78) * dif * 1.6 + vec3(0.30, 0.36, 0.42) * occ);
+  return mix(c, sky(rd, l), 1.0 - exp(-0.0018 * dist * dist));
+}
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * res) / res.y;
+  vec3 ro = vec3(sin(t * 0.21) * 3.0, 2.2 + sin(t * 0.37) * 0.4, t * 0.9);
+  vec3 ta = ro + vec3(sin(t * 0.13), -0.35, 1.0);
+  vec3 ww = normalize(ta - ro), uu = normalize(cross(ww, vec3(0, 1, 0))), vv = cross(uu, ww);
+  vec3 rd = normalize(uv.x * uu + uv.y * vv + 1.6 * ww);
+  vec3 l = normalize(vec3(-0.6, 0.45, 0.7));
+  vec3 hit; float dist;
+  float water = 0.12;
+  float tw = rd.y < 0.0 ? (water - ro.y) / rd.y : 1e9;
+  vec3 col = shade(ro, rd, l, hit, dist);
+  if (tw < dist) {                       // água: reflexo traçado de novo
+    vec3 wp = ro + rd * tw;
+    vec3 wn = normalize(vec3(vnoise(wp.xz * 3.0 + t) - 0.5, 8.0, vnoise(wp.zx * 3.0 - t) - 0.5));
+    vec3 rr = reflect(rd, wn); vec3 h2; float d2;
+    vec3 refl = shade(wp + wn * 0.01, rr, l, h2, d2);
+    float fr = 0.2 + 0.8 * pow(1.0 - max(dot(-rd, wn), 0.0), 5.0);
+    col = mix(vec3(0.05, 0.10, 0.10), refl, fr);
+    col = mix(col, sky(rd, l), 1.0 - exp(-0.0018 * tw * tw));
+  }
+  o = vec4(pow(col, vec3(0.4545)), 1.0);
+}`);
+const tri = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, tri);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const vaoA = gl.createVertexArray();
+gl.bindVertexArray(vaoA);
+const locP = gl.getAttribLocation(sceneA, "p");
+gl.enableVertexAttribArray(locP); gl.vertexAttribPointer(locP, 2, gl.FLOAT, false, 0, 0);
+const uA = {res: gl.getUniformLocation(sceneA, "res"), t: gl.getUniformLocation(sceneA, "t")};
+
+function drawA(time) {
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(sceneA); gl.bindVertexArray(vaoA);
+  gl.uniform2f(uA.res, W, H); gl.uniform1f(uA.t, time);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------------------------------------------------------------- cena 2: geometria (triângulos)
+// Um nó toroidal com 131 mil triângulos, repetido muitas vezes (instâncias),
+// com deformação no vertex shader e luz por pixel. Pesa na montagem e
+// rasterização de triângulos.
+const KU = LOW ? 128 : 1024, KV = LOW ? 16 : 64, INST = LOW ? 8 : 180;
+const TRIS = KU * KV * 2 * INST;
+function knot() {
+  const pos = new Float32Array(KU * KV * 3), nor = new Float32Array(KU * KV * 3), idx = new Uint32Array(KU * KV * 6);
+  const c = u => { const p = 3, q = 7, r = 2 + Math.cos(q * u);
+    return [r * Math.cos(p * u) * 0.25, r * Math.sin(p * u) * 0.25, -Math.sin(q * u) * 0.25]; };
+  for (let i = 0; i < KU; i++) {
+    const u = i / KU * Math.PI * 2, a = c(u), b = c(u + 0.001);
+    let t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; let l = Math.hypot(...t); t = t.map(x => x / l);
+    let n = [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; l = Math.hypot(...n); n = n.map(x => x / l);
+    const bn = [t[1] * n[2] - t[2] * n[1], t[2] * n[0] - t[0] * n[2], t[0] * n[1] - t[1] * n[0]];
+    const nn = [bn[1] * t[2] - bn[2] * t[1], bn[2] * t[0] - bn[0] * t[2], bn[0] * t[1] - bn[1] * t[0]];
+    for (let j = 0; j < KV; j++) {
+      const v = j / KV * Math.PI * 2, cs = Math.cos(v), sn = Math.sin(v), k = (i * KV + j) * 3;
+      const d = [nn[0] * cs + bn[0] * sn, nn[1] * cs + bn[1] * sn, nn[2] * cs + bn[2] * sn];
+      for (let m = 0; m < 3; m++) { pos[k + m] = a[m] + d[m] * 0.11; nor[k + m] = d[m]; }
+      const i1 = (i + 1) % KU, j1 = (j + 1) % KV, o = (i * KV + j) * 6;
+      idx[o] = i * KV + j; idx[o + 1] = i1 * KV + j; idx[o + 2] = i * KV + j1;
+      idx[o + 3] = i * KV + j1; idx[o + 4] = i1 * KV + j; idx[o + 5] = i1 * KV + j1;
+    }
+  }
+  return {pos, nor, idx};
+}
+const sceneB = program(`#version 300 es
+layout(location = 0) in vec3 pos; layout(location = 1) in vec3 nor;
+uniform float t; uniform vec2 res; out vec3 wp; out vec3 wn; flat out int id;
+mat3 rot(vec3 a) { vec3 s = sin(a), c = cos(a);
+  return mat3(c.y * c.z, c.y * s.z, -s.y, s.x * s.y * c.z - c.x * s.z, s.x * s.y * s.z + c.x * c.z, s.x * c.y,
+              c.x * s.y * c.z + s.x * s.z, c.x * s.y * s.z - s.x * c.z, c.x * c.y); }
+void main() {
+  id = gl_InstanceID;
+  float fi = float(gl_InstanceID);
+  vec3 cell = vec3(mod(fi, 10.0), mod(floor(fi / 10.0), 6.0), floor(fi / 60.0));
+  vec3 off = (cell - vec3(4.5, 2.5, 1.0)) * vec3(1.15, 1.1, 1.6);
+  mat3 m = rot(vec3(t * 0.31 + fi, t * 0.47 + fi * 0.37, t * 0.13));
+  float wave = sin(pos.x * 18.0 + t * 3.0 + fi) * sin(pos.y * 14.0 - t * 2.0) * 0.025;
+  vec3 p = m * (pos + nor * wave) + off;
+  wp = p; wn = m * nor;
+  vec3 eye = p - vec3(sin(t * 0.2) * 1.5, 0.3, -6.5);
+  float f = 1.0 / tan(0.55);
+  gl_Position = vec4(eye.x * f * res.y / res.x, eye.y * f, eye.z * 1.002 - 0.2, eye.z);
+}`, `#version 300 es
+precision highp float;
+in vec3 wp; in vec3 wn; flat in int id; uniform float t; out vec4 o;
+void main() {
+  vec3 n = normalize(wn), v = normalize(vec3(0.0, 0.3, -6.5) - wp);
+  vec3 pal = 0.55 + 0.45 * cos(vec3(0.0, 1.8, 3.6) + float(id) * 0.21 + vec3(0.6, 0.5, 0.2));
+  vec3 base = mix(vec3(0.42, 0.44, 0.30), pal * vec3(0.78, 0.72, 0.45), 0.35);   // tons de oliva
+  vec3 c = base * 0.12;
+  vec3 L[3] = vec3[3](normalize(vec3(-0.5, 0.8, -0.4)), normalize(vec3(0.7, 0.2, -0.6)), normalize(vec3(0.0, -0.6, -0.8)));
+  vec3 K[3] = vec3[3](vec3(1.0, 0.92, 0.75), vec3(0.45, 0.55, 0.62), vec3(0.25, 0.3, 0.2));
+  for (int i = 0; i < 3; i++) {
+    float d = max(dot(n, L[i]), 0.0);
+    float s = pow(max(dot(n, normalize(L[i] + v)), 0.0), 48.0);
+    c += K[i] * (base * d + 0.35 * s);
+  }
+  c += pow(1.0 - max(dot(n, v), 0.0), 3.0) * vec3(0.2, 0.22, 0.12);
+  c = mix(c, vec3(0.05, 0.06, 0.05), clamp((wp.z + 1.5) * 0.12, 0.0, 0.85));
+  o = vec4(pow(c, vec3(0.4545)), 1.0);
+}`);
+const mesh = knot();
+const vaoB = gl.createVertexArray();
+gl.bindVertexArray(vaoB);
+for (const [loc, arr] of [[0, mesh.pos], [1, mesh.nor]]) {
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+}
+const ib = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
+const uB = {res: gl.getUniformLocation(sceneB, "res"), t: gl.getUniformLocation(sceneB, "t")};
+
+function drawB(time) {
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  gl.clearColor(0.05, 0.06, 0.05, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(sceneB); gl.bindVertexArray(vaoB);
+  gl.uniform2f(uB.res, W, H); gl.uniform1f(uB.t, time);
+  gl.drawElementsInstanced(gl.TRIANGLES, mesh.idx.length, gl.UNSIGNED_INT, 0, INST);
+}
+
+// ---------------------------------------------------------------- medição
+// A cada quadro da tela: K quadros da cena fora da tela e uma leitura de 1
+// pixel, que obriga a GPU a terminar tudo. K se ajusta para cada lote levar
+// ~40 ms. Só o tempo dos lotes conta (a GPU trabalhando sem parar).
+// O tempo da animação avança 1/60 s por quadro: toda execução desenha
+// exatamente os mesmos quadros, então perfis diferentes são comparáveis.
+function runScene(name, draw, index) {
+  return new Promise(resolve => {
+    $("scene").textContent = name;
+    let k = 1, frame = 0, frames = 0, busy = 0;
+    const lots = [], t0 = performance.now();
+    function tick() {
+      if (stopped) return;
+      const elapsed = (performance.now() - t0) / 1000;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H);
+      const s = performance.now();
+      for (let i = 0; i < k; i++) draw(frame++ / 60);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const dt = Math.max(performance.now() - s, 0.01);
+      if (elapsed >= WARM) { frames += k; busy += dt; lots.push(1000 * k / dt); }
+      k = Math.max(1, Math.min(64, Math.round(k * 40 / dt)));
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      const fps = busy ? 1000 * frames / busy : 1000 * k / dt;
+      $("fps").textContent = fps.toFixed(1) + (elapsed < WARM ? " (aquecendo)" : "");
+      $("prog").style.width = Math.min(100, 50 * index + 50 * elapsed / (WARM + SECS)) + "%";
+      if (elapsed < WARM + SECS) { requestAnimationFrame(tick); return; }
+      lots.sort((a, b) => a - b);
+      resolve({fps: +(1000 * frames / busy).toFixed(1), fps_min: +(lots[Math.floor(lots.length * 0.05)] || 0).toFixed(1),
+               quadros: frames});
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+(async () => {
+  try {
+    const cena = await runScene("1/2 · paisagem (pixels)", drawA, 0);
+    const geo = await runScene(`2/2 · geometria (${(TRIS / 1e6).toFixed(1)} mi de triângulos)`, drawB, 1);
+    if (stopped) return;
+    $("scene").textContent = "concluído"; $("prog").style.width = "100%";
+    finish({renderer: RENDERER, resolucao: W + "x" + H, cena, geometria: Object.assign(geo, {triangulos: TRIS})});
+  } catch (e) {
+    finish({renderer: RENDERER, erro: String(e && e.message || e).slice(0, 500)});
+  }
+})();
+</script>
+</body>
+</html>
