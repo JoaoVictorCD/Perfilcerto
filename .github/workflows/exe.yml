@@ -1,5 +1,5 @@
-# Gera PerfilCerto.exe no Windows a cada envio que mexe na versão 0.5.
-# O .exe fica em Actions > (execução) > Artifacts > PerfilCerto-exe.
+# Gera PerfilCerto.exe no Windows a cada envio que mexe na versão 0.5 e
+# publica na página "Releases" do repositório (lado direito da página inicial).
 name: Gerar PerfilCerto.exe
 
 on:
@@ -8,6 +8,9 @@ on:
       - "versoes/v0.5/**"
       - ".github/workflows/exe.yml"
   workflow_dispatch:
+
+permissions:
+  contents: write      # para publicar o .exe em Releases
 
 jobs:
   exe:
@@ -37,6 +40,28 @@ jobs:
           "{0:N1} MB" -f ($exe.Length / 1MB)
           (Get-FileHash $exe -Algorithm SHA256).Hash | Out-File dist/PerfilCerto.exe.sha256.txt
           Get-Content dist/PerfilCerto.exe.sha256.txt
+      - name: Ler a versão
+        id: versao
+        shell: pwsh
+        run: |
+          $v = python -c "import perfilcerto; print(perfilcerto.__version__)"
+          "versao=$v" | Out-File -Append $env:GITHUB_OUTPUT
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.versao.outputs.versao }}
+          target_commitish: ${{ github.sha }}
+          name: PerfilCerto ${{ steps.versao.outputs.versao }}
+          make_latest: true
+          body: |
+            Baixe o **PerfilCerto.exe** abaixo, em Assets, e dê dois cliques.
+            O Windows pede permissão de administrador. Se aparecer o aviso do SmartScreen
+            ("O Windows protegeu o computador"), clique em "Mais informações" e "Executar assim mesmo":
+            o .exe não tem assinatura digital paga.
+            Novidades no README de versoes/v${{ steps.versao.outputs.versao }}.
+          files: |
+            versoes/v0.5/dist/PerfilCerto.exe
+            versoes/v0.5/dist/PerfilCerto.exe.sha256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: PerfilCerto-exe
