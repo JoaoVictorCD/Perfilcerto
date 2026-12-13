@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using PerfilCerto.Hardware;
+
+namespace PerfilCerto.Core;
+
+/// <summary>
+/// Curvas de ventoinha do perfil Manual: 8 pontos (temperatura °C, velocidade %).
+/// Regra de segurança: nunca abaixo da curva de FÁBRICA do modo Silencioso
+/// (a mais quieta que a ASUS permite neste notebook).
+/// </summary>
+public static class Fans
+{
+    public static readonly string[] Names = { "cpu", "gpu" };
+    public const int MinTemp = 20, MaxTemp = 110;
+
+    public static double Interpolate(IReadOnlyList<int[]> curve, double temp)
+    {
+        if (temp <= curve[0][0]) return curve[0][1];
+        for (int i = 1; i < curve.Count; i++)
+        {
+            if (temp <= curve[i][0])
+            {
+                var (t0, v0, t1, v1) = (curve[i - 1][0], curve[i - 1][1], curve[i][0], curve[i][1]);
+                return v0 + (v1 - v0) * (temp - t0) / (t1 - t0);
+            }
+        }
+        return curve[^1][1];
+    }
+
+    /// <summary>Confere e corrige uma curva. Levanta ArgumentException se não der para usar.</summary>
+    public static (List<int[]> Curve, List<string> Notes) Validate(IReadOnlyList<int[]> points, IReadOnlyList<int[]>? floor)
+    {
+        if (points.Count != 8) throw new ArgumentException("A curva precisa de 8 pontos.");
+        var notes = new List<string>();
+        var outPts = new List<int[]>();
+        int prev = MinTemp - 1;
+        foreach (var p in points)
+        {
+            int t = p[0], v = Math.Clamp(p[1], 0, 100);
+            if (t < MinTemp || t > MaxTemp)
+                throw new ArgumentException($"Temperatura {t} °C fora da faixa ({MinTemp} a {MaxTemp} °C).");
+            if (t <= prev) throw new ArgumentException("As temperaturas precisam ser crescentes.");
+            prev = t;
+            if (floor is not null)
+            {
+                int min = (int)Math.Ceiling(Interpolate(floor, t));
+                if (v < min)
+                {
+                    notes.Add($"{t} °C: {v}% subiu para {min}% (mínimo do Silencioso de fábrica)");
+                    v = min;
+                }
+            }
+            outPts.Add(new[] { t, v });
+        }
+        for (int i = 1; i < 8; i++)
+        {
+            if (outPts[i][1] < outPts[i - 1][1])
+            {
+                notes.Add($"{outPts[i][0]} °C: subiu para {outPts[i - 1][1]}% (a curva não pode descer)");
+                outPts[i][1] = outPts[i - 1][1];
+            }
+        }
+        return (outPts, notes);
+    }
+
+    /// <summary>Curvas de fábrica dos três modos: as guardadas, ou lidas da BIOS agora
+    /// (só se nenhuma curva nossa estiver gravada, senão leríamos a nossa).</summary>
+    public static Dictionary<int, Dictionary<string, List<int[]>>>? FactoryCurves(AsusAcpi? asus, Config cfg)
+    {
+        var saved = cfg.FactoryCurves;
+        if (saved is not null) return saved;
+        if (asus is null || cfg.GetBool("curva_ventoinha_aplicada")) return null;
+        var result = new Dictionary<int, Dictionary<string, List<int[]>>>();
+        try
+        {
+            foreach (int mode in new[] { AsusModes.Balanced, AsusModes.Turbo, AsusModes.Silent })
+            {
+                result[mode] = new Dictionary<string, List<int[]>>();
+                foreach (var fan in Names)
+                {
+                    var curve = asus.FanCurve(fan, mode);
+                    if (curve is null) return null;
+                    result[mode][fan] = curve;
+                }
+            }
+        }
+        catch (Exception) { return null; }
+        return result;
+    }
+
+    public static List<int[]>? FloorFor(Dictionary<int, Dictionary<string, List<int[]>>>? factory, string fan) =>
+        factory is not null && factory.TryGetValue(AsusModes.Silent, out var m) && m.TryGetValue(fan, out var c) ? c : null;
+}

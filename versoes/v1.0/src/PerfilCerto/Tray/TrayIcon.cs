@@ -1,0 +1,92 @@
+using System;
+using System.Windows.Forms;
+using PerfilCerto.Core;
+
+namespace PerfilCerto.App.Tray;
+
+/// <summary>Ícone perto do relógio, com o seletor de perfis no menu.</summary>
+public sealed class TrayIcon : IDisposable
+{
+    private readonly App _app;
+    private readonly NotifyIcon _icon;
+
+    public TrayIcon(App app)
+    {
+        _app = app;
+        _icon = new NotifyIcon
+        {
+            Icon = AppIcon.ForTray(),
+            Text = "PerfilCerto",
+            Visible = true,
+            ContextMenuStrip = new ContextMenuStrip(),
+        };
+        _icon.ContextMenuStrip.Opening += (_, _) => BuildMenu();
+        _icon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) _app.ShowMainWindow();
+        };
+        BuildMenu();
+        Refresh();
+    }
+
+    private void BuildMenu()
+    {
+        var menu = _icon.ContextMenuStrip!;
+        menu.Items.Clear();
+        var cfg = Config.Load();
+        bool factory = cfg.Source == Config.SourceFactory;
+        bool switching = _app.Profiles.Switching;
+        menu.Items.Add(new ToolStripMenuItem("PerfilCerto" + (factory ? " · fábrica ASUS" : "")) { Enabled = false });
+        menu.Items.Add(new ToolStripSeparator());
+        foreach (var name in ProfileNames.All)
+        {
+            bool usable = name == ProfileNames.Manual ? cfg.Manual is not null : (cfg.HasProfiles || factory);
+            var item = new ToolStripMenuItem(ProfileNames.Display(name))
+            {
+                Checked = name == cfg.ActiveProfile,
+                Enabled = usable && !switching,
+            };
+            string n = name;
+            item.Click += (_, _) => _app.SwitchProfile(n);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new ToolStripSeparator());
+        var own = new ToolStripMenuItem("Perfis do PerfilCerto") { Checked = !factory, Enabled = !switching };
+        own.Click += (_, _) => _app.SetSource(Config.SourcePerfilCerto);
+        var fab = new ToolStripMenuItem("Perfis de fábrica (ASUS)") { Checked = factory, Enabled = !switching };
+        fab.Click += (_, _) => _app.SetSource(Config.SourceFactory);
+        menu.Items.Add(own);
+        menu.Items.Add(fab);
+        menu.Items.Add(new ToolStripSeparator());
+        var open = new ToolStripMenuItem("Abrir PerfilCerto");
+        open.Click += (_, _) => _app.ShowMainWindow();
+        var exit = new ToolStripMenuItem("Sair");
+        exit.Click += (_, _) => _app.ExitApp();
+        menu.Items.Add(open);
+        menu.Items.Add(exit);
+    }
+
+    public void Refresh(bool switching = false)
+    {
+        var cfg = Config.Load();
+        string active = cfg.ActiveProfile is string a ? ProfileNames.Display(a) : "sem perfil";
+        string text = $"PerfilCerto - {active}"
+                      + (cfg.Source == Config.SourceFactory && cfg.ActiveProfile != ProfileNames.Manual ? " (fábrica)" : "")
+                      + (switching ? " (aplicando...)" : "");
+        _icon.Text = text.Length > 63 ? text[..63] : text;
+    }
+
+    public void NotifyWarnings(SwitchResult r)
+    {
+        if (r.Warnings.Count == 0 || (_app.Window?.IsVisible ?? false)) return;
+        string msg = string.Join(" ", r.Warnings);
+        _icon.ShowBalloonTip(6000, $"PerfilCerto - {ProfileNames.Display(r.Profile)}",
+                             msg.Length > 250 ? msg[..250] + "…" : msg, ToolTipIcon.Warning);
+    }
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+    }
+}

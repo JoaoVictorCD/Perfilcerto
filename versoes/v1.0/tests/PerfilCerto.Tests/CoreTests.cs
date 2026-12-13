@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json.Nodes;
+using PerfilCerto.Core;
+using PerfilCerto.Hardware;
+using Xunit;
+
+namespace PerfilCerto.Tests;
+
+/// <summary>O protocolo da BIOS ASUS precisa gerar exatamente os mesmos bytes da versão Python.</summary>
+public class AsusProtocolTests
+{
+    private static string Hex(byte[] b) => Convert.ToHexString(b).ToLowerInvariant();
+
+    [Fact]
+    public void BuildCall_MatchesPython()
+    {
+        Assert.Equal("44455653080000007500120002000000", Hex(AsusAcpi.BuildCall(AsusAcpi.Devs, AsusAcpi.PerformanceMode, 2)));
+        Assert.Equal("44535453080000009400120000000000", Hex(AsusAcpi.BuildCall(AsusAcpi.Dsts, AsusAcpi.TempCpu)));
+    }
+
+    [Fact]
+    public void FanCurve_RoundTripAndCallBytes()
+    {
+        byte[] raw = { 30, 40, 50, 60, 70, 80, 90, 100, 0, 10, 20, 30, 45, 60, 75, 90 };
+        var curve = AsusAcpi.DecodeFanCurve(raw)!;
+        Assert.Equal(8, curve.Count);
+        Assert.Equal(new[] { 40, 10 }, curve[1]);
+        Assert.Equal(raw, AsusAcpi.EncodeFanCurve(curve));
+        Assert.Equal("4445565314000000240011001e28323c46505a64000a141e2d3c4b5a",
+                     Hex(AsusAcpi.BuildCallBytes(AsusAcpi.Devs, AsusAcpi.FanCurveCpu, raw)));
+        Assert.Null(AsusAcpi.DecodeFanCurve(new byte[16]));
+    }
+
+    [Fact]
+    public void Decoders()
+    {
+        Assert.Equal(2, AsusAcpi.FanModeArg(1));      // a BIOS troca Turbo e Silencioso na leitura
+        Assert.Equal(1, AsusAcpi.FanModeArg(2));
+        Assert.Equal(0, AsusAcpi.FanModeArg(0));
+        Assert.Equal(-65536, AsusAcpi.DecodeGet(new byte[16]));
+        Assert.Equal(2400, AsusAcpi.DecodeFanRpm(24));
+        Assert.Null(AsusAcpi.DecodeFanRpm(-1));
+        Assert.True(AsusAcpi.ExternalDisplayFromStatus(0x11));
+        Assert.False(AsusAcpi.ExternalDisplayFromStatus(0x10));
+        Assert.False(AsusAcpi.ExternalDisplayFromStatus(-1));
+    }
+}
+
+public class FanRuleTests
+{
+    private static readonly List<int[]> Floor = new()
+    {
+        new[] { 30, 0 }, new[] { 40, 10 }, new[] { 50, 20 }, new[] { 60, 30 },
+        new[] { 70, 45 }, new[] { 80, 60 }, new[] { 90, 75 }, new[] { 100, 90 },
+    };
+
+    [Fact]
+    public void FloorAndMonotonic()
+    {
+        var user = new List<int[]>
+        {
+            new[] { 30, 0 }, new[] { 40, 0 }, new[] { 50, 0 }, new[] { 60, 50 },
+            new[] { 70, 40 }, new[] { 80, 40 }, new[] { 90, 100 }, new[] { 100, 100 },
+        };
+        var (pts, notes) = Fans.Validate(user, Floor);
+        Assert.Equal(new[] { 40, 10 }, pts[1]);     // levantado ao piso do Silencioso
+        Assert.Equal(new[] { 70, 50 }, pts[4]);     // não pode descer
+        Assert.Equal(new[] { 80, 60 }, pts[5]);
+        Assert.NotEmpty(notes);
+    }
+
+    [Fact]
+    public void RejectsBadCurves()
+    {
+        var flat = new List<int[]>();
+        for (int i = 0; i < 8; i++) flat.Add(new[] { 30, 0 });
+        Assert.Throws<ArgumentException>(() => Fans.Validate(flat, Floor));
+        Assert.Throws<ArgumentException>(() => Fans.Validate(flat.GetRange(0, 7), Floor));
+    }
+
+    [Fact]
+    public void Interpolates() => Assert.Equal(52.5, Fans.Interpolate(Floor, 75));
+}
+
+/// <summary>O config.json é compartilhado com a versão Python.</summary>
+public class ConfigTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pc-test-" + Guid.NewGuid().ToString("N"));
+    private string File => Path.Combine(_dir, "config.json");
+
+    public ConfigTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    // Trecho real gravado pela versão Python 0.5 (perfis do TUF F16 de teste).
+    private const string PythonConfig = """
+    {
+      "profiles": {
+        "economia": {"name": "economia", "boost_mode": 0, "epp": 80, "sched": 4, "core_offset": 270, "mem_offset": 400,
+                     "gpu_clock_cap_mhz": 1530, "asus_mode": 2, "cpu_pl1_w": 0, "cpu_pl2_w": 0, "cpu_freq_cap_mhz": 0,
+                     "scheme_guid": "11111111-2222-3333-4444-555555555555", "fan_cpu": null, "fan_gpu": null},
+        "equilibrado": {"name": "equilibrado", "boost_mode": 4, "epp": 50, "sched": 5, "core_offset": 270, "mem_offset": 400,
+                        "gpu_clock_cap_mhz": 2754, "asus_mode": 0, "scheme_guid": ""},
+        "desempenho": {"name": "desempenho", "boost_mode": 2, "epp": 0, "sched": 5, "core_offset": 270, "mem_offset": 400,
+                       "gpu_clock_cap_mhz": 0, "asus_mode": 1, "scheme_guid": ""}
+      },
+      "perfil_ativo": "economia",
+      "eco_gpu_economia": true,
+      "formato_perfis": 4,
+      "fonte": "fabrica",
+      "chave_que_so_o_python_conhece": [1, 2, 3]
+    }
+    """;
+
+    [Fact]
+    public void ReadsPythonConfig()
+    {
+        System.IO.File.WriteAllText(File, PythonConfig);
+        var cfg = Config.Load(File);
+        Assert.Equal(3, cfg.Profiles.Count);
+        var eco = cfg.Profiles["economia"];
+        Assert.Equal((0, 80, 270, 1530, 2), (eco.BoostMode, eco.Epp, eco.CoreOffset, eco.GpuClockCapMhz, eco.AsusMode!.Value));
+        Assert.Equal("economia", cfg.ActiveProfile);
+        Assert.Equal(Config.SourceFactory, cfg.Source);
+        Assert.True(cfg.EcoGpuInEconomy);
+        Assert.Null(cfg.Manual);
+        Assert.Equal(4, cfg.ProfilesFormat);
+    }
+
+    [Fact]
+    public void KeepsUnknownKeysWhenSaving()
+    {
+        System.IO.File.WriteAllText(File, PythonConfig);
+        var cfg = Config.Load(File);
+        cfg.ActiveProfile = "desempenho";
+        cfg.Save();
+        var root = (JsonObject)JsonNode.Parse(System.IO.File.ReadAllText(File))!;
+        Assert.Equal("desempenho", (string?)root["perfil_ativo"]);
+        Assert.NotNull(root["chave_que_so_o_python_conhece"]);
+        Assert.Equal(3, ((JsonObject)root["profiles"]!).Count);
+    }
+
+    [Fact]
+    public void ResolvesBySource()
+    {
+        System.IO.File.WriteAllText(File, PythonConfig);
+        var cfg = Config.Load(File);
+        var f = ProfileService.Resolve("economia", cfg)!;        // fonte "fabrica"
+        Assert.Equal((0, 0, 2), (f.CoreOffset, f.GpuClockCapMhz, f.AsusMode!.Value));
+        Assert.Equal(PowerPlans.Balanced.ToString(), f.SchemeGuid);
+        cfg.Source = Config.SourcePerfilCerto;
+        Assert.Equal(270, ProfileService.Resolve("economia", cfg)!.CoreOffset);
+        Assert.Null(ProfileService.Resolve("manual", cfg));
+    }
+
+    [Fact]
+    public void FactoryCurvesRoundTrip()
+    {
+        var cfg = Config.Load(File);
+        var curves = new Dictionary<int, Dictionary<string, List<int[]>>>
+        {
+            [2] = new() { ["cpu"] = new List<int[]> { new[] { 30, 0 } }, ["gpu"] = new List<int[]> { new[] { 30, 5 } } },
+        };
+        cfg.FactoryCurves = curves;
+        cfg.Save();
+        var back = Config.Load(File).FactoryCurves!;
+        Assert.Equal(new[] { 30, 5 }, back[2]["gpu"][0]);
+    }
+}

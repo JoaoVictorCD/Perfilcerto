@@ -1,0 +1,146 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using PerfilCerto.App.Tray;
+using PerfilCerto.App.UI;
+using PerfilCerto.Core;
+using PerfilCerto.Hardware;
+
+namespace PerfilCerto.App;
+
+/// <summary>
+/// Um programa só: o ícone na bandeja vive o tempo todo; a janela abre e fecha
+/// por cima dele. Fechar ou minimizar a janela deixa o PerfilCerto no ícone;
+/// "Sair" no menu do ícone encerra tudo.
+/// </summary>
+public partial class App : Application
+{
+    // O mesmo nome da versão Python: as duas nunca rodam juntas (brigariam pelo hardware).
+    private const string MutexName = @"Local\PerfilCertoApp";
+    private const string ShowEventName = @"Local\PerfilCertoMostrar";
+
+    private Mutex? _mutex;
+    private EventWaitHandle? _showEvent;
+    private AsusAcpi? _asus;
+    private GpuHolder? _gpu;
+
+    public ProfileService Profiles { get; private set; } = null!;
+    public SensorMonitor Sensors { get; private set; } = null!;
+    public TrayIcon Tray { get; private set; } = null!;
+    public MainWindow? Window { get; private set; }
+    public bool HasAsus => _asus is not null;
+
+    public static string Version =>
+        Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0";
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            Log.Error("Erro não tratado na janela", ev.Exception);
+            ev.Handled = true;                     // registra e segue: um erro na tela não derruba o programa
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+            Log.Error("Erro fatal", ev.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, ev) =>
+        {
+            Log.Error("Erro numa tarefa em segundo plano", ev.Exception);
+            ev.SetObserved();
+        };
+
+        bool trayOnly = e.Args.Contains("--bandeja");
+        _mutex = new Mutex(true, MutexName, out bool created);
+        if (!created)
+        {
+            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var other))
+                other.Set();                       // a v1.0 já aberta mostra a janela dela
+            else
+                MessageBox.Show("A versão em Python do PerfilCerto está aberta (ícone perto do relógio).\n\n" +
+                                "Feche-a pelo menu do ícone (Sair) e abra esta de novo.",
+                                "PerfilCerto", MessageBoxButton.OK, MessageBoxImage.Information);
+            _mutex.Dispose();
+            _mutex = null;
+            Shutdown();
+            return;
+        }
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        new Thread(() =>
+        {
+            while (_showEvent.WaitOne())
+                Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+        }) { IsBackground = true, Name = "mostrar-janela" }.Start();
+
+        Log.Info($"PerfilCerto {Version} (C#) iniciado{(trayOnly ? " na bandeja" : "")}");
+        _asus = AsusAcpi.TryOpen();
+        _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
+        Profiles = new ProfileService(_asus, _gpu);
+        Sensors = new SensorMonitor(_asus, _gpu);
+        Tray = new TrayIcon(this);
+        if (!trayOnly)
+            ShowMainWindow();
+
+        // O driver da NVIDIA zera os offsets ao reiniciar: reaplica o último perfil.
+        string? active = Config.Load().ActiveProfile;
+        if (active is not null)
+            _ = SwitchProfile(active);
+    }
+
+    /// <summary>Troca de perfil em segundo plano; a janela e o ícone acompanham.</summary>
+    public Task<SwitchResult> SwitchProfile(string name)
+    {
+        Window?.OnSwitchStarted(name);
+        Tray.Refresh(switching: true);
+        return Task.Run(() =>
+        {
+            var r = Profiles.Apply(name);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Tray.Refresh();
+                Tray.NotifyWarnings(r);
+                Window?.OnSwitched(r);
+            }));
+            return r;
+        });
+    }
+
+    public void SetSource(string source)
+    {
+        var cfg = Config.Load();
+        cfg.Source = source;
+        cfg.Save();
+        string? active = cfg.ActiveProfile;
+        if (active is not null && active != ProfileNames.Manual)
+            _ = SwitchProfile(active);
+        else
+        {
+            Tray.Refresh();
+            Window?.RefreshProfiles();
+        }
+    }
+
+    public void ShowMainWindow()
+    {
+        Window ??= new MainWindow(this);
+        Window.Show();
+        if (Window.WindowState == WindowState.Minimized)
+            Window.WindowState = WindowState.Normal;
+        Window.Activate();
+    }
+
+    public void ExitApp()
+    {
+        Log.Info("Encerrando: 'Sair' no menu do ícone");
+        Window?.CloseForReal();
+        Tray.Dispose();
+        Sensors.Dispose();
+        _gpu?.Dispose();
+        _asus?.Dispose();
+        _mutex?.ReleaseMutex();
+        _mutex?.Dispose();
+        Shutdown();
+    }
+}

@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using PerfilCerto.App.Tray;
+using PerfilCerto.Core;
+using PerfilCerto.Hardware;
+
+namespace PerfilCerto.App.UI;
+
+/// <summary>
+/// Janela principal. Fechar ou minimizar esconde a janela (o programa continua
+/// no ícone perto do relógio). Os sensores só são lidos com a janela visível.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly App _app;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<Reading> _history = new();
+    private bool _reallyClose, _sampling;
+    private DateTime _switchStart;
+    private string? _switching;
+    private List<string> _conflicts = new();
+    private DateTime _conflictsAt = DateTime.MinValue;
+
+    private static readonly string[] Codes = { "P-1", "P-2", "P-3", "P-4" };
+    private static readonly Dictionary<string, string> Descriptions = new()
+    {
+        [ProfileNames.Economia] = "O mínimo de consumo para código, vídeo e navegador.",
+        [ProfileNames.Equilibrado] = "Só a energia necessária, sem cortes agressivos.",
+        [ProfileNames.Desempenho] = "Tudo o que o notebook oferece, nos limites do fabricante.",
+        [ProfileNames.Manual] = "Seus ajustes: modo da ASUS, clocks e curvas de ventoinha.",
+    };
+
+    public MainWindow(App app)
+    {
+        _app = app;
+        InitializeComponent();
+        Icon = AppIcon.ForWindow();
+        VersionText.Text = $"// v{App.Version} · C#";
+        AboutText.Text =
+            $"PerfilCerto {App.Version}: prévia da versão nativa em C#, com janela WPF e ícone na bandeja.\n\n" +
+            "Já funciona: monitor, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
+            "A troca de perfil fala direto com o Windows, a BIOS e o driver, sem abrir nenhum programa.\n\n" +
+            "Ainda na versão Python (0.5.2): otimização, diagnóstico, pontuação e edição do perfil Manual. " +
+            "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
+            "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
+        _timer.Tick += async (_, _) => await Tick();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { _timer.Start(); _ = Tick(); }
+            else _timer.Stop();
+        };
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) Hide();   // minimizar = ir para o ícone
+        };
+        RefreshProfiles();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_reallyClose)
+        {
+            e.Cancel = true;     // fechar = ir para o ícone; "Sair" no menu do ícone encerra
+            Hide();
+        }
+        base.OnClosing(e);
+    }
+
+    public void CloseForReal()
+    {
+        _reallyClose = true;
+        _timer.Stop();
+        Close();
+    }
+
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PageMonitor is null) return;   // ainda montando a janela
+        PageMonitor.Visibility = NavMonitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageProfiles.Visibility = NavProfiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavProfiles.IsChecked == true) RefreshProfiles();
+    }
+
+    private void OpenData_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Paths.DataDir}\"") { UseShellExecute = true });
+
+    // -- monitor ------------------------------------------------------------
+    private async Task Tick()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try
+        {
+            var r = await Task.Run(() => _app.Sensors.Sample());
+            _history.Add(r);
+            if (_history.Count > 120) _history.RemoveAt(0);
+            ShowReading(r);
+            if (DateTime.UtcNow - _conflictsAt > TimeSpan.FromSeconds(10))
+            {
+                _conflictsAt = DateTime.UtcNow;
+                _conflicts = await Task.Run(Apps.ConflictingRunning);
+                ShowConflicts();
+            }
+            if (_switching is not null)
+                ShowStatus($"Aplicando {ProfileNames.Display(_switching)}... {(DateTime.Now - _switchStart).TotalSeconds:0} s"
+                           + ((DateTime.Now - _switchStart).TotalSeconds > 6 ? " (religar ou desligar a placa de vídeo leva alguns segundos)" : ""));
+        }
+        catch (Exception ex) { Log.Error("Erro ao ler os sensores", ex); }
+        finally { _sampling = false; }
+    }
+
+    private static string Fmt(double? v, string unit, string format = "0") => v is double d ? d.ToString(format) + unit : "—";
+
+    private void ShowReading(Reading r)
+    {
+        CpuTemp.Text = Fmt(r.CpuTemp, " °C");
+        CpuUtil.Text = Fmt(r.CpuUtil, " %");
+        CpuMhz.Text = Fmt(r.CpuMhz, " MHz");
+        CpuW.Text = Fmt(r.CpuW, " W", "0.0");
+        if (r.GpuOff)
+        {
+            GpuTemp.Text = GpuUtil.Text = GpuMhz.Text = GpuW.Text = "OFF";
+            GpuName.Text = "desligada (modo Eco)";
+        }
+        else
+        {
+            GpuTemp.Text = Fmt(r.GpuTemp, " °C");
+            GpuUtil.Text = Fmt(r.GpuUtil, " %");
+            GpuMhz.Text = Fmt(r.GpuMhz, " MHz");
+            GpuW.Text = Fmt(r.GpuW, " W", "0.0");
+            GpuName.Text = "";
+        }
+        FanCpu.Text = Fmt(r.FanCpuRpm, " RPM");
+        FanGpu.Text = Fmt(r.FanGpuRpm, " RPM");
+        Ram.Text = r.Ram is (int u, int t) ? $"{u / 1024.0:0.0} / {t / 1024.0:0.0} GB" : "—";
+        Vram.Text = r.Vram is (int vu, int vt) ? $"{vu / 1024.0:0.0} / {vt / 1024.0:0.0} GB" : "—";
+        DrawChart(CpuChart, x => x.CpuTemp, x => x.CpuUtil);
+        DrawChart(GpuChart, x => x.GpuTemp, x => x.GpuUtil);
+        Footer.Text = $"leitura a cada 1 s · {r.Time:HH:mm:ss}";
+    }
+
+    private void DrawChart(Canvas c, Func<Reading, double?> temp, Func<Reading, double?> util)
+    {
+        c.Children.Clear();
+        double w = c.ActualWidth, h = c.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        for (int i = 1; i < 4; i++)
+            c.Children.Add(new Line { X1 = 0, X2 = w, Y1 = h * i / 4, Y2 = h * i / 4, Stroke = (Brush)FindResource("Line"), StrokeThickness = 1 });
+        c.Children.Add(Poly(util, (Brush)FindResource("Dim"), w, h));
+        c.Children.Add(Poly(temp, (Brush)FindResource("Accent"), w, h));
+    }
+
+    private Polyline Poly(Func<Reading, double?> f, Brush brush, double w, double h)
+    {
+        var p = new Polyline { Stroke = brush, StrokeThickness = 1.5 };
+        for (int i = 0; i < _history.Count; i++)
+        {
+            if (f(_history[i]) is not double v) continue;
+            double x = w - (_history.Count - 1 - i) * (w / 119.0);
+            p.Points.Add(new Point(x, h - Math.Clamp(v, 0, 100) / 100 * h));
+        }
+        return p;
+    }
+
+    // -- perfis ---------------------------------------------------------------
+    private void Source_Click(object sender, RoutedEventArgs e)
+    {
+        string src = sender == SrcFactory ? Config.SourceFactory : Config.SourcePerfilCerto;
+        if (Config.Load().Source != src) _app.SetSource(src);
+    }
+
+    public void OnSwitchStarted(string name)
+    {
+        _switching = name;
+        _switchStart = DateTime.Now;
+        ShowStatus($"Aplicando {ProfileNames.Display(name)}...");
+        RefreshProfiles();
+    }
+
+    public void OnSwitched(SwitchResult r)
+    {
+        _switching = null;
+        ShowStatus($"{ProfileNames.Display(r.Profile)} ativo ({r.Seconds:0.0} s)."
+                   + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""));
+        RefreshProfiles();
+    }
+
+    private void ShowStatus(string text)
+    {
+        StatusBox.Visibility = Visibility.Visible;
+        StatusText.Text = text;
+    }
+
+    private void ShowConflicts()
+    {
+        ConflictBox.Visibility = _conflicts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ConflictText.Text = _conflicts.Count == 0 ? "" :
+            $"{string.Join(" e ", _conflicts)} aberto: ele também troca o modo da ASUS e os ajustes da placa de vídeo. " +
+            "Com os dois abertos, cada troca de perfil demora e os valores mudam sozinhos. Feche-o enquanto usa o PerfilCerto.";
+    }
+
+    public void RefreshProfiles()
+    {
+        var cfg = Config.Load();
+        bool factory = cfg.Source == Config.SourceFactory;
+        SrcOwn.IsChecked = !factory;
+        SrcFactory.IsChecked = factory;
+        SourceNote.Text = factory
+            ? "Modos oficiais da ASUS, plano Equilibrado do Windows e placa de vídeo sem ajustes. Use para comparar."
+            : "Ajustes medidos pelo PerfilCerto neste notebook.";
+        string? active = cfg.ActiveProfile;
+        ChipProfile.Text = "PERFIL  " + (active is null ? "NENHUM" : ProfileNames.Display(active).ToUpperInvariant())
+                           + (factory && active != ProfileNames.Manual && active is not null ? " · FÁBRICA" : "");
+        var profiles = cfg.Profiles;
+        bool busy = _switching is not null || _app.Profiles.Switching;
+        Cards.Children.Clear();
+        for (int i = 0; i < ProfileNames.All.Length; i++)
+        {
+            string name = ProfileNames.All[i];
+            Profile? p = name == ProfileNames.Manual ? cfg.Manual
+                       : factory ? ProfileService.FactoryProfile(name)
+                       : profiles.TryGetValue(name, out var found) ? found : null;
+            Cards.Children.Add(Card(name, Codes[i], p, name == active, factory && name != ProfileNames.Manual, busy, cfg));
+        }
+    }
+
+    private static string Boost(int v) => v switch { 0 => "Desligado", 2 => "Agressivo", 4 => "Eficiente agressivo", 1 => "Ligado", 3 => "Eficiente", _ => v.ToString() };
+    private static string EppText(int v) => $"{v} · " + (v <= 20 ? "desempenho" : v >= 70 ? "economia" : "meio-termo");
+
+    private Border Card(string name, string code, Profile? p, bool on, bool factory, bool busy, Config cfg)
+    {
+        var accent = (Brush)FindResource("Accent");
+        var card = new Border
+        {
+            Background = (Brush)FindResource("Panel"),
+            BorderBrush = on ? accent : (Brush)FindResource("Line2"),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 12, 12),
+        };
+        var dock = new DockPanel();
+        card.Child = dock;
+        var head = new StackPanel { Margin = new Thickness(12, 10, 12, 10) };
+        head.Children.Add(new TextBlock
+        {
+            Text = code + (factory ? " · FÁBRICA" : "") + (on ? " · ATIVO" : ""),
+            Style = (Style)FindResource("Label"),
+        });
+        head.Children.Add(new TextBlock
+        {
+            Text = ProfileNames.Display(name).ToUpperInvariant(),
+            FontSize = 18, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 4),
+            Foreground = on ? accent : (Brush)FindResource("Text"),
+        });
+        head.Children.Add(new TextBlock
+        {
+            Text = factory ? "Como o notebook vem da ASUS, para comparar." : Descriptions[name],
+            Style = (Style)FindResource("Note"),
+        });
+        DockPanel.SetDock(head, Dock.Top);
+        dock.Children.Add(head);
+
+        var button = new Button
+        {
+            Content = on ? "ATIVO" : "ATIVAR",
+            Style = (Style)FindResource("Btn"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(12),
+            IsEnabled = p is not null && !on && !busy,
+        };
+        button.Click += (_, _) => _app.SwitchProfile(name);
+        DockPanel.SetDock(button, Dock.Bottom);
+        dock.Children.Add(button);
+
+        var rows = new StackPanel();
+        if (p is null)
+            rows.Children.Add(new TextBlock
+            {
+                Text = name == ProfileNames.Manual
+                    ? "Ainda não configurado. Configure na versão Python (aba Perfis > Editar)."
+                    : "Ainda não medido. Rode a otimização (versão Python) ou use os perfis de fábrica.",
+                Style = (Style)FindResource("Note"), Margin = new Thickness(12, 8, 12, 8),
+            });
+        else if (factory)
+        {
+            AddRow(rows, "Modo da ASUS", AsusModes.Display(p.AsusMode));
+            AddRow(rows, "Plano do Windows", "Equilibrado (padrão)");
+            AddRow(rows, "Placa de vídeo", "Sem offsets nem limite");
+            AddRow(rows, "Ventoinhas", "Curva de fábrica");
+        }
+        else
+        {
+            AddRow(rows, "Turbo da CPU", Boost(p.BoostMode));
+            AddRow(rows, "Preferência de energia", EppText(p.Epp));
+            AddRow(rows, "Clock máx. da CPU", p.CpuFreqCapMhz > 0 ? $"{p.CpuFreqCapMhz} MHz" : "Sem limite");
+            AddRow(rows, "Clock máx. da GPU", p.GpuClockCapMhz > 0 ? $"{p.GpuClockCapMhz} MHz" : "Sem limite");
+            AddRow(rows, "Offsets da GPU", $"{p.CoreOffset:+0;-0;0} / {p.MemOffset:+0;-0;0} MHz");
+            AddRow(rows, name == ProfileNames.Manual ? "Modo base da ASUS" : "Modo da ASUS", AsusModes.Display(p.AsusMode));
+            if (name == ProfileNames.Manual)
+                AddRow(rows, "Ventoinhas CPU / GPU", $"{(p.FanCpu is null ? "De fábrica" : "Própria")} / {(p.FanGpu is null ? "De fábrica" : "Própria")}");
+            else
+                AddRow(rows, "Placa dedicada", name == ProfileNames.Economia && cfg.EcoGpuInEconomy ? "Desligada (modo Eco)" : "Ligada");
+        }
+        dock.Children.Add(rows);
+        return card;
+    }
+
+    private void AddRow(Panel rows, string label, string value)
+    {
+        var g = new Grid { Margin = new Thickness(0) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var border = new Border { BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 6, 12, 6), Child = g };
+        var l = new TextBlock { Text = label, Style = (Style)FindResource("Label"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var v = new TextBlock { Text = value, FontFamily = (FontFamily)FindResource("Mono"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Text") };
+        Grid.SetColumn(v, 1);
+        g.Children.Add(l);
+        g.Children.Add(v);
+        rows.Children.Add(border);
+    }
+}

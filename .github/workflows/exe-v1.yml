@@ -1,0 +1,62 @@
+# Gera a versão em C# (PerfilCerto-v1.exe) a cada envio que mexe em versoes/v1.0
+# e publica como PRÉ-VERSÃO em Releases (a versão Python continua sendo a principal).
+name: Gerar PerfilCerto v1 (C#)
+
+on:
+  push:
+    paths:
+      - "versoes/v1.0/**"
+      - ".github/workflows/exe-v1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  v1:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: versoes/v1.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Marcar erros de compilação
+        run: echo "::add-matcher::.github/msbuild-matcher.json"
+        working-directory: .
+      - name: Testes
+        run: dotnet test tests/PerfilCerto.Tests -c Release
+      - name: Publicar (um .exe só, com o .NET embutido)
+        run: >
+          dotnet publish src/PerfilCerto -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o publish
+      - name: Ler a versão e preparar os arquivos
+        id: versao
+        shell: pwsh
+        run: |
+          [xml]$p = Get-Content src/PerfilCerto/PerfilCerto.csproj
+          $v = ($p.Project.PropertyGroup | Where-Object { $_.InformationalVersion } | Select-Object -First 1).InformationalVersion
+          Move-Item publish/PerfilCerto.exe publish/PerfilCerto-v1.exe -Force
+          (Get-FileHash publish/PerfilCerto-v1.exe -Algorithm SHA256).Hash | Out-File publish/PerfilCerto-v1.exe.sha256.txt
+          "{0:N1} MB" -f ((Get-Item publish/PerfilCerto-v1.exe).Length / 1MB)
+          "versao=$v" | Out-File -Append $env:GITHUB_OUTPUT
+      - name: Publicar em Releases (pré-versão)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.versao.outputs.versao }}
+          target_commitish: ${{ github.sha }}
+          name: PerfilCerto ${{ steps.versao.outputs.versao }} (prévia em C#)
+          prerelease: true
+          make_latest: false
+          body: |
+            Prévia da versão nativa em C#. Baixe o **PerfilCerto-v1.exe** abaixo, em Assets.
+            Antes de abrir, saia da versão Python pelo menu do ícone dela (as duas não rodam juntas).
+            Já faz: monitor, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e ícone na bandeja.
+            Otimização, diagnóstico e pontuação continuam na versão Python por enquanto.
+            Se aparecer o aviso do SmartScreen, clique em "Mais informações" e "Executar assim mesmo".
+          files: |
+            versoes/v1.0/publish/PerfilCerto-v1.exe
+            versoes/v1.0/publish/PerfilCerto-v1.exe.sha256.txt

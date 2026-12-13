@@ -8,3 +8,8 @@ dist/
 versoes/*/build/PerfilCerto/
 versoes/*/build/perfilcerto.ico
 versoes/*/build/versao.txt
+versoes/*/publish/
+versoes/*/src/*/bin/
+versoes/*/src/*/obj/
+versoes/*/tests/*/bin/
+versoes/*/tests/*/obj/

@@ -1,0 +1,60 @@
+# PerfilCerto 1.0 (prévia em C#)
+
+Versão nativa do Windows: janela WPF, ícone na bandeja e um `.exe` só,
+sem Python e sem navegador. Usa a **mesma pasta de dados** da versão Python
+(`%LOCALAPPDATA%\PerfilCerto`): perfis, otimização e relatórios continuam
+valendo. As duas versões **não rodam ao mesmo tempo** (usam a mesma trava de
+instância única, para não brigarem pelo hardware).
+
+## O que esta prévia já faz
+
+- Monitor: CPU (temperatura real da BIOS ASUS, uso, clock, consumo), GPU
+  NVIDIA (temperatura, uso, clock, consumo), ventoinhas, RAM e memória de vídeo,
+  com gráficos dos últimos 2 minutos. Só lê os sensores com a janela aberta.
+- Troca de perfil pela janela e pelo ícone: Economia, Equilibrado,
+  Desempenho e Manual; chave **Perfis do PerfilCerto × Perfis de fábrica
+  (ASUS)**; modo Eco (placa dedicada desligada no Economia); curvas de
+  ventoinha do Manual, nunca abaixo do Silencioso de fábrica.
+- A troca fala direto com o Windows (API de planos de energia), com a BIOS
+  da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
+- Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
+  ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
+
+## O que ainda fica na versão Python (0.5.2)
+
+Otimização, diagnóstico, pontuação (com o teste 3D) e edição do perfil
+Manual. As próximas etapas trazem essas partes para cá.
+
+## Baixar
+
+Em **Releases**, a pré-versão "PerfilCerto 1.0.0-alpha (prévia em C#)",
+arquivo `PerfilCerto-v1.exe`. É um arquivo só, com o .NET embutido: não
+precisa instalar nada. O Windows pede administrador ao abrir. Antes de abrir,
+**saia da versão Python** pelo menu do ícone dela.
+
+## Organização do código
+
+| Pasta | O que tem |
+|---|---|
+| `src/PerfilCerto.Core/Hardware/AsusAcpi.cs` | BIOS da ASUS (ATKACPI): modos, sensores, ventoinhas, curvas, modo Eco |
+| `src/PerfilCerto.Core/Hardware/Nvml.cs` | Driver da NVIDIA (NVML): sensores, offsets e limite de clock |
+| `src/PerfilCerto.Core/Hardware/PowerPlans.cs` | Planos de energia pela API do Windows (powrprof.dll) |
+| `src/PerfilCerto.Core/Hardware/CpuSensors.cs` | Uso, clock e consumo da CPU (contadores PDH) |
+| `src/PerfilCerto.Core/Hardware/NvServices.cs` | Serviços da NVIDIA (modo Eco) |
+| `src/PerfilCerto.Core/Hardware/Apps.cs` | Programas que brigam com o PerfilCerto (G-Helper etc.) |
+| `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python |
+| `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |
+| `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |
+| `src/PerfilCerto/` | O aplicativo WPF: `App.xaml.cs`, janela em `UI/`, ícone em `Tray/` |
+| `tests/PerfilCerto.Tests/` | Testes (protocolo da BIOS igual ao da versão Python, config, regras) |
+
+## Gerar no próprio PC
+
+Com o .NET 10 SDK instalado, dentro desta pasta:
+
+```
+dotnet test tests/PerfilCerto.Tests
+dotnet publish src/PerfilCerto -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
+```
+
+O GitHub faz isso sozinho a cada envio (Actions > "Gerar PerfilCerto v1").
