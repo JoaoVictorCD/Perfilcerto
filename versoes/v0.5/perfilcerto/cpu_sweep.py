@@ -25,8 +25,11 @@ Como a escolha é medida (método corrigido):
   2. As duas medições do Equilibrado precisam bater (diferença de até 7%).
      Se não baterem, o notebook está mudando de temperatura no meio do
      teste: a medição não vale e nada é mudado.
-  3. O Silencioso vence se entregar pelo menos 85% do desempenho do
+  3. O Silencioso vence se entregar pelo menos 80% do desempenho do
      Equilibrado e for pelo menos 5% mais eficiente (desempenho por watt).
+     (Era 85% até a v0.5.1. No TUF F16 de teste o Silencioso deu 84,8% da
+     CPU com 26% mais eficiência e 13 °C a menos, e ficou de fora por pouco.
+     Só a carga pesada e longa fica mais lenta; tarefas leves não mudam.)
   4. O Silencioso também pode limitar a placa de vídeo. Antes de escolhê-lo,
      a GPU é medida nos dois modos, com o limite de clock do Equilibrado; se
      no Silencioso ela entregar menos de 90%, o Equilibrado fica com o modo
@@ -48,7 +51,7 @@ Event = Callable[[dict], None]
 COOL_C = 60              # temperatura da CPU para começar cada medição
 HOT_C = 95               # a partir daqui a CPU está no limite térmico
 MAX_DRIFT = 0.07         # diferença máxima entre as duas medições do mesmo modo
-MIN_PERF = 0.85          # o Silencioso precisa entregar pelo menos isto
+MIN_PERF = 0.80          # o Silencioso precisa entregar pelo menos isto (v0.5.2: era 85%)
 MIN_GAIN = 1.05          # e ser pelo menos 5% mais eficiente
 MIN_GPU = 0.90           # a GPU no Silencioso precisa entregar pelo menos isto
 

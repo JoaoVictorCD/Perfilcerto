@@ -36,6 +36,11 @@ class ModeCurve(unittest.TestCase):
         out = run_sweep(DemoCpuBackend(silent_factor=0.6))
         self.assertEqual(out["perfil"], {})
 
+    def test_threshold_80(self):
+        from perfilcerto.cpu_sweep import DemoCpuBackend
+        out = run_sweep(DemoCpuBackend(silent_factor=0.848), gpu=lambda m: 100.0)   # o caso real do TUF
+        self.assertEqual(out["perfil"], {"asus_mode": 2})
+
     def test_gpu_drop_keeps_balanced(self):
         from perfilcerto.cpu_sweep import DemoCpuBackend
         out = run_sweep(DemoCpuBackend(), gpu=lambda m: 100.0 if m == 0 else 80.0)
