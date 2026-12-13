@@ -190,7 +190,6 @@ def disable(asus, holder: GpuHolder, log: Log = lambda m: None) -> bool:
         log(f"Não foi possível religar a placa dedicada ({exc}).")
         return False
     log("Religando a placa de vídeo dedicada...")
-    time.sleep(5)
+    time.sleep(3)                    # a placa precisa reaparecer para o Windows
     windows.restart_nv_services()
-    time.sleep(1)
-    return holder.acquire(log=log) is not None
+    return holder.acquire(retries=(1, 1, 2, 2, 3, 5), log=log) is not None

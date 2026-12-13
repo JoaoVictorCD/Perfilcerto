@@ -706,10 +706,12 @@ def manual_profile() -> profiles.Profile:
     """O perfil Manual, com o plano de energia dele criado e atualizado."""
     prof = profiles.load_manual() or profiles.default_manual()
     if sys.platform == "win32":
+        # O plano só é regravado quando o Manual muda (ver save_manual): gravar
+        # a cada troca custava ~20 chamadas do powercfg (v0.5.1).
         if not prof.scheme_guid or not windows.scheme_exists(prof.scheme_guid):
             prof.scheme_guid = windows.create_scheme("PerfilCerto - Manual")
+            windows.set_cpu_policy(prof.scheme_guid, prof.boost_mode, prof.epp, prof.sched, prof.cpu_freq_cap_mhz)
             profiles.save_manual(prof)
-        windows.set_cpu_policy(prof.scheme_guid, prof.boost_mode, prof.epp, prof.sched, prof.cpu_freq_cap_mhz)
     return prof
 
 
@@ -733,8 +735,10 @@ def apply_named(name: str, nvml=None, log: Log = print, asus=None, gpu=None,
     from . import gpu_eco
     from .asus import open_asus
     from .diagnostics import load_capabilities
+    from .logbook import timed
 
-    prof = resolve_profile(name)
+    with timed("Montar o perfil"):
+        prof = resolve_profile(name)
     if prof is None:
         return ["Ainda não há perfis. Rode a otimização primeiro (ou use os perfis de fábrica)."]
     own_gpu, own_asus = gpu is None, asus is None
@@ -749,14 +753,18 @@ def apply_named(name: str, nvml=None, log: Log = print, asus=None, gpu=None,
                     and profiles.eco_gpu_enabled() and asus is not None and caps.get("asus_eco_gpu", True))
         eco_now = gpu_eco.is_on(asus)
         if eco_now and not want_eco:
-            if not gpu_eco.disable(asus, gpu, log):
+            with timed("Religar a placa dedicada (modo Eco)"):
+                ok_on = gpu_eco.disable(asus, gpu, log)
+            if not ok_on:
                 warnings.append("A placa de vídeo dedicada foi religada, mas ainda não respondeu; "
                                 "os ajustes dela serão aplicados na próxima troca de perfil.")
         if want_eco and not eco_now:
             ok, why = gpu_eco.can_enable(asus, gpu.get())
             if ok:
-                warnings += profiles.apply_profile(prof, None, asus, caps, skip_gpu=True)
-                ok, msg = gpu_eco.enable(asus, gpu, log)
+                with timed("Aplicar CPU e modo da ASUS"):
+                    warnings += profiles.apply_profile(prof, None, asus, caps, skip_gpu=True)
+                with timed("Desligar a placa dedicada (modo Eco)"):
+                    ok, msg = gpu_eco.enable(asus, gpu, log)
                 if not ok:
                     warnings.append(msg)
                     warnings += profiles.apply_profile(prof, gpu.get(), None, caps)
@@ -766,7 +774,8 @@ def apply_named(name: str, nvml=None, log: Log = print, asus=None, gpu=None,
         elif want_eco and eco_now:
             warnings += profiles.apply_profile(prof, None, asus, caps, skip_gpu=True)
         else:
-            warnings += profiles.apply_profile(prof, gpu.get(), asus, caps)
+            with timed("Aplicar CPU, modo da ASUS e GPU"):
+                warnings += profiles.apply_profile(prof, gpu.get(), asus, caps)
         set_active(name)
     finally:
         if own_gpu and nvml is None:
@@ -951,5 +960,7 @@ def save_manual(form: dict, asus=None, nvml=None) -> tuple[profiles.Profile, lis
         pts, n = fans.validate(curve, fans.floor_for(factory, fan))
         notes += [f"Ventoinha da {fan.upper()}: {x}" for x in n]
         setattr(prof, key, [list(p) for p in pts])
+    if sys.platform == "win32" and prof.scheme_guid and windows.scheme_exists(prof.scheme_guid):
+        windows.set_cpu_policy(prof.scheme_guid, prof.boost_mode, prof.epp, prof.sched, prof.cpu_freq_cap_mhz)
     profiles.save_manual(prof)
     return prof, notes

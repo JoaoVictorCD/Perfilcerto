@@ -131,6 +131,16 @@ def chk_asus_modes(ctx):
                 "Feche o G-Helper ou o Armoury Crate para eles não trocarem o modo por conta própria.")
 
 
+def chk_conflicts(ctx):
+    from . import windows
+    apps = windows.conflicting_apps()
+    if apps:
+        return AVISO, (f"{' e '.join(apps)} aberto: ele também troca o modo da ASUS e os ajustes da GPU. "
+                       "Feche-o enquanto usa o PerfilCerto (as trocas de perfil ficam lentas e os valores "
+                       "mudam sozinhos).")
+    return OK, "Nenhum outro programa de ajuste (G-Helper, Armoury Crate, Afterburner) aberto."
+
+
 def chk_asus_eco(ctx):
     from . import gpu_eco
     if getattr(ctx, "asus", None) is None:
@@ -387,6 +397,7 @@ CHECKS: list[tuple[str, str, Callable, str]] = [
     ("Sistema", "Sensores da ASUS", chk_asus_temp, "temperatura real da CPU, ventoinhas"),
     ("Sistema", "Modos da ASUS", chk_asus_modes, "modo da ASUS junto com o perfil"),
     ("Sistema", "Modo Eco da GPU (ASUS)", chk_asus_eco, "desligar a placa dedicada no Economia"),
+    ("Sistema", "Outros programas de ajuste", chk_conflicts, "trocas de perfil sem briga"),
     ("Processador", "Identificação", chk_cpu_name, "perfis de CPU"),
     ("Processador", "Contadores de uso e clock", chk_pdh, "Monitor"),
     ("Processador", "Planos de energia", chk_powercfg, "perfis de CPU"),
@@ -494,6 +505,7 @@ def _demo_result(nome: str) -> tuple[str, str]:
         "Medidor de consumo": (AVISO, "Medidor de energia do Windows indisponível (simulado)."),
         "Log de quedas do driver": (OK, "Log de eventos legível; 0 quedas nos últimos 7 dias (simulado)."),
         "Modo Eco da GPU (ASUS)": (OK, "Modo Eco disponível; placa dedicada ligada agora (simulado)."),
+        "Outros programas de ajuste": (OK, "Nenhum outro programa de ajuste aberto (simulado)."),
     }
     time.sleep(0.15)
     return demo.get(nome, (OK, "Funcionando (simulado)."))

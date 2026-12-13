@@ -1,6 +1,19 @@
 # PerfilCerto
 
 Perfis de desempenho automáticos para notebooks **Intel + NVIDIA** no Windows.
+Versão 0.5.1 (correções):
+- A janela não some mais sozinha: ela só vai para o ícone quando é
+  minimizada de verdade (antes, tela bloqueada ou outra janela por cima
+  também a escondiam), e só a janela do programa é escondida ou fechada
+  (antes, uma aba do navegador com "PerfilCerto" no título também era).
+- Troca de perfil em segundo plano, com o tempo na tela; serviços da NVIDIA
+  parados e religados pelo `sc` (bem mais rápido que o PowerShell); o
+  perfil Manual não regrava mais o plano de energia a cada troca.
+- Aviso quando o G-Helper, o Armoury Crate ou o Afterburner estão abertos
+  (eles brigam com o PerfilCerto e deixam as trocas lentas).
+- Registro de eventos (`perfilcerto.log`, com o tempo de cada etapa da
+  troca de perfil) e de quedas (`falhas.log`), na pasta de dados.
+
 Versão 0.5:
 - **PerfilCerto.exe**: um arquivo só, como o G-Helper. Pede administrador ao
   abrir e não abre nenhuma janela preta de terminal. Quem usa o código-fonte

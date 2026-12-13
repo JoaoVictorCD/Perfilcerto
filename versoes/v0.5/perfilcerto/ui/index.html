@@ -290,6 +290,7 @@ label.chk { display: flex; gap: 8px; align-items: center; color: var(--dim); }
       <span class="note" id="srcNote"></span>
     </div>
     <div class="msg warnbox" id="pOld" hidden></div>
+    <div class="msg warnbox" id="pConf" hidden></div>
     <div class="msg" id="pMsg" hidden></div>
     <div id="pCards"></div>
     <div class="panel" id="manualPanel" hidden>
@@ -605,7 +606,30 @@ function renderCpuEff(points, tbody) {
   if (tbody.innerHTML !== html) tbody.innerHTML = html;
 }
 
+let lastTroca = 0;
+function renderTroca(st) {
+  const t = st.troca, m = $("pMsg");
+  if (!t) return;
+  if (t.estado === "aplicando") {
+    const s = Math.max(0, Math.round(Date.now() / 1000 - t.inicio));
+    m.hidden = false; m.className = "msg";
+    m.textContent = `Aplicando ${PROFILE[t.perfil] ? PROFILE[t.perfil].name : t.perfil}... ${s} s`
+      + (s > 6 ? " (religar ou desligar a placa de vídeo leva até uns 15 s)" : "");
+  } else if (t.id !== lastTroca) {
+    lastTroca = t.id;
+    if (t.segundos == null) return;
+    m.hidden = false; m.className = "msg";
+    m.textContent = `${PROFILE[t.perfil] ? PROFILE[t.perfil].name : t.perfil} ativo (${t.segundos} s).`
+      + (t.avisos.length ? " " + t.avisos.join(" ") : "");
+  }
+}
+
 function renderProfiles(st) {
+  renderTroca(st);
+  const conf = $("pConf"), apps = st.conflitos || [];
+  conf.hidden = !apps.length;
+  conf.textContent = apps.length ? `${apps.join(" e ")} aberto: ele também troca o modo da ASUS e os ajustes da placa de vídeo. `
+    + "Com os dois abertos, cada troca de perfil demora e os valores mudam sozinhos. Feche-o enquanto usa o PerfilCerto." : "";
   const old = $("pOld"); old.hidden = !st.perfis_desatualizados; old.textContent = st.perfis_desatualizados || "";
   const eco = st.eco || {};
   $("ecoBox").hidden = !eco.suportado && !eco.ligado_no_economia;
@@ -614,7 +638,8 @@ function renderProfiles(st) {
   $("ecoNote").textContent = !eco.suportado ? (eco.motivo || "")
     : "Garante que nenhum programa acorde a placa dedicada (cada vez que ela acorda, gasta alguns watts). Antes de desligar, o PerfilCerto confere se algum programa usa a placa "
       + "(ele não fecha programas) e se há monitor externo ligado nela. Placa dedicada agora: " + (eco.ativo ? "desligada." : "ligada.");
-  const ps = st.perfis, act = st.perfil_ativo, running = st.job.estado === "rodando";
+  const ps = st.perfis, act = st.perfil_ativo, running = st.job.estado === "rodando"
+    || (st.troca && st.troca.estado === "aplicando");
   const fab = st.fonte === "fabrica";
   document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.fonte === st.fonte));
   $("srcNote").textContent = fab
@@ -733,7 +758,7 @@ async function saveManual(activate) {
   if (!r.erro) { manual.perfil = r.perfil; fillManual(); }
   if (!r.erro && activate) {
     const a = await api("/api/perfil", {nome: "manual"});
-    txt = a.erro || ["Perfil Manual salvo e ativado.", ...(r.avisos || []), ...(a.avisos || [])].join(" · ");
+    txt = a.erro || ["Perfil Manual salvo. Aplicando...", ...(r.avisos || [])].join(" · ");
   }
   m.hidden = false; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
   m.scrollIntoView({block: "nearest"});
@@ -865,8 +890,8 @@ $("pCards").addEventListener("click", async e => {
   const b = e.target.closest("button[data-perfil]"); if (!b) return;
   b.disabled = true;
   const r = await api("/api/perfil", {nome: b.dataset.perfil});
-  const m = $("pMsg"), txt = r.erro || (r.avisos || []).join(" ");
-  m.hidden = !txt; m.textContent = txt; m.className = "msg" + (r.erro ? " err" : "");
+  if (r.erro) { const m = $("pMsg"); m.hidden = false; m.textContent = r.erro; m.className = "msg err"; }
+  poll();
 });
 $("btnRestore").onclick = async () => {
   const b = $("btnRestore");

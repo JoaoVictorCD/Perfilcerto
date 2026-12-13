@@ -233,8 +233,10 @@ def sweep(backend, fast: bool, log: Log, on_event: Event, should_stop: Callable[
     perf = s["rate"] / ref_rate
     hot = "" if (b1["temp"] or 0) < HOT_C else " (no modo Equilibrado a CPU bate no limite térmico)"
     if perf < MIN_PERF or gain < MIN_GAIN:
-        out["motivo"] = (f"O Silencioso entregou {100 * perf:.0f}% do desempenho e {100 * (gain - 1):+.0f}% de "
-                         "eficiência: não compensa, o Equilibrado fica no modo Equilibrado da ASUS.")
+        why = (f"abaixo do mínimo de {100 * MIN_PERF:.0f}%" if perf < MIN_PERF
+               else f"ganho de eficiência abaixo de {100 * (MIN_GAIN - 1):.0f}%")
+        out["motivo"] = (f"O Silencioso entregou {100 * perf:.1f}% do desempenho e {100 * (gain - 1):+.0f}% de "
+                         f"eficiência ({why}): o Equilibrado fica no modo Equilibrado da ASUS.")
         log("  " + out["motivo"])
         return out
     if gpu_check is not None and not should_stop():

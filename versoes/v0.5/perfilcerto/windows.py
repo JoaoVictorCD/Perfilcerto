@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import re
 import subprocess
+import time
 import sys
 
 BALANCED_SCHEME = "381b4222-f694-41f0-9685-ff5bb260df2e"
@@ -174,16 +175,81 @@ def delete_scheme(guid: str) -> None:
 NV_SERVICES = ("NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem")
 
 
+def _service_state(name: str) -> str:
+    """'RUNNING', 'STOPPED', ... (vazio se o serviço não existir)."""
+    out = subprocess.run(["sc", "query", name], capture_output=True, text=True, errors="replace",
+                         creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+    for line in out.stdout.splitlines():
+        if "STATE" in line.upper() or "ESTADO" in line.upper():
+            return line.split()[-1].upper()
+    return ""
+
+
+def _sc(verb: str, name: str) -> None:
+    subprocess.run(["sc", verb, name], capture_output=True,
+                   creationflags=_NO_WINDOW if sys.platform == "win32" else 0)
+
+
+def _wait_state(name: str, wanted: str, timeout: float) -> None:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        state = _service_state(name)
+        if not state or state == wanted:
+            return
+        time.sleep(0.2)
+
+
 def stop_nv_services() -> None:
+    """Para os serviços da NVIDIA (antes de desligar a placa no modo Eco).
+
+    v0.5.1: pelo `sc` em vez do PowerShell, que levava 1 a 3 s só para abrir
+    a cada serviço.
+    """
     for name in NV_SERVICES:
-        _run(["powershell", "-NoProfile", "-Command",
-              f"Stop-Service -Name '{name}' -Force -ErrorAction SilentlyContinue"], check=False)
+        _sc("stop", name)
+    for name in NV_SERVICES:
+        _wait_state(name, "STOPPED", 8)
 
 
 def restart_nv_services() -> None:
     for name in reversed(NV_SERVICES):
-        _run(["powershell", "-NoProfile", "-Command",
-              f"Restart-Service -Name '{name}' -Force -ErrorAction SilentlyContinue"], check=False)
+        if _service_state(name) not in ("STOPPED", ""):
+            _sc("stop", name)
+            _wait_state(name, "STOPPED", 8)
+        _sc("start", name)
+
+
+# Programas que também trocam o modo da ASUS ou os ajustes da GPU. Abertos junto
+# com o PerfilCerto, os dois brigam: cada troca de perfil dispara a reação do
+# outro programa, a troca demora e os valores mudam sozinhos.
+CONFLICTING = {"ghelper.exe": "G-Helper", "armourycrate.exe": "Armoury Crate",
+               "armourycrate.service.exe": "Armoury Crate", "armourycrate.userssessionhelper.exe": "Armoury Crate",
+               "msiafterburner.exe": "MSI Afterburner", "evga precision x1.exe": "EVGA Precision X1",
+               "throttlestop.exe": "ThrottleStop"}
+
+
+def running_process_names() -> set[str]:
+    """Nomes (em minúsculas) dos executáveis em execução."""
+    names: set[str] = set()
+    try:
+        psapi = ctypes.WinDLL("psapi")
+        arr = (ctypes.c_uint32 * 4096)()
+        needed = ctypes.c_uint32()
+        if not psapi.EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(needed)):
+            return names
+        for pid in arr[: needed.value // 4]:
+            if pid:
+                n = process_name(pid)
+                if n:
+                    names.add(n.lower())
+    except Exception:
+        pass
+    return names
+
+
+def conflicting_apps() -> list[str]:
+    running = running_process_names()
+    return sorted({label for exe, label in CONFLICTING.items() if exe in running})
 
 
 def process_name(pid: int) -> str:

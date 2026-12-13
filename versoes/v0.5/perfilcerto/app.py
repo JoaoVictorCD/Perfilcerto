@@ -93,6 +93,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rapido", action="store_true", help="passos de teste mais curtos")
     args = parser.parse_args(argv)
 
+    if not args.demo:
+        from . import logbook, __version__
+        logbook.setup(profiles.data_dir())
+        logbook.log.info(f"PerfilCerto {__version__} iniciado: {' '.join(sys.argv[1:]) or '(janela)'}"
+                         f"{' [.exe]' if getattr(sys, 'frozen', False) else ''}")
+
     if args.demo:  # não precisa de Windows nem de administrador
         from .server import run_gui
         run_gui(demo=True)

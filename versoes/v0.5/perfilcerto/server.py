@@ -146,6 +146,9 @@ class Api:
         self.tray = None
         self.open_window = lambda: None
         self.url: str | None = None           # endereço da janela (com o token)
+        self._apply_lock = threading.Lock()
+        self.troca: dict | None = None        # última troca de perfil (para a janela acompanhar)
+        self._conflicts: tuple[float, list] = (0.0, [])
         self._render: dict | None = None      # teste 3D em andamento
 
     @property
@@ -189,6 +192,8 @@ class Api:
             self.gpu.get()      # reabre a NVML se a placa voltou
         manual = profiles.load_manual()
         return {
+            "troca": self.troca,
+            "conflitos": self.conflicts(),
             "fonte": profiles.source(),
             "manual": vars(manual) if manual else None,
             "eco": self.eco(),
@@ -342,12 +347,51 @@ class Api:
             data["perfil_ativo"] = nome
             _write_config(data)
             self._eco_cache = None
-            return {"ok": True, "avisos": ["Modo demonstração: nada foi alterado no PC."]}
-        avisos = engine.apply_named(nome, asus=self.asus, gpu=self.gpu, log=self.job.log)
+            avisos = ["Modo demonstração: nada foi alterado no PC."]
+            self.troca = {"id": self.troca["id"] + 1 if self.troca else 1, "perfil": nome, "inicio": time.time(),
+                          "estado": "ok", "avisos": avisos, "segundos": 0.0}
+            return {"ok": True, "avisos": avisos}
+        from .logbook import log, timed
+        with self._apply_lock:              # uma troca de cada vez (janela e bandeja)
+            self.troca = {"id": self.troca["id"] + 1 if self.troca else 1, "perfil": nome,
+                          "inicio": time.time(), "estado": "aplicando", "avisos": [], "segundos": None}
+            log.info(f"Trocando para {nome} (fonte {profiles.source()})")
+            t0 = time.monotonic()
+            try:
+                with timed(f"Troca para {nome}"):
+                    avisos = engine.apply_named(nome, asus=self.asus, gpu=self.gpu, log=self.job.log)
+            except Exception as exc:
+                avisos = [f"Erro ao aplicar o perfil: {exc}"]
+            self.troca.update(estado="ok", avisos=avisos, segundos=round(time.monotonic() - t0, 1))
+            for a in avisos:
+                log.info(f"  aviso: {a}")
         self._eco_cache = None
         if self.tray is not None:
             self.tray.refresh()
         return {"ok": True, "avisos": avisos}
+
+    def perfil_async(self, nome: str) -> dict:
+        """Para a janela: a troca roda em segundo plano e a tela acompanha pelo estado."""
+        if nome not in (*profiles.PROFILE_NAMES, profiles.MANUAL):
+            return {"erro": "Perfil desconhecido."}
+        if self.job.running:
+            return {"erro": "Espere a otimização terminar."}
+        if self._apply_lock.locked():
+            return {"erro": "Já estou trocando de perfil. Espere terminar."}
+        if self.demo:
+            return self.perfil(nome)
+        threading.Thread(target=self.perfil, args=(nome,), name="troca-de-perfil", daemon=True).start()
+        time.sleep(0.05)
+        return {"ok": True, "aplicando": nome}
+
+    def conflicts(self) -> list[str]:
+        """Outros programas que trocam o modo da ASUS ou os ajustes da GPU (lido a cada 10 s)."""
+        now = time.monotonic()
+        if self.demo or now - self._conflicts[0] < 10:
+            return self._conflicts[1]
+        found = windows.conflicting_apps() if sys.platform == "win32" else []
+        self._conflicts = (now, found)
+        return found
 
     # -- fonte dos perfis e perfil Manual (v0.5) ------------------------
     def fonte(self, valor: str) -> dict:
@@ -355,10 +399,12 @@ class Api:
             return {"erro": "Fonte desconhecida."}
         if self.job.running or self.busy():
             return {"erro": self.busy() or "Espere a otimização terminar."}
+        if self._apply_lock.locked():
+            return {"erro": "Já estou trocando de perfil. Espere terminar."}
         profiles.set_source(valor)
         ativo = engine.active_profile()
         if ativo and ativo != profiles.MANUAL:
-            return self.perfil(ativo)          # reaplica o perfil ativo na nova fonte
+            return self.perfil_async(ativo)    # reaplica o perfil ativo na nova fonte
         if self.tray is not None:
             self.tray.refresh()
         return {"ok": True, "avisos": []}
@@ -539,7 +585,7 @@ def make_handler(api: Api, token: str, port_ref: list):
                 if path == "/api/cancelar":
                     return self._json(api.cancelar())
                 if path == "/api/perfil":
-                    return self._json(api.perfil(str(body.get("nome", ""))))
+                    return self._json(api.perfil_async(str(body.get("nome", ""))))
                 if path == "/api/restaurar":
                     return self._json(api.restaurar())
                 if path == "/api/inicializacao":
@@ -571,10 +617,13 @@ def make_handler(api: Api, token: str, port_ref: list):
                         engine.open_reports_folder()
                     return self._json({"ok": True})
                 if path == "/api/minimizado":
-                    # Minimizar manda para a bandeja (some da barra de tarefas)
+                    # Minimizar manda para a bandeja (some da barra de tarefas). Só se a
+                    # janela foi MINIMIZADA de verdade: tela bloqueada, outra janela por
+                    # cima ou outra área de trabalho também escondem a página, e aí a
+                    # janela sumia "do nada" (v0.5.1).
                     if api.tray is not None:
-                        from .tray import hide_windows
-                        threading.Timer(0.3, hide_windows).start()
+                        from .tray import hide_minimized_windows
+                        threading.Timer(0.3, hide_minimized_windows).start()
                     return self._json({"ok": True})
                 if path == "/api/mostrar":
                     threading.Thread(target=api.open_window, daemon=True).start()
@@ -708,8 +757,9 @@ def run_gui(demo: bool, show_window: bool = True) -> None:
         json.dump({"url": url, "token": token, "pid": os.getpid()}, fh)
     if not demo and engine.active_profile():
         # o driver zera os offsets ao reiniciar: reaplica o perfil (pela Api,
-        # que guarda a conexão com a placa, por causa do modo Eco)
-        api.perfil(engine.active_profile())
+        # que guarda a conexão com a placa, por causa do modo Eco), em segundo
+        # plano para a janela e o ícone aparecerem logo
+        api.perfil_async(engine.active_profile())
 
     exit_event = threading.Event()
     api.open_window = lambda: open_window(url)
@@ -740,6 +790,10 @@ def run_gui(demo: bool, show_window: bool = True) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if not demo:
+            from .logbook import log
+            log.info("Encerrando: " + ("'Sair' no menu do ícone" if exit_event.is_set() else
+                                       "a janela fechou (sem ícone na bandeja)"))
         traymod.close_windows()
         api.shutdown()
         if tray is not None:

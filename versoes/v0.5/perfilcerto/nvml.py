@@ -14,7 +14,13 @@ from __future__ import annotations
 
 import ctypes
 import os
+import threading
 import time
+
+# Uma chamada à NVML de cada vez no programa inteiro (v0.5.1): o monitor, a
+# troca de perfil e o modo Eco usam a NVML em threads diferentes, e fechar a
+# conexão no meio de uma leitura de outra thread pode derrubar o programa.
+_NVML_LOCK = threading.RLock()
 from dataclasses import dataclass
 
 # Códigos de retorno da NVML que nos interessam
@@ -131,7 +137,8 @@ class Nvml:
             func = getattr(self._lib, name)
         except AttributeError:
             raise NvmlError(name, NVML_ERROR_FUNCTION_NOT_FOUND) from None
-        code = func(*args)
+        with _NVML_LOCK:
+            code = func(*args)
         if code != NVML_SUCCESS:
             raise NvmlError(name, code)
 

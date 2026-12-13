@@ -180,3 +180,67 @@ class Frozen(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class V051(DataDir, unittest.TestCase):
+    def test_conflicting_apps(self):
+        from perfilcerto import windows
+        old = windows.running_process_names
+        windows.running_process_names = lambda: {"ghelper.exe", "explorer.exe", "msiafterburner.exe"}
+        try:
+            self.assertEqual(windows.conflicting_apps(), ["G-Helper", "MSI Afterburner"])
+        finally:
+            windows.running_process_names = old
+
+    def test_service_state_parsing(self):
+        from perfilcerto import windows
+
+        class R:
+            stdout = "NOME_DO_SERVIÇO: NVDisplay.ContainerLocalSystem\n        ESTADO             : 4  RUNNING\n"
+        old = windows.subprocess.run
+        windows.subprocess.run = lambda *a, **k: R()
+        try:
+            self.assertEqual(windows._service_state("x"), "RUNNING")
+        finally:
+            windows.subprocess.run = old
+
+    def test_switch_runs_in_background_one_at_a_time(self):
+        import threading
+        import time
+        from perfilcerto import engine, profiles
+        from perfilcerto.server import Api
+        profiles.save_profiles(profiles.build_profiles(270, 400, 1526, 2746))
+        api = Api(demo=False) if False else Api.__new__(Api)
+        api.demo, api.asus, api.gpu, api.tray = False, None, None, None
+        api.job = type("J", (), {"running": False, "log": staticmethod(lambda m: None)})()
+        api._apply_lock, api.troca, api._eco_cache = threading.Lock(), None, None
+        gate = threading.Event()
+        old = engine.apply_named
+        engine.apply_named = lambda *a, **k: (gate.wait(5), ["ok"])[1]
+        try:
+            r = api.perfil_async("equilibrado")
+            self.assertEqual(r, {"ok": True, "aplicando": "equilibrado"})
+            self.assertEqual(api.troca["estado"], "aplicando")
+            self.assertIn("erro", api.perfil_async("desempenho"))     # já trocando
+            gate.set()
+            for _ in range(50):
+                if api.troca["estado"] == "ok":
+                    break
+                time.sleep(0.05)
+            self.assertEqual((api.troca["estado"], api.troca["avisos"]), ("ok", ["ok"]))
+        finally:
+            engine.apply_named = old
+
+    def test_timed_logs(self):
+        from perfilcerto import logbook, profiles
+        logbook.setup(profiles.data_dir())
+        import time as _t
+        with logbook.timed("Etapa de teste"):
+            _t.sleep(0.06)
+        for h in logbook.log.handlers:
+            h.flush()
+        with open(os.path.join(profiles.data_dir(), "perfilcerto.log"), encoding="utf-8") as fh:
+            self.assertIn("Etapa de teste", fh.read())
+        for h in list(logbook.log.handlers):
+            logbook.log.removeHandler(h)
+            h.close()

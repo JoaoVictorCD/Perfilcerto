@@ -296,7 +296,9 @@ def app_windows() -> list[int]:
         title, cls = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(64)
         user32.GetWindowTextW(hwnd, title, 256)
         user32.GetClassNameW(hwnd, cls, 64)
-        if title.value.startswith("PerfilCerto") and cls.value.startswith("Chrome_WidgetWin"):
+        # Título EXATO: antes qualquer janela do navegador começando com "PerfilCerto"
+        # (como a página da documentação) era escondida ou fechada junto (v0.5.1).
+        if title.value == APP_TITLE and cls.value.startswith("Chrome_WidgetWin"):
             found.append(hwnd)
         return True
 
@@ -304,9 +306,24 @@ def app_windows() -> list[int]:
     return found
 
 
+APP_TITLE = "PerfilCerto"      # o <title> da janela (ui/index.html)
+
+
 def hide_windows() -> None:
     for h in app_windows():
         user32.ShowWindow(h, SW_HIDE)
+
+
+def windows_minimized() -> bool:
+    wins = app_windows()
+    return bool(wins) and all(user32.IsIconic(h) for h in wins)
+
+
+def hide_minimized_windows() -> None:
+    """Manda para a bandeja só as janelas que estão minimizadas de verdade."""
+    for h in app_windows():
+        if user32.IsIconic(h):
+            user32.ShowWindow(h, SW_HIDE)
 
 
 def show_windows() -> bool:
