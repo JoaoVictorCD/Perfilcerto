@@ -113,10 +113,12 @@ public sealed class Diagnostics
         Directory.CreateDirectory(folder);
         var results = new List<Check>();
         using var log = new StreamWriter(Path.Combine(folder, "log.txt"), append: true, Encoding.UTF8);
+        using var noEco = PowerThrottling.Off();
         Log.Info($"Diagnóstico iniciado ({Count} verificações)");
         foreach (var (grupo, nome, fn, afeta) in Plan())
         {
             var c = new Check { Grupo = grupo, Nome = nome, Afeta = afeta };
+            CurrentName = nome;
             var sw = Stopwatch.StartNew();
             try
             {
@@ -168,6 +170,7 @@ public sealed class Diagnostics
     }
 
     private readonly HashSet<string> _notTested = new();
+    private string CurrentName { get; set; } = "";
 
     // -- verificações -------------------------------------------------------------
     private static string? Reg(string path, string name)
@@ -395,13 +398,29 @@ public sealed class Diagnostics
     private (string, string) GpuSkipped(string nome)
     {
         _notTested.Add(nome);
-        return (Check.NA, "Placa dedicada desligada (modo Eco): não testado agora. Troque para Equilibrado ou Desempenho e rode de novo.");
+        return _gpu.Parked
+            ? (Check.NA, "Placa dedicada desligada (modo Eco): não testado agora. Troque para Equilibrado ou Desempenho e rode de novo.")
+            : (Check.NA, "A placa NVIDIA não respondeu: não testado agora (as funções da GPU continuam como no diagnóstico anterior).");
+    }
+
+    /// <summary>A placa dedicada está ligada (a ASUS diz que o Eco está desligado), mas a NVML não abriu.</summary>
+    private bool GpuMissingButOn()
+    {
+        if (_asus is null) return false;
+        try { return GpuEco.Supported(_asus).Ok && !GpuEco.IsOn(_asus); }
+        catch (Exception) { return false; }
     }
 
     private (string, string) NvmlCheck()
     {
         if (_gpu.Parked) return GpuSkipped("Driver NVIDIA (NVML)");
         _nvml = _gpu.Get();
+        if (_nvml is null && GpuMissingButOn())
+        {
+            _notTested.Add("Driver NVIDIA (NVML)");
+            return (Check.Aviso, $"A placa dedicada está ligada, mas o driver da NVIDIA não respondeu ({Nvml.LastOpenError}). " +
+                                 "As funções da GPU continuam como no diagnóstico anterior. Se continuar assim, reinicie o notebook.");
+        }
         if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA ou driver não instalado.");
         string drv = _nvml.DriverVersion();
         string detail = $"{_nvml.Name()}, driver {drv}; {_nvml.Temperature()} °C, {_nvml.PowerW():0} W, {_nvml.ClockMhz()} MHz";
@@ -412,7 +431,7 @@ public sealed class Diagnostics
     private (string, string) Offsets()
     {
         if (_gpu.Parked) return GpuSkipped("Ajuste de offset");
-        if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA.");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
         try
         {
             var core = _nvml.GetOffset(Nvml.ClockGraphics);
@@ -437,7 +456,7 @@ public sealed class Diagnostics
     private (string, string) ClockLock()
     {
         if (_gpu.Parked) return GpuSkipped("Limite de clock");
-        if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA.");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
         int max = _nvml.MaxClockMhz() ?? 0;
         var cfg = Config.Load();
         var active = cfg.ActiveProfile is string a ? ProfileService.Resolve(a, cfg) : null;
@@ -465,7 +484,7 @@ public sealed class Diagnostics
     private (string, string) Cuda()
     {
         if (_gpu.Parked) return GpuSkipped("Teste curto (CUDA)");
-        if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA.");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
         using var stress = new GpuStress();
         stress.Calibrate();
         stress.MakeReference();

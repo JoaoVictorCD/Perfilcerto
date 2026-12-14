@@ -88,5 +88,6 @@ public sealed class CpuCurveTests
         Assert.True(r.Ok);
         Assert.True(r.RoundsOk > 0);
         Assert.True(r.Mips > 0);
+        Assert.True(r.MaxThread > 0 && r.Balance > 0 && r.Balance <= 1);
     }
 }

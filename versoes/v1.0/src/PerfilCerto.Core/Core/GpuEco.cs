@@ -24,6 +24,9 @@ public sealed class GpuHolder : IDisposable
         _nvml = initial;
     }
 
+    private DateTime? _failingSince;
+    private DateTime _lastRescan = DateTime.MinValue;
+
     public Nvml? Get()
     {
         lock (_gate)
@@ -32,8 +35,35 @@ public sealed class GpuHolder : IDisposable
             {
                 _lastTry = DateTime.UtcNow;
                 _nvml = _opener();
+                Track();
             }
             return _nvml;
+        }
+    }
+
+    /// <summary>Registra no log quando a placa some e quando volta; sem ela por mais de um minuto,
+    /// pede ao Windows para procurar o hardware de novo (como o Gerenciador de Dispositivos).</summary>
+    private void Track()
+    {
+        var now = DateTime.UtcNow;
+        if (_nvml is not null)
+        {
+            if (_failingSince is DateTime since)
+                Log.Info($"Placa de vídeo NVIDIA respondeu de novo depois de {(now - since).TotalSeconds:0} s");
+            _failingSince = null;
+            return;
+        }
+        if (_failingSince is null)
+        {
+            _failingSince = now;
+            Log.Info($"Placa de vídeo NVIDIA não respondeu: {Nvml.LastOpenError}");
+        }
+        else if (now - _failingSince > TimeSpan.FromMinutes(1) && now - _lastRescan > TimeSpan.FromMinutes(2))
+        {
+            _lastRescan = now;
+            bool ok = DeviceRescan.Run();
+            Log.Info($"Placa de vídeo NVIDIA ausente há {(now - _failingSince.Value).TotalMinutes:0} min " +
+                     $"({Nvml.LastOpenError}); procurando alterações de hardware: {(ok ? "feito" : "falhou")}");
         }
     }
 
@@ -55,6 +85,7 @@ public sealed class GpuHolder : IDisposable
             lock (_gate)
             {
                 _nvml ??= _opener();
+                Track();
                 if (_nvml is not null) return _nvml;
             }
             Thread.Sleep(wait * 1000);
@@ -156,7 +187,14 @@ public static class GpuEco
             return false;
         }
         Thread.Sleep(3000);                // a placa precisa reaparecer para o Windows
+        DeviceRescan.Run();
         NvServices.RestartAll();
-        return holder.Acquire() is not null;
+        if (holder.Acquire() is not null) return true;
+        // Às vezes o Windows demora a enumerar a placa de novo: procura o hardware e espera mais.
+        Log.Info($"A placa dedicada não respondeu depois de religar ({Nvml.LastOpenError}); procurando o hardware de novo");
+        DeviceRescan.Run();
+        Thread.Sleep(2000);
+        NvServices.RestartAll();
+        return holder.Acquire(new[] { 2, 3, 5, 5 }) is not null;
     }
 }

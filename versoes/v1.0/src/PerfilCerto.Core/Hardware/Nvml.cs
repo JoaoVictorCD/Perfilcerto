@@ -33,16 +33,21 @@ public sealed class Nvml : IDisposable
     private Nvml() { }
 
     /// <summary>Abre a primeira placa NVIDIA; null se não houver driver ou placa (ou se ela estiver desligada).</summary>
+    /// <summary>Por que a última tentativa de abrir falhou ("" = abriu).</summary>
+    public static string LastOpenError { get; private set; } = "";
+
     public static Nvml? TryOpen()
     {
         var n = new Nvml();
         try
         {
             n.Init();
+            LastOpenError = "";
             return n;
         }
         catch (Exception ex) when (ex is NvmlException or DllNotFoundException or EntryPointNotFoundException)
         {
+            LastOpenError = ex.Message;
             n.Dispose();
             return null;
         }

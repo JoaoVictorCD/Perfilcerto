@@ -13,8 +13,12 @@ namespace PerfilCerto.Core;
 /// <summary>Carga em todos os núcleos com uma conta de resultado conhecido (como o cpu_stress.py).</summary>
 public static class CpuLoad
 {
-    public sealed record Result(bool Ok, long RoundsOk, long RoundsBad, int Workers, int Rounds, double Seconds)
+    public sealed record Result(bool Ok, long RoundsOk, long RoundsBad, int Workers, int Rounds, double Seconds,
+                                long MinThread = 0, long MaxThread = 0)
     {
+        /// <summary>Trabalho do núcleo mais lento / do mais rápido. Bem abaixo de 1 = o Windows segurou parte das threads.</summary>
+        public double Balance => MaxThread > 0 ? (double)MinThread / MaxThread : 1;
+
         /// <summary>Milhões de iterações por segundo, todos os núcleos juntos (o desempenho).</summary>
         public double Mips => Seconds > 0 ? RoundsOk * (double)Rounds / Seconds / 1e6 : 0;
     }
@@ -23,9 +27,11 @@ public static class CpuLoad
     {
         int n = workers ?? Environment.ProcessorCount;
         long ok = 0, bad = 0;
+        var perThread = new long[n];
         var sw = Stopwatch.StartNew();
         var threads = Enumerable.Range(0, n).Select(i => new Thread(() =>
         {
+            PowerThrottling.OffForCurrentThread();
             ulong seed = 1000 + (ulong)i;
             ulong expected = Diagnostics.Work(seed, rounds);
             long myOk = 0, myBad = 0;
@@ -36,10 +42,12 @@ public static class CpuLoad
             }
             Interlocked.Add(ref ok, myOk);
             Interlocked.Add(ref bad, myBad);
+            perThread[i] = myOk + myBad;
         }) { IsBackground = true, Name = $"cpu-{i}" }).ToList();
+        using var noEco = PowerThrottling.Off();
         threads.ForEach(t => t.Start());
         threads.ForEach(t => t.Join());
-        return new Result(bad == 0, ok, bad, n, rounds, sw.Elapsed.TotalSeconds);
+        return new Result(bad == 0, ok, bad, n, rounds, sw.Elapsed.TotalSeconds, perThread.Min(), perThread.Max());
     }
 }
 
@@ -58,6 +66,8 @@ public sealed class CpuCurvePoint
     [JsonPropertyName("perf_pct")] public double? PerfPct { get; set; }
     [JsonPropertyName("consumo_pct")] public double? PowerPct { get; set; }
     [JsonPropertyName("eff")] public double? Eff { get; set; }
+    /// <summary>Trabalho do núcleo mais lento / do mais rápido (1 = carga igual em todos).</summary>
+    [JsonPropertyName("equilibrio_nucleos")] public double? Balance { get; set; }
 }
 
 public interface ICpuBackend
@@ -139,6 +149,7 @@ public sealed class RealCpuBackend : ICpuBackend
             Watts = watts.Count > 0 ? Math.Round(watts.Average(), 1) : null,
             Temp = temps.Count > 0 ? temps.Max() : null,
             Mhz = mhz.Count > 0 ? (int)mhz.Average() : null,
+            Balance = Math.Round(r.Balance, 2),
         };
     }
 }
@@ -216,7 +227,8 @@ public static class CpuCurve
                 points.Add(p);
                 onPoint?.Invoke(p);
                 log($"  {label,-22}: {p.Rate:0.00} M it/s, {(p.Watts?.ToString("0.0") ?? "?")} W, " +
-                    $"{(p.Temp?.ToString() ?? "?")} °C (começou a {(t?.ToString() ?? "?")} °C)");
+                    $"{(p.Temp?.ToString() ?? "?")} °C (começou a {(t?.ToString() ?? "?")} °C)" +
+                    (p.Balance is double bal ? $", núcleos {100 * bal:0}% iguais" : ""));
             }
         }
         finally

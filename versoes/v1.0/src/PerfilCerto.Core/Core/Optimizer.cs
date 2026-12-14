@@ -215,6 +215,7 @@ public static class Optimizer
         bool Stop() => ct.IsCancellationRequested;
         GpuStress? stress = null;
         Dictionary<string, Profile>? saved = null;
+        using var noEco = PowerThrottling.Off();
         try
         {
             L($"Otimização {(fast ? "rápida" : "completa")} iniciada.");
@@ -442,6 +443,7 @@ public static class Optimizer
         bool Stop() => ct.IsCancellationRequested;
         GpuStress? stress = null;
         Dictionary<string, Profile>? saved = null;
+        using var noEco = PowerThrottling.Off();
         try
         {
             var cfg = Config.Load();
