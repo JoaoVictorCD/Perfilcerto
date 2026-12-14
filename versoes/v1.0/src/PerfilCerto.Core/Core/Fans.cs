@@ -12,6 +12,7 @@ namespace PerfilCerto.Core;
 public static class Fans
 {
     public static readonly string[] Names = { "cpu", "gpu" };
+    private static bool _loggedRaw;
     public const int MinTemp = 20, MaxTemp = 110;
 
     public static double Interpolate(IReadOnlyList<int[]> curve, double temp)
@@ -79,13 +80,27 @@ public static class Fans
                 result[mode] = new Dictionary<string, List<int[]>>();
                 foreach (var fan in Names)
                 {
-                    var curve = asus.FanCurve(fan, mode);
-                    if (curve is null) return null;
+                    byte[] raw = asus.FanCurveRaw(fan, mode);
+                    var curve = AsusAcpi.DecodeFanCurve(raw);
+                    if (curve is null)
+                    {
+                        // Para descobrir o formato neste modelo (a leitura falhou no TUF F16).
+                        if (!_loggedRaw)
+                        {
+                            _loggedRaw = true;
+                            Log.Info($"Curva de ventoinha ilegível: {fan}, modo {mode}, bytes {Convert.ToHexString(raw)}");
+                        }
+                        return null;
+                    }
                     result[mode][fan] = curve;
                 }
             }
         }
-        catch (Exception) { return null; }
+        catch (Exception ex)
+        {
+            Log.Error("Erro ao ler as curvas de ventoinha de fábrica", ex);
+            return null;
+        }
         return result;
     }
 

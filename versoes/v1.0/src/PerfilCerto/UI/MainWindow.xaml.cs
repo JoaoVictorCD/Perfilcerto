@@ -5,6 +5,9 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -64,6 +67,20 @@ public partial class MainWindow : Window
         RefreshProfiles();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        // Barra de título escura (Windows 10 20H1+ e 11), para combinar com a janela.
+        var hwnd = new WindowInteropHelper(this).Handle;
+        int on = 1;
+        DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));        // DWMWA_USE_IMMERSIVE_DARK_MODE
+        int caption = 0x000C100D;                                    // #0D100C em COLORREF (BGR)
+        DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));   // DWMWA_CAPTION_COLOR (Windows 11)
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!_reallyClose)
@@ -118,31 +135,46 @@ public partial class MainWindow : Window
         finally { _sampling = false; }
     }
 
-    private static string Fmt(double? v, string unit, string format = "0") => v is double d ? d.ToString(format) + unit : "—";
+    private static string Num(double? v, string format = "0") => v is double d ? d.ToString(format) : "—";
+
+    /// <summary>Número grande e unidade pequena (antes "3535 MHz" invadia a coluna do lado).</summary>
+    private static void Show(TextBlock tb, double? v, string unit, string format = "0")
+    {
+        tb.Inlines.Clear();
+        tb.Inlines.Add(new Run(Num(v, format)));
+        if (v is not null)
+            tb.Inlines.Add(new Run(" " + unit) { FontSize = 12, Foreground = (Brush)tb.FindResource("Dim") });
+    }
+
+    private static void ShowText(TextBlock tb, string text)
+    {
+        tb.Inlines.Clear();
+        tb.Inlines.Add(new Run(text));
+    }
 
     private void ShowReading(Reading r)
     {
-        CpuTemp.Text = Fmt(r.CpuTemp, " °C");
-        CpuUtil.Text = Fmt(r.CpuUtil, " %");
-        CpuMhz.Text = Fmt(r.CpuMhz, " MHz");
-        CpuW.Text = Fmt(r.CpuW, " W", "0.0");
+        Show(CpuTemp, r.CpuTemp, "°C");
+        Show(CpuUtil, r.CpuUtil, "%");
+        Show(CpuMhz, r.CpuMhz, "MHz");
+        Show(CpuW, r.CpuW, "W", "0.0");
         if (r.GpuOff)
         {
-            GpuTemp.Text = GpuUtil.Text = GpuMhz.Text = GpuW.Text = "OFF";
+            foreach (var tb in new[] { GpuTemp, GpuUtil, GpuMhz, GpuW }) ShowText(tb, "OFF");
             GpuName.Text = "desligada (modo Eco)";
         }
         else
         {
-            GpuTemp.Text = Fmt(r.GpuTemp, " °C");
-            GpuUtil.Text = Fmt(r.GpuUtil, " %");
-            GpuMhz.Text = Fmt(r.GpuMhz, " MHz");
-            GpuW.Text = Fmt(r.GpuW, " W", "0.0");
+            Show(GpuTemp, r.GpuTemp, "°C");
+            Show(GpuUtil, r.GpuUtil, "%");
+            Show(GpuMhz, r.GpuMhz, "MHz");
+            Show(GpuW, r.GpuW, "W", "0.0");
             GpuName.Text = "";
         }
-        FanCpu.Text = Fmt(r.FanCpuRpm, " RPM");
-        FanGpu.Text = Fmt(r.FanGpuRpm, " RPM");
-        Ram.Text = r.Ram is (int u, int t) ? $"{u / 1024.0:0.0} / {t / 1024.0:0.0} GB" : "—";
-        Vram.Text = r.Vram is (int vu, int vt) ? $"{vu / 1024.0:0.0} / {vt / 1024.0:0.0} GB" : "—";
+        Show(FanCpu, r.FanCpuRpm, "RPM");
+        Show(FanGpu, r.FanGpuRpm, "RPM");
+        if (r.Ram is (int u, int t)) { Show(Ram, u / 1024.0, $"/ {t / 1024.0:0.0} GB", "0.0"); } else ShowText(Ram, "—");
+        if (r.Vram is (int vu, int vt)) { Show(Vram, vu / 1024.0, $"/ {vt / 1024.0:0.0} GB", "0.0"); } else ShowText(Vram, "—");
         DrawChart(CpuChart, x => x.CpuTemp, x => x.CpuUtil);
         DrawChart(GpuChart, x => x.GpuTemp, x => x.GpuUtil);
         Footer.Text = $"leitura a cada 1 s · {r.Time:HH:mm:ss}";

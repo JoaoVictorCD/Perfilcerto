@@ -43,8 +43,9 @@
     <Style x:Key="BigValue" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="FontFamily" Value="{StaticResource Mono}" />
-        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontSize" Value="22" />
         <Setter Property="Margin" Value="0,2,0,0" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style x:Key="Note" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Dim}" />

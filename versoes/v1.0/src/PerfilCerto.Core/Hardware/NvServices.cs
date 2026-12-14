@@ -10,10 +10,9 @@ public static class NvServices
 {
     public static readonly string[] Names = { "NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem" };
 
-    public static void StopAll()
-    {
-        foreach (var name in Names) Stop(name);
-    }
+    /// <summary>Para os dois serviços ao mesmo tempo (um atrás do outro levava ~10 s no TUF F16).</summary>
+    public static void StopAll() =>
+        System.Threading.Tasks.Parallel.ForEach(Names, Stop);
 
     public static void RestartAll()
     {
