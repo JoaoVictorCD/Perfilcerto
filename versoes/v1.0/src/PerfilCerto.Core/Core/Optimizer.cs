@@ -109,7 +109,8 @@ public sealed class SweepPoint
 }
 
 /// <summary>O que a janela recebe enquanto a otimização roda.</summary>
-public sealed record OptimizeProgress(string Phase, string Status, TuneStep? Step = null, SweepPoint? Point = null);
+public sealed record OptimizeProgress(string Phase, string Status, TuneStep? Step = null, SweepPoint? Point = null,
+                                      CpuCurvePoint? CpuPoint = null);
 
 public sealed class OptimizeOutcome
 {
@@ -120,8 +121,11 @@ public sealed class OptimizeOutcome
     public int MemOffset { get; set; }
     public int EconomyCap { get; set; }
     public int BalancedCap { get; set; }
-    /// <summary>Os perfis foram gravados: falta aplicar o Equilibrado.</summary>
+    /// <summary>Os perfis foram gravados: falta aplicar o perfil ApplyProfile.</summary>
     public bool ProfilesSaved { get; set; }
+    public string ApplyProfile { get; set; } = ProfileNames.Equilibrado;
+    /// <summary>Resumo da curva da CPU, quando ela rodou.</summary>
+    public string CpuMessage { get; set; } = "";
 }
 
 /// <summary>
@@ -139,6 +143,7 @@ public static class Optimizer
         "mem" => "Memória",
         "confirm" => "Confirmação",
         "eficiencia" => "Eficiência",
+        "cpu" => "Curva da CPU",
         _ => phase,
     };
 
@@ -225,23 +230,8 @@ public static class Optimizer
             var nvml = gpu.Get() ?? gpu.Acquire(new[] { 1, 2 });
             if (nvml is null)
                 return Finish(report, outcome, "sem-gpu", "Sem GPU NVIDIA disponível: nada foi alterado.", L);
-            string name = nvml.Name(), drv = nvml.DriverVersion();
-            L($"GPU: {name} | driver {drv}");
-            report.Data["gpu"] = name;
-            report.Data["driver"] = drv;
-            report.Data["rapido"] = fast;
-            report.Save();
-            if (int.TryParse(drv.Split('.')[0], out int major) && major < 555)
-                return Finish(report, outcome, "erro", "O ajuste de clock precisa do driver NVIDIA 555 ou mais novo.", L);
-
-            progress(new OptimizeProgress("preparo", "Preparando o teste da GPU..."));
-            nvml.ResetAll();
-            stress = new GpuStress { StopCheck = Stop };
-            L("Calibrando o teste...");
-            stress.Calibrate();
-            stress.MakeReference();
-            var backend = new GpuBackend(nvml, stress, L);
-            L($"Limite de temperatura da GPU neste teste: {backend.TempStop} °C");
+            string? error = PrepareGpu(nvml, fast, report, L, progress, Stop, out stress, out var backend);
+            if (error is not null) return Finish(report, outcome, "erro", error, L);
 
             var cp = new Checkpoint(Checkpoint.DefaultPath);
             if (cp.InProgress) L("Continuando a otimização anterior, de onde parou.");
@@ -315,6 +305,21 @@ public static class Optimizer
                     }
                 }
             }
+            // Curva da CPU: o modo da ASUS do Equilibrado (Silencioso ou Equilibrado).
+            var curve = RunCurve(asus, saved[ProfileNames.Equilibrado], fast, backend, core, mem, balCap.Value, L, progress, Stop);
+            if (curve is not null)
+            {
+                report.Data["eficiencia_cpu"] = curve.Report;
+                if (curve.AsusMode is int asusMode) saved[ProfileNames.Equilibrado].AsusMode = asusMode;
+                outcome.CpuMessage = curve.Message;
+            }
+            if (Stop())
+                return Finish(report, outcome, "cancelado", "Teste cancelado durante a curva da CPU.", L);
+            progress(new OptimizeProgress("cpu", "Validando a CPU no perfil Desempenho..."));
+            report.Data["cpu"] = CpuCurve.Validate(asus, saved[ProfileNames.Desempenho], fast, L, Stop);
+            if (Stop())
+                return Finish(report, outcome, "cancelado", "Teste cancelado durante a validação da CPU.", L);
+
             cfg.SetProfiles(saved);
             cfg.Root["formato_perfis"] = 4;
             cfg.ActiveProfile = ProfileNames.Equilibrado;
@@ -329,7 +334,8 @@ public static class Optimizer
             string msg = result.Status switch
             {
                 "ok" => $"Núcleo +{core} MHz e memória +{mem} MHz (com margem de segurança). " +
-                        $"Economia até {CapText(ecoCap.Value)}, Equilibrado até {CapText(balCap.Value)}.",
+                        $"Economia até {CapText(ecoCap.Value)}, Equilibrado até {CapText(balCap.Value)}, " +
+                        $"modo {AsusModes.Display(saved[ProfileNames.Equilibrado].AsusMode ?? AsusModes.Balanced)} da ASUS no Equilibrado.",
                 _ => result.Message,
             };
             return Finish(report, outcome, result.Status, msg, L);
@@ -347,6 +353,143 @@ public static class Optimizer
         }
     }
 
+    /// <summary>NVML pronta e o teste CUDA calibrado. Devolve o erro, ou null.</summary>
+    private static string? PrepareGpu(Nvml nvml, bool fast, OptimizationReport report, Action<string> log,
+                                      Action<OptimizeProgress> progress, Func<bool> stop, out GpuStress? stress, out GpuBackend backend)
+    {
+        string name = nvml.Name(), drv = nvml.DriverVersion();
+        log($"GPU: {name} | driver {drv}");
+        report.Data["gpu"] = name;
+        report.Data["driver"] = drv;
+        report.Data["rapido"] = fast;
+        report.Save();
+        stress = null;
+        backend = null!;
+        if (int.TryParse(drv.Split('.')[0], out int major) && major < 555)
+            return "O ajuste de clock precisa do driver NVIDIA 555 ou mais novo.";
+        progress(new OptimizeProgress("preparo", "Preparando o teste da GPU..."));
+        nvml.ResetAll();
+        stress = new GpuStress { StopCheck = stop };
+        log("Calibrando o teste...");
+        stress.Calibrate();
+        stress.MakeReference();
+        backend = new GpuBackend(nvml, stress, log);
+        log($"Limite de temperatura da GPU neste teste: {backend.TempStop} °C");
+        return null;
+    }
+
+    /// <summary>A curva da CPU com a conferência da GPU (offsets e limite do Equilibrado). null = não se aplica.</summary>
+    private static CpuCurve.Outcome? RunCurve(AsusAcpi? asus, Profile balanced, bool fast, GpuBackend? backend, int core, int mem,
+                                              int balCap, Action<string> log, Action<OptimizeProgress> progress, Func<bool> stop)
+    {
+        if (asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported())
+        {
+            log("Curva da CPU: sem os modos da ASUS; o Equilibrado fica com o ajuste padrão da CPU.");
+            return null;
+        }
+        if (string.IsNullOrEmpty(balanced.SchemeGuid) || !PowerPlans.Exists(balanced.SchemeGuid))
+        {
+            log("Curva da CPU: o plano de energia do Equilibrado não existe; a curva foi pulada.");
+            return null;
+        }
+        progress(new OptimizeProgress("cpu", "Curva da CPU: esfriando e medindo nos modos Equilibrado e Silencioso..."));
+        Func<int, double?>? gpuCheck = null;
+        if (backend is not null)
+            gpuCheck = mode =>
+            {
+                try
+                {
+                    progress(new OptimizeProgress("cpu", $"Curva da CPU: placa de vídeo no modo {AsusModes.Display(mode)}..."));
+                    asus.SetMode(mode);
+                    Thread.Sleep(2000);
+                    backend.Apply(core, mem);
+                    var o = backend.Measure(balCap, fast ? 15 : 25);
+                    return o.Ok ? o.AluRate : null;
+                }
+                catch (Exception ex) when (ex is NvmlException or CudaException)
+                {
+                    return null;
+                }
+            };
+        try
+        {
+            var cpuBackend = new RealCpuBackend(asus, balanced.SchemeGuid);
+            return CpuCurve.Sweep(cpuBackend, fast, log, p => progress(new OptimizeProgress("cpu", "", CpuPoint: p)), stop, gpuCheck);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log($"  A curva da CPU falhou ({ex.Message}); o Equilibrado fica como está.");
+            var o = new CpuCurve.Outcome { Message = $"A curva da CPU falhou: {ex.Message}" };
+            return o;
+        }
+        finally
+        {
+            try { backend?.Apply(0, 0); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>Só a curva da CPU (uns 5 min): decide o modo da ASUS do Equilibrado sem refazer o ajuste da GPU.</summary>
+    public static OptimizeOutcome RunCpuCurveOnly(bool fast, AsusAcpi? asus, GpuHolder gpu, string version,
+                                                  Action<string> log, Action<OptimizeProgress> progress, CancellationToken ct)
+    {
+        var report = new OptimizationReport(version, "curva_cpu");
+        var outcome = new OptimizeOutcome { Folder = report.Folder, ApplyProfile = Config.Load().ActiveProfile ?? ProfileNames.Equilibrado };
+        void L(string m)
+        {
+            report.Log(m);
+            log(m);
+        }
+        bool Stop() => ct.IsCancellationRequested;
+        GpuStress? stress = null;
+        Dictionary<string, Profile>? saved = null;
+        try
+        {
+            var cfg = Config.Load();
+            var profiles = cfg.Profiles;
+            if (!profiles.TryGetValue(ProfileNames.Equilibrado, out var balanced))
+                return Finish(report, outcome, "erro", "Ainda não há perfis do PerfilCerto: rode a otimização completa primeiro.", L);
+            L($"Curva da CPU {(fast ? "rápida" : "completa")} iniciada (o ajuste da GPU não muda).");
+            GpuBackend? backend = null;
+            if (gpu.Parked && asus is not null)
+            {
+                progress(new OptimizeProgress("preparo", "Religando a placa de vídeo dedicada (modo Eco)..."));
+                L("Religando a placa dedicada (estava no modo Eco) para conferir a GPU no modo Silencioso...");
+                GpuEco.Disable(asus, gpu);
+            }
+            if ((gpu.Get() ?? gpu.Acquire(new[] { 1, 2 })) is Nvml nvml)
+            {
+                string? error = PrepareGpu(nvml, fast, report, L, progress, Stop, out stress, out var b);
+                if (error is null) backend = b;
+                else L($"  {error} A conferência da GPU foi pulada.");
+            }
+            var curve = RunCurve(asus, balanced, fast, backend, balanced.CoreOffset, balanced.MemOffset, balanced.GpuClockCapMhz,
+                                 L, progress, Stop);
+            if (Stop()) return Finish(report, outcome, "cancelado", "Curva da CPU cancelada: nada mudou.", L);
+            if (curve is null) return Finish(report, outcome, "sem-suporte", "Este notebook não tem os modos da ASUS: nada mudou.", L);
+            report.Data["eficiencia_cpu"] = curve.Report;
+            outcome.CpuMessage = curve.Message;
+            if (curve.AsusMode is not int mode)
+                return Finish(report, outcome, "invalido", curve.Message, L);
+            balanced.AsusMode = mode;
+            saved = new Dictionary<string, Profile> { [ProfileNames.Equilibrado] = balanced };
+            cfg.SetProfiles(saved);
+            cfg.Save();
+            outcome.ProfilesSaved = true;
+            return Finish(report, outcome, "ok", curve.Message, L);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Curva da CPU falhou", ex);
+            return Finish(report, outcome, "erro", $"{ex.GetType().Name}: {ex.Message}", L);
+        }
+        finally
+        {
+            stress?.Dispose();
+            try { gpu.Get()?.ResetAll(); } catch (Exception) { }
+            report.Finish(saved);
+        }
+    }
+
     public sealed record LastRun(string Folder, string When, string Version, string Result, string Message);
 
     /// <summary>A otimização mais recente (desta versão ou da Python).</summary>
@@ -360,7 +503,7 @@ public static class Optimizer
             {
                 string file = Path.Combine(dir, "relatorio.json");
                 if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not JsonObject d) continue;
-                if ((string?)d["tipo"] is not (null or "otimizacao")) continue;
+                if ((string?)d["tipo"] is not (null or "otimizacao" or "curva_cpu")) continue;
                 string when = DateTime.TryParse((string?)d["inicio"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
                     ? t.ToString("dd/MM/yyyy HH:mm") : (string?)d["inicio"] ?? "";
                 return new LastRun(dir, when, (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");
@@ -447,14 +590,14 @@ public sealed class OptimizationReport
     public string Folder { get; }
     public JsonObject Data { get; }
 
-    public OptimizationReport(string version)
+    public OptimizationReport(string version, string kind = "otimizacao")
     {
         string id = _started.ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture);
         Folder = Path.Combine(Paths.DataDir, "relatorios", id);
         Directory.CreateDirectory(Folder);
         Data = new JsonObject
         {
-            ["id"] = id, ["tipo"] = "otimizacao", ["versao"] = version,
+            ["id"] = id, ["tipo"] = kind, ["versao"] = version,
             ["inicio"] = _started.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
             ["resultado"] = "em-andamento", ["passos"] = new JsonArray(),
         };
@@ -522,6 +665,24 @@ public sealed class OptimizationReport
             }
             if ((string?)d["eficiencia"]?["motivo"] is string why) sb.AppendLine($"  {why}");
         }
+        if (d["eficiencia_cpu"]?["pontos"] is JsonArray cps && cps.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Curva da CPU (modo da ASUS do Equilibrado):");
+            sb.AppendLine("  modo                    desempenho     consumo    temp.   início   desempenho/W");
+            foreach (var p in cps.OfType<JsonObject>().Select(n => n.Deserialize<CpuCurvePoint>()!))
+            {
+                string perf = p.PerfPct is double pp ? $"{pp.ToString("0.0", inv),6} %" : $"{p.Rate.ToString("0.00", inv),6}";
+                string watts = p.Watts is double w ? $"{w.ToString("0.0", inv),5} W" : "    ? W";
+                string eff = p.Eff is double e ? e.ToString("0.000", inv) : "-";
+                sb.AppendLine($"  {p.Label,-22}  {perf}     {watts}   {p.Temp?.ToString() ?? "?",3} °C  {p.StartTemp?.ToString() ?? "?",3} °C   {eff}" +
+                              (p.Valid ? "" : "  (não vale)"));
+            }
+        }
+        if ((string?)d["eficiencia_cpu"]?["motivo"] is string cpuWhy && cpuWhy != "") sb.AppendLine($"  {cpuWhy}");
+        if (d["cpu"] is JsonObject cpuVal)
+            sb.AppendLine($"Validação da CPU (Desempenho): {((bool?)cpuVal["ok"] == true ? "sem erros" : "COM ERROS")}, " +
+                          $"{cpuVal["nucleos"]} núcleos, até {cpuVal["temp_depois"]?.ToString() ?? "?"} °C, " +
+                          $"{cpuVal["potencia_w"]?.ToString() ?? "?"} W");
         if (d["perfis"] is JsonObject profs)
         {
             sb.AppendLine().AppendLine("Perfis:");

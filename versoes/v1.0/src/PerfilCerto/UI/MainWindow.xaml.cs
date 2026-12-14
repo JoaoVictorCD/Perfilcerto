@@ -51,8 +51,8 @@ public partial class MainWindow : Window
             $"PerfilCerto {App.Version}: prévia da versão nativa em C#, com janela WPF e ícone na bandeja.\n\n" +
             "Já funciona: monitor, diagnóstico, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
             "A troca de perfil fala direto com o Windows, a BIOS e o driver, sem abrir nenhum programa.\n\n" +
-            "Otimização da GPU e diagnóstico: já na v1.0 (abas 03 e 04).\n\n" +
-            "Ainda na versão Python (0.5.4): curva da CPU, pontuação e edição do perfil Manual. " +
+            "Otimização (GPU e curva da CPU) e diagnóstico: já na v1.0 (abas 03 e 04).\n\n" +
+            "Ainda na versão Python (0.5.4): pontuação e edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
             "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
         _timer.Tick += async (_, _) => await Tick();
@@ -119,7 +119,7 @@ public partial class MainWindow : Window
     private DateTime _optStart;
     private string _optStatus = "";
     private readonly DispatcherTimer _optClock = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool _optHeader, _pointsHeader;
+    private bool _optHeader, _pointsHeader, _cpuHeader;
 
     private void RefreshOptimizeIntro()
     {
@@ -135,24 +135,32 @@ public partial class MainWindow : Window
             OptStatus.Text = "Nenhuma otimização rodada ainda.";
     }
 
-    private async void Opt_Click(object sender, RoutedEventArgs e)
+    private void Opt_Click(object sender, RoutedEventArgs e) => StartOptimization(cpuOnly: false);
+
+    private void CpuCurve_Click(object sender, RoutedEventArgs e) => StartOptimization(cpuOnly: true);
+
+    private async void StartOptimization(bool cpuOnly)
     {
         bool fast = OptFast.IsChecked == true;
-        var answer = MessageBox.Show(this,
-            $"A otimização {(fast ? "rápida leva uns 25" : "completa leva uns 45")} minutos com a placa de vídeo em carga total.\n\n" +
-            "Deixe o notebook na tomada e não use jogos nem vídeos enquanto isso. A tela pode piscar se o driver reiniciar: " +
-            "é esperado e o programa trata sozinho. Dá para cancelar a qualquer momento.\n\nComeçar agora?",
-            "PerfilCerto - otimização", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        string text = cpuOnly
+            ? $"A curva da CPU leva uns {(fast ? "3" : "8")} minutos, com a CPU e depois a placa de vídeo em carga total. " +
+              "Ela decide se o perfil Equilibrado usa o modo Silencioso ou o Equilibrado da ASUS; o ajuste da GPU não muda.\n\n" +
+              "Deixe o notebook na tomada e sem outros programas pesados.\n\nComeçar agora?"
+            : $"A otimização {(fast ? "rápida leva uns 30" : "completa leva uns 50")} minutos com a placa de vídeo e depois a CPU em carga total.\n\n" +
+              "Deixe o notebook na tomada e não use jogos nem vídeos enquanto isso. A tela pode piscar se o driver reiniciar: " +
+              "é esperado e o programa trata sozinho. Dá para cancelar a qualquer momento.\n\nComeçar agora?";
+        var answer = MessageBox.Show(this, text, "PerfilCerto - otimização", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
 
-        BtnOpt.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = false;
+        BtnOpt.IsEnabled = BtnCpuCurve.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = false;
         BtnOptCancel.Visibility = Visibility.Visible;
         BtnOptCancel.IsEnabled = true;
         BtnOptTxt.Visibility = Visibility.Collapsed;
         OptRows.Children.Clear();
         OptPoints.Children.Clear();
-        _optHeader = _pointsHeader = false;
-        OptStepsBox.Visibility = OptPointsBox.Visibility = Visibility.Collapsed;
+        OptCpuRows.Children.Clear();
+        _optHeader = _pointsHeader = _cpuHeader = false;
+        OptStepsBox.Visibility = OptPointsBox.Visibility = OptCpuBox.Visibility = Visibility.Collapsed;
         OptLogBox.Visibility = Visibility.Visible;
         OptLog.Clear();
         _optStart = DateTime.Now;
@@ -163,7 +171,7 @@ public partial class MainWindow : Window
         OptClockTick(null, EventArgs.Empty);
         try
         {
-            var r = await _app.RunOptimization(fast, AppendOptLog, OnOptProgress);
+            var r = await _app.RunOptimization(fast, AppendOptLog, OnOptProgress, cpuOnly);
             if (r is null)
             {
                 OptStatus.Text = "Não deu para começar: espere a troca de perfil ou o diagnóstico terminar.";
@@ -178,13 +186,14 @@ public partial class MainWindow : Window
                 "temperatura" => "Terminou no limite de temperatura. ",
                 "instavel-de-fabrica" => "A placa falhou sem nenhum ajuste. ",
                 _ => "",
-            }) + r.Message + (r.ProfilesSaved ? " Perfil Equilibrado ativado." : "");
+            }) + r.Message + (!cpuOnly && r.CpuMessage != "" ? " " + r.CpuMessage : "") +
+                (r.ProfilesSaved && !cpuOnly ? " Perfil Equilibrado ativado." : "");
             RefreshProfiles();
         }
         finally
         {
             _optClock.Stop();
-            BtnOpt.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = true;
+            BtnOpt.IsEnabled = BtnCpuCurve.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = true;
             BtnOptCancel.Visibility = Visibility.Collapsed;
         }
     }
@@ -242,6 +251,17 @@ public partial class MainWindow : Window
             OptPoints.Children.Add(TableRow(false, pt.Cap > 0 ? $"{pt.Cap} MHz" : "sem limite", $"{pt.Clock} MHz",
                 $"{pt.Rate:0.0} rodadas/s", $"{pt.Watts:0.0} W", $"{pt.Temp} °C", "", "",
                 pt.Ok ? "OK" : $"FALHOU ({pt.Reason})", pt.Ok ? "Ok" : "Bad"));
+        }
+        if (p.CpuPoint is CpuCurvePoint c)
+        {
+            OptCpuBox.Visibility = Visibility.Visible;
+            if (!_cpuHeader)
+            {
+                OptCpuRows.Children.Add(TableRow(true, "MODO DA ASUS", "DESEMPENHO", "CONSUMO", "TEMP.", "INÍCIO", "CLOCK", "", ""));
+                _cpuHeader = true;
+            }
+            OptCpuRows.Children.Add(TableRow(false, c.Label, $"{c.Rate:0.0} M it/s", c.Watts is double w ? $"{w:0.0} W" : "?",
+                c.Temp is int t ? $"{t} °C" : "?", c.StartTemp is int st ? $"{st} °C" : "?", c.Mhz is int m ? $"{m} MHz" : "?", "", ""));
         }
         OptClockTick(null, EventArgs.Empty);
     }

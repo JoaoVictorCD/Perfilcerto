@@ -124,7 +124,7 @@
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="4" />
                         <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
-                                   Text="Nesta prévia da v1.0, a curva da CPU, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.4). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
+                                   Text="Nesta prévia da v1.0, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.4). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
                     </StackPanel>
 
                     <!-- 03 Otimizar -->
@@ -135,13 +135,14 @@
                                 <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Text}"
                                            Text="Acha o maior aumento de clock estável da placa de vídeo (núcleo e memória, com 2 passos de margem) e mede o desempenho por watt em 7 limites de clock para montar o Economia e o Equilibrado. Tudo dentro da faixa do driver e dos limites do fabricante: nada de voltagem, potência ou temperatura máxima. Durante o teste a placa fica em carga total, a ASUS no modo Turbo e a tela pode piscar se o driver reiniciar (isso é esperado e tratado)." />
                                 <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
-                                           Text="A parte da CPU (planos de energia e o modo da ASUS do Equilibrado, medido pela curva da CPU) fica como está; ela ainda é medida pela otimização da versão Python." />
+                                           Text="Depois da GPU vem a curva da CPU: mede a CPU nos modos Equilibrado e Silencioso da ASUS (esfriando antes de cada medição) e decide qual modo o perfil Equilibrado usa. Por fim, valida a CPU em carga no perfil Desempenho. O botão SÓ A CURVA DA CPU refaz só essa parte, sem mexer no ajuste da GPU." />
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <RadioButton x:Name="OptFast" Style="{StaticResource Seg}" GroupName="optmode" IsChecked="True" Content="RÁPIDA (~25 MIN)" />
-                                    <RadioButton x:Name="OptFull" Style="{StaticResource Seg}" GroupName="optmode" Content="COMPLETA (~45 MIN)" />
+                                    <RadioButton x:Name="OptFast" Style="{StaticResource Seg}" GroupName="optmode" IsChecked="True" Content="RÁPIDA (~30 MIN)" />
+                                    <RadioButton x:Name="OptFull" Style="{StaticResource Seg}" GroupName="optmode" Content="COMPLETA (~50 MIN)" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button x:Name="BtnOpt" Style="{StaticResource Btn}" Content="INICIAR OTIMIZAÇÃO" Click="Opt_Click" />
+                                    <Button x:Name="BtnCpuCurve" Style="{StaticResource Btn}" Content="SÓ A CURVA DA CPU" Margin="10,0,0,0" Click="CpuCurve_Click" />
                                     <Button x:Name="BtnOptCancel" Style="{StaticResource Btn}" Content="CANCELAR" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="OptCancel_Click" />
                                     <Button x:Name="BtnOptTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
@@ -160,6 +161,12 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource PanelHead}" Text="VARREDURA DE EFICIÊNCIA" />
                                 <StackPanel x:Name="OptPoints" Margin="0,0,0,6" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="OptCpuBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="CURVA DA CPU" />
+                                <StackPanel x:Name="OptCpuRows" Margin="0,0,0,6" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="OptLogBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">

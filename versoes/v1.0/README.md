@@ -24,7 +24,10 @@ instância única, para não brigarem pelo hardware).
   +300, memória de 100 em 100 até +1000, 2 passos de margem, confirmação longa
   e varredura de eficiência em 7 limites de clock para o Economia e o
   Equilibrado. Retoma de onde parou depois de um travamento (`checkpoint.json`
-  compartilhado). A parte da CPU dos perfis fica como estava.
+  compartilhado). Depois, a curva da CPU (modo Equilibrado x Silencioso da
+  ASUS, com conferência da GPU) decide o modo do Equilibrado, e a CPU é
+  validada em carga no perfil Desempenho. O botão "Só a curva da CPU" refaz
+  só essa parte (uns 3 a 8 min).
 - Diagnóstico (aba 04): 26 verificações em uns 15 s, com 8 s de carga na CPU.
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o
@@ -36,8 +39,7 @@ instância única, para não brigarem pelo hardware).
 
 ## O que ainda fica na versão Python (0.5.4)
 
-Curva da CPU (modo da ASUS do Equilibrado) e validação da CPU, pontuação
-(com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
+Pontuação (com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 
 ## Baixar
 

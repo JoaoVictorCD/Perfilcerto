@@ -252,7 +252,8 @@ public partial class App : Application
     private Task<OptimizeOutcome>? _optTask;
 
     /// <summary>Otimização da GPU numa thread própria (20 a 60 min). Os avisos chegam na thread da janela.</summary>
-    public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress)
+    public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress,
+                                                         bool cpuCurveOnly = false)
     {
         if (Optimizing || Diagnosing || Profiles.Switching) return null;
         Optimizing = true;
@@ -262,10 +263,12 @@ public partial class App : Application
         OptimizeOutcome result;
         try
         {
-            _optTask = Task.Factory.StartNew(() => Profiles.Exclusive(() => Optimizer.Run(fast, _asus, _gpu!, Version,
-                    m => Dispatcher.BeginInvoke(new Action(() => onLog(m))),
-                    p => Dispatcher.BeginInvoke(new Action(() => onProgress(p))), token)),
-                token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Action<string> log = m => Dispatcher.BeginInvoke(new Action(() => onLog(m)));
+            Action<OptimizeProgress> progress = p => Dispatcher.BeginInvoke(new Action(() => onProgress(p)));
+            _optTask = Task.Factory.StartNew(() => Profiles.Exclusive(() => cpuCurveOnly
+                    ? Optimizer.RunCpuCurveOnly(fast, _asus, _gpu!, Version, log, progress, token)
+                    : Optimizer.Run(fast, _asus, _gpu!, Version, log, progress, token)),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             result = await _optTask;
         }
         finally
@@ -274,7 +277,7 @@ public partial class App : Application
         }
         Log.Info($"Otimização: {result.Result}. {result.Message}");
         // Perfis novos: ativa o Equilibrado. Senão: volta o perfil de antes (o teste deixou a GPU no padrão e a ASUS no Turbo).
-        string? apply = result.ProfilesSaved ? ProfileNames.Equilibrado : before;
+        string? apply = result.ProfilesSaved ? result.ApplyProfile : before;
         if (apply is not null) await SwitchProfile(apply);
         if (Window is null || !Window.IsVisible)
             Tray.Notify("Otimização terminada", result.Message);
