@@ -80,6 +80,12 @@ class FanCurves(unittest.TestCase):
         self.assertEqual(asus.decode_fan_curve(raw), self.FLOOR)
         self.assertEqual(asus.encode_fan_curve(self.FLOOR), raw)
         self.assertIsNone(asus.decode_fan_curve(bytes(16)))
+        from perfilcerto import fans
+        # curva real do TUF F16 (CPU, Equilibrado): 70 °C repetido quatro vezes
+        tuf = asus.decode_fan_curve(bytes.fromhex("3C41454646464661050A0C10151B2464"))
+        self.assertEqual(tuf, [(60, 5), (65, 10), (69, 12), (70, 16), (70, 21), (70, 27), (70, 36), (97, 100)])
+        self.assertEqual(fans.validate(tuf, tuf)[0], tuf)
+        self.assertGreater(fans.interpolate(tuf, 71), 36)
         self.assertEqual(asus.fan_mode_arg(1), 2)        # a BIOS troca Turbo e Silencioso na leitura
         self.assertEqual(asus.fan_mode_arg(2), 1)
         call = asus.build_call_bytes(asus.DEVS, asus.FAN_CURVE_CPU, raw)

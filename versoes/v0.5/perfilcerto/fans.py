@@ -52,8 +52,8 @@ def validate(points, floor: Curve | None) -> tuple[Curve, list[str]]:
     for t, v in pts:
         if not MIN_TEMP <= t <= MAX_TEMP:
             raise ValueError(f"Temperatura {t} °C fora da faixa ({MIN_TEMP} a {MAX_TEMP} °C).")
-        if t <= prev:
-            raise ValueError("As temperaturas precisam ser crescentes.")
+        if t < prev:
+            raise ValueError("As temperaturas não podem diminuir de um ponto para o outro.")
         prev = t
         v = max(0, min(100, v))
         if floor:
@@ -62,6 +62,8 @@ def validate(points, floor: Curve | None) -> tuple[Curve, list[str]]:
                 notes.append(f"{t} °C: {v}% subiu para {minimum}% (mínimo do Silencioso de fábrica)")
                 v = minimum
         out.append((t, v))
+    if out[-1][0] <= out[0][0]:
+        raise ValueError("A última temperatura precisa ser maior que a primeira.")
     # a velocidade não pode cair quando a temperatura sobe
     for i in range(1, 8):
         if out[i][1] < out[i - 1][1]:

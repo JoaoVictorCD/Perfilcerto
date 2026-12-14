@@ -35,6 +35,7 @@ public partial class App : Application
     public UpdateInfo? AvailableUpdate { get; private set; }
     public string UpdateStatus { get; private set; } = "Ainda não verificado.";
     private string? _notifiedVersion;
+    private string? _lastCheckLog;
 
     public static string Version =>
         Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0";
@@ -125,6 +126,8 @@ public partial class App : Application
         {
             UpdateStatus = ex is System.Net.Http.HttpRequestException ? ex.Message : $"Não foi possível verificar ({ex.Message}).";
         }
+        string summary = AvailableUpdate is not null ? "" : UpdateStatus.StartsWith("Você está") ? "Verificação de atualização: nenhuma versão mais nova" : $"Verificação de atualização falhou: {UpdateStatus}";
+        if (summary != "" && summary != _lastCheckLog) { _lastCheckLog = summary; Log.Info(summary); }
         Window?.RefreshUpdate();
     }
 

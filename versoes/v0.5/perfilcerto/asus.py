@@ -97,7 +97,8 @@ def decode_fan_curve(raw: bytes) -> list[tuple[int, int]] | None:
     if len(raw) < 16:
         return None
     temps, speeds = list(raw[0:8]), list(raw[8:16])
-    if not any(temps) or any(b <= a for a, b in zip(temps, temps[1:])):
+    # temperatura repetida é válida: o TUF F16 usa 70 °C quatro vezes na curva de fábrica
+    if not any(temps) or temps[-1] <= temps[0] or any(b < a for a, b in zip(temps, temps[1:])):
         return None
     if any(t > 120 for t in temps) or any(v > 100 for v in speeds):
         return None

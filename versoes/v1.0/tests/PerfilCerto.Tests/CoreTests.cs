@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Text.Json.Nodes;
 using PerfilCerto.Core;
@@ -31,6 +32,20 @@ public class AsusProtocolTests
         Assert.Equal("4445565314000000240011001e28323c46505a64000a141e2d3c4b5a",
                      Hex(AsusAcpi.BuildCallBytes(AsusAcpi.Devs, AsusAcpi.FanCurveCpu, raw)));
         Assert.Null(AsusAcpi.DecodeFanCurve(new byte[16]));
+    }
+
+    [Fact]
+    public void FanCurve_TufF16FactoryCurveWithRepeatedTemps()
+    {
+        // lida no TUF F16 FX608JHR (CPU, Equilibrado): 70 °C aparece quatro vezes
+        var curve = AsusAcpi.DecodeFanCurve(Convert.FromHexString("3C41454646464661050A0C10151B2464"))!;
+        Assert.NotNull(curve);
+        Assert.Equal(new[] { 70, 36 }, curve[6]);
+        Assert.Equal(new[] { 97, 100 }, curve[7]);
+        var (validated, notes) = Fans.Validate(curve, curve);
+        Assert.Empty(notes);
+        Assert.True(Fans.Interpolate(curve, 71) > 36);
+        Assert.Throws<ArgumentException>(() => Fans.Validate(Enumerable.Repeat(new[] { 30, 0 }, 8).ToList(), null));
     }
 
     [Fact]

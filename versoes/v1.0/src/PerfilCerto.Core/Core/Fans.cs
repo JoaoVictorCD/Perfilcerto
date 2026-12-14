@@ -41,7 +41,7 @@ public static class Fans
             int t = p[0], v = Math.Clamp(p[1], 0, 100);
             if (t < MinTemp || t > MaxTemp)
                 throw new ArgumentException($"Temperatura {t} °C fora da faixa ({MinTemp} a {MaxTemp} °C).");
-            if (t <= prev) throw new ArgumentException("As temperaturas precisam ser crescentes.");
+            if (t < prev) throw new ArgumentException("As temperaturas não podem diminuir de um ponto para o outro.");
             prev = t;
             if (floor is not null)
             {
@@ -54,6 +54,8 @@ public static class Fans
             }
             outPts.Add(new[] { t, v });
         }
+        if (outPts[7][0] <= outPts[0][0])
+            throw new ArgumentException("A última temperatura precisa ser maior que a primeira.");
         for (int i = 1; i < 8; i++)
         {
             if (outPts[i][1] < outPts[i - 1][1])

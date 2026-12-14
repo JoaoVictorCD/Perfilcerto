@@ -97,10 +97,10 @@ public sealed class AsusAcpi : IDisposable
             int t = raw[i], v = raw[8 + i];
             if (t != 0) any = true;
             if (t > 120 || v > 100) return null;
-            if (i > 0 && t <= pts[i - 1][0]) return null;
+            if (i > 0 && t < pts[i - 1][0]) return null;   // repetida é válida: o TUF F16 usa 70 °C quatro vezes
             pts.Add(new[] { t, v });
         }
-        return any ? pts : null;
+        return any && pts[7][0] > pts[0][0] ? pts : null;
     }
 
     public static byte[] EncodeFanCurve(IReadOnlyList<int[]> pts)
