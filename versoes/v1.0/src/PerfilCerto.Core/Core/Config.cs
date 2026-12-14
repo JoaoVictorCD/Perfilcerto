@@ -75,6 +75,20 @@ public sealed class Config
         }
     }
 
+    /// <summary>Grava os perfis, mantendo as chaves que esta versão não conhece.</summary>
+    public void SetProfiles(Dictionary<string, Profile> profiles)
+    {
+        if (Root["profiles"] is not JsonObject profs) Root["profiles"] = profs = new JsonObject();
+        foreach (var (key, p) in profiles)
+        {
+            var node = (JsonObject)JsonSerializer.SerializeToNode(p)!;
+            if (profs[key] is JsonObject old)
+                foreach (var (k, v) in old)
+                    if (!node.ContainsKey(k)) node[k] = v?.DeepClone();
+            profs[key] = node;
+        }
+    }
+
     public bool HasProfiles => Root["profiles"] is JsonObject o && o.Count > 0;
 
     public Profile? Manual

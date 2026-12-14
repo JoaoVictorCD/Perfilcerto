@@ -114,6 +114,10 @@ public sealed class Nvml : IDisposable
         return Native.nvmlSystemGetDriverVersion(sb, 80) == 0 ? sb.ToString() : "?";
     });
 
+    /// <summary>Temperatura em que o fabricante começa a reduzir o clock (slowdown).</summary>
+    public int? SlowdownTemperature() => Locked(() =>
+        Native.nvmlDeviceGetTemperatureThreshold(_dev, 1, out uint t) == 0 ? (int)t : (int?)null);
+
     public int? Temperature() => Locked(() => Native.nvmlDeviceGetTemperature(_dev, 0, out uint t) == 0 ? (int)t : (int?)null);
 
     public double? PowerW() => Locked(() => Native.nvmlDeviceGetPowerUsage(_dev, out uint mw) == 0 ? mw / 1000.0 : (double?)null);
@@ -218,6 +222,7 @@ public sealed class Nvml : IDisposable
         [DllImport(Dll)] public static extern int nvmlInit_v2();
         [DllImport(Dll)] public static extern int nvmlShutdown();
         [DllImport(Dll)] public static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr dev);
+        [DllImport(Dll)] public static extern int nvmlDeviceGetTemperatureThreshold(IntPtr dev, int type, out uint temp);
         [DllImport(Dll, CharSet = CharSet.Ansi)] public static extern int nvmlSystemGetDriverVersion(StringBuilder version, uint len);
         [DllImport(Dll, CharSet = CharSet.Ansi)] public static extern int nvmlDeviceGetName(IntPtr dev, StringBuilder name, uint len);
         [DllImport(Dll)] public static extern int nvmlDeviceGetTemperature(IntPtr dev, int sensor, out uint temp);

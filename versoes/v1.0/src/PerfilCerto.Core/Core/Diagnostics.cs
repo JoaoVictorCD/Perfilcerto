@@ -464,17 +464,30 @@ public sealed class Diagnostics
 
     private (string, string) Cuda()
     {
-        _notTested.Add("Teste curto (CUDA)");
-        return (Check.NA, "Ainda não existe na versão C# (chega junto com a otimização). " +
-                          "A otimização da GPU mantém o resultado do último diagnóstico da versão Python.");
+        if (_gpu.Parked) return GpuSkipped("Teste curto (CUDA)");
+        if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA.");
+        using var stress = new GpuStress();
+        stress.Calibrate();
+        stress.MakeReference();
+        int stop = Limits.EffectiveGpuTempStop(_nvml.SlowdownTemperature());
+        var r = stress.Run(4, () => (_nvml.Temperature() ?? 0, _nvml.PowerW() ?? 0, _nvml.ClockMhz() ?? 0), stop);
+        if (!r.Ok) return (Check.Falha, $"Teste curto da GPU falhou ({r.Reason}): " + string.Join("; ", r.Details));
+        return (Check.Ok, $"Kernels compilados e conferidos; {r.AluRuns} rodadas de cálculo, " +
+                          $"memória {stress.MemElems * 4L / (1024 * 1024)} MB sem erros, banda {r.BandwidthGbps ?? 0:0} GB/s");
+    }
+
+    /// <summary>Quedas do driver de vídeo (evento 4101 do Display) nos últimos ms; null = log ilegível.</summary>
+    public static int? CountDisplayResets(long ms)
+    {
+        string q = $"*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
+        var (code, output) = RunHidden("wevtutil", $"qe System \"/q:{q}\" /f:xml /c:100");
+        return code != 0 ? null : CountOccurrences(output, "<Event ");
     }
 
     private (string, string) TdrLog()
     {
-        const string q = "*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= 604800000]]]";
-        var (code, output) = RunHidden("wevtutil", $"qe System \"/q:{q}\" /f:xml /c:100");
-        if (code != 0) return (Check.Aviso, "Não foi possível ler o log de eventos do Windows.");
-        int n = CountOccurrences(output, "<Event ");
+        if (CountDisplayResets(7L * 24 * 3600 * 1000) is not int n)
+            return (Check.Aviso, "Não foi possível ler o log de eventos do Windows.");
         string msg = $"Log de eventos legível; {n} queda(s) do driver de vídeo nos últimos 7 dias.";
         return n > 0 ? (Check.Aviso, msg + " Quedas sem teste em andamento podem indicar instabilidade.") : (Check.Ok, msg);
     }

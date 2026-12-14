@@ -140,6 +140,7 @@ public partial class App : Application
         if (info is null) return "Nenhuma atualização disponível.";
         if (Updater.CurrentExe() is null) return "Só dá para atualizar o PerfilCerto-v1.exe publicado.";
         if (Profiles.Switching) return "Espere a troca de perfil terminar.";
+        if (Optimizing || Diagnosing) return "Espere a otimização ou o diagnóstico terminar.";
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
@@ -184,7 +185,7 @@ public partial class App : Application
     /// <summary>Diagnóstico em segundo plano. onCheck chega na thread da janela.</summary>
     public async Task<DiagnosticReport?> RunDiagnostic(Action<Check> onCheck)
     {
-        if (Diagnosing) return null;
+        if (Diagnosing || Optimizing) return null;
         Diagnosing = true;
         try
         {
@@ -200,6 +201,12 @@ public partial class App : Application
     /// <summary>Troca de perfil em segundo plano; a janela e o ícone acompanham.</summary>
     public Task<SwitchResult> SwitchProfile(string name)
     {
+        if (Optimizing)
+        {
+            const string wait = "A otimização da GPU está rodando: o perfil não foi trocado. Espere terminar ou cancele na aba Otimizar.";
+            Tray.Notify("Otimização em andamento", wait);
+            return Task.FromResult(new SwitchResult(name, 0, new System.Collections.Generic.List<string> { wait }));
+        }
         Window?.OnSwitchStarted(name);
         Tray.Refresh(switching: true);
         return Task.Run(() =>
@@ -239,9 +246,52 @@ public partial class App : Application
         Window.Activate();
     }
 
+    // -- otimização ---------------------------------------------------------------
+    public bool Optimizing { get; private set; }
+    private CancellationTokenSource? _optCts;
+    private Task<OptimizeOutcome>? _optTask;
+
+    /// <summary>Otimização da GPU numa thread própria (20 a 60 min). Os avisos chegam na thread da janela.</summary>
+    public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress)
+    {
+        if (Optimizing || Diagnosing || Profiles.Switching) return null;
+        Optimizing = true;
+        _optCts = new CancellationTokenSource();
+        var token = _optCts.Token;
+        string? before = Config.Load().ActiveProfile;
+        OptimizeOutcome result;
+        try
+        {
+            _optTask = Task.Factory.StartNew(() => Profiles.Exclusive(() => Optimizer.Run(fast, _asus, _gpu!, Version,
+                    m => Dispatcher.BeginInvoke(new Action(() => onLog(m))),
+                    p => Dispatcher.BeginInvoke(new Action(() => onProgress(p))), token)),
+                token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            result = await _optTask;
+        }
+        finally
+        {
+            Optimizing = false;
+        }
+        Log.Info($"Otimização: {result.Result}. {result.Message}");
+        // Perfis novos: ativa o Equilibrado. Senão: volta o perfil de antes (o teste deixou a GPU no padrão e a ASUS no Turbo).
+        string? apply = result.ProfilesSaved ? ProfileNames.Equilibrado : before;
+        if (apply is not null) await SwitchProfile(apply);
+        if (Window is null || !Window.IsVisible)
+            Tray.Notify("Otimização terminada", result.Message);
+        return result;
+    }
+
+    public void CancelOptimization() => _optCts?.Cancel();
+
     public void ExitApp()
     {
         Log.Info("Encerrando: 'Sair' no menu do ícone");
+        if (_optTask is { IsCompleted: false })
+        {
+            // Nunca sair com um offset de teste aplicado: cancela e espera a GPU voltar ao padrão.
+            _optCts?.Cancel();
+            _optTask.Wait(TimeSpan.FromSeconds(30));
+        }
         Window?.CloseForReal();
         Tray.Dispose();
         Sensors.Dispose();

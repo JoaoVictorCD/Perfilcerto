@@ -19,10 +19,16 @@ instância única, para não brigarem pelo hardware).
   da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
-- Diagnóstico (aba 03): 26 verificações em uns 15 s, com 8 s de carga na CPU.
+- Otimização da GPU (aba 03): o mesmo algoritmo e o mesmo teste CUDA (kernels PTX
+  idênticos) da versão Python: clock de fábrica, núcleo de 15 em 15 MHz até
+  +300, memória de 100 em 100 até +1000, 2 passos de margem, confirmação longa
+  e varredura de eficiência em 7 limites de clock para o Economia e o
+  Equilibrado. Retoma de onde parou depois de um travamento (`checkpoint.json`
+  compartilhado). A parte da CPU dos perfis fica como estava.
+- Diagnóstico (aba 04): 26 verificações em uns 15 s, com 8 s de carga na CPU.
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
-  O que não dá para testar agora (o teste CUDA, que ainda não existe aqui, ou
-  a placa desligada no modo Eco) mantém o resultado do diagnóstico anterior.
+  Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o
+  resultado do diagnóstico anterior.
 - Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
   bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
@@ -30,7 +36,8 @@ instância única, para não brigarem pelo hardware).
 
 ## O que ainda fica na versão Python (0.5.4)
 
-Otimização, pontuação (com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
+Curva da CPU (modo da ASUS do Equilibrado) e validação da CPU, pontuação
+(com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 
 ## Baixar
 

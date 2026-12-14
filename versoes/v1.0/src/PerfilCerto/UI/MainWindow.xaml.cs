@@ -51,8 +51,8 @@ public partial class MainWindow : Window
             $"PerfilCerto {App.Version}: prévia da versão nativa em C#, com janela WPF e ícone na bandeja.\n\n" +
             "Já funciona: monitor, diagnóstico, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
             "A troca de perfil fala direto com o Windows, a BIOS e o driver, sem abrir nenhum programa.\n\n" +
-            "Diagnóstico: já na v1.0 (aba 03).\n\n" +
-            "Ainda na versão Python (0.5.4): otimização, pontuação e edição do perfil Manual. " +
+            "Otimização da GPU e diagnóstico: já na v1.0 (abas 03 e 04).\n\n" +
+            "Ainda na versão Python (0.5.4): curva da CPU, pontuação e edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
             "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
         _timer.Tick += async (_, _) => await Tick();
@@ -105,11 +105,170 @@ public partial class MainWindow : Window
         if (PageMonitor is null) return;   // ainda montando a janela
         PageMonitor.Visibility = NavMonitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageProfiles.Visibility = NavProfiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageOpt.Visibility = NavOpt.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageDiag.Visibility = NavDiag.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavOpt.IsChecked == true && !_app.Optimizing) RefreshOptimizeIntro();
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavDiag.IsChecked == true && !_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast());
         if (NavAbout.IsChecked == true) RefreshStartup();
         if (NavProfiles.IsChecked == true) RefreshProfiles();
+    }
+
+    // -- otimização ---------------------------------------------------------------
+    private string? _optFolder;
+    private DateTime _optStart;
+    private string _optStatus = "";
+    private readonly DispatcherTimer _optClock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool _optHeader, _pointsHeader;
+
+    private void RefreshOptimizeIntro()
+    {
+        var cp = new Checkpoint(Checkpoint.DefaultPath);
+        var last = Optimizer.LoadLast();
+        _optFolder = last?.Folder;
+        BtnOptTxt.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        if (cp.InProgress)
+            OptStatus.Text = "Uma otimização anterior não terminou: ao iniciar, ela continua de onde parou.";
+        else if (last is not null)
+            OptStatus.Text = $"Última otimização: {last.When}, versão {last.Version}. Resultado: {last.Result}. {last.Message}";
+        else
+            OptStatus.Text = "Nenhuma otimização rodada ainda.";
+    }
+
+    private async void Opt_Click(object sender, RoutedEventArgs e)
+    {
+        bool fast = OptFast.IsChecked == true;
+        var answer = MessageBox.Show(this,
+            $"A otimização {(fast ? "rápida leva uns 25" : "completa leva uns 45")} minutos com a placa de vídeo em carga total.\n\n" +
+            "Deixe o notebook na tomada e não use jogos nem vídeos enquanto isso. A tela pode piscar se o driver reiniciar: " +
+            "é esperado e o programa trata sozinho. Dá para cancelar a qualquer momento.\n\nComeçar agora?",
+            "PerfilCerto - otimização", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        BtnOpt.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = false;
+        BtnOptCancel.Visibility = Visibility.Visible;
+        BtnOptCancel.IsEnabled = true;
+        BtnOptTxt.Visibility = Visibility.Collapsed;
+        OptRows.Children.Clear();
+        OptPoints.Children.Clear();
+        _optHeader = _pointsHeader = false;
+        OptStepsBox.Visibility = OptPointsBox.Visibility = Visibility.Collapsed;
+        OptLogBox.Visibility = Visibility.Visible;
+        OptLog.Clear();
+        _optStart = DateTime.Now;
+        _optStatus = "Começando...";
+        _optClock.Tick -= OptClockTick;
+        _optClock.Tick += OptClockTick;
+        _optClock.Start();
+        OptClockTick(null, EventArgs.Empty);
+        try
+        {
+            var r = await _app.RunOptimization(fast, AppendOptLog, OnOptProgress);
+            if (r is null)
+            {
+                OptStatus.Text = "Não deu para começar: espere a troca de perfil ou o diagnóstico terminar.";
+                return;
+            }
+            _optFolder = r.Folder;
+            BtnOptTxt.Visibility = Visibility.Visible;
+            OptStatus.Text = (r.Result switch
+            {
+                "ok" => "Pronto. ",
+                "cancelado" => "Cancelado. ",
+                "temperatura" => "Terminou no limite de temperatura. ",
+                "instavel-de-fabrica" => "A placa falhou sem nenhum ajuste. ",
+                _ => "",
+            }) + r.Message + (r.ProfilesSaved ? " Perfil Equilibrado ativado." : "");
+            RefreshProfiles();
+        }
+        finally
+        {
+            _optClock.Stop();
+            BtnOpt.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = true;
+            BtnOptCancel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void OptClockTick(object? sender, EventArgs e)
+    {
+        var t = DateTime.Now - _optStart;
+        OptStatus.Text = $"{_optStatus}   ·   {(int)t.TotalMinutes:00}:{t.Seconds:00} decorridos";
+    }
+
+    private void OptCancel_Click(object sender, RoutedEventArgs e)
+    {
+        BtnOptCancel.IsEnabled = false;
+        _optStatus = "Cancelando: terminando o passo atual e voltando a GPU ao padrão...";
+        _app.CancelOptimization();
+    }
+
+    private void OptTxt_Click(object sender, RoutedEventArgs e)
+    {
+        string? file = _optFolder is null ? null : System.IO.Path.Combine(_optFolder, "relatorio.txt");
+        if (file is not null && System.IO.File.Exists(file))
+            Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+    }
+
+    private void AppendOptLog(string line)
+    {
+        OptLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {line}\n");
+        if (OptLog.LineCount > 600) OptLog.Text = OptLog.Text[(OptLog.Text.Length / 3)..];
+        OptLog.ScrollToEnd();
+    }
+
+    private void OnOptProgress(OptimizeProgress p)
+    {
+        if (p.Status != "") _optStatus = p.Status;
+        if (p.Step is TuneStep s)
+        {
+            OptStepsBox.Visibility = Visibility.Visible;
+            if (!_optHeader)
+            {
+                OptRows.Children.Add(TableRow(true, "FASE", "NÚCLEO", "MEMÓRIA", "TEMP.", "CONSUMO", "CLOCK", "BANDA", "RESULTADO"));
+                _optHeader = true;
+            }
+            OptRows.Children.Add(TableRow(false, Optimizer.PhaseName(s.Phase), $"+{s.Core}", $"+{s.Mem}", $"{s.MaxGpuTemp} °C",
+                $"{s.AvgPowerW:0} W", $"{s.MaxCoreMhz} MHz", s.BandwidthGbps is double b ? $"{b:0} GB/s" : "—",
+                s.Ok ? "OK" : $"FALHOU ({s.Reason})", s.Ok ? "Ok" : "Bad"));
+        }
+        if (p.Point is SweepPoint pt)
+        {
+            OptPointsBox.Visibility = Visibility.Visible;
+            if (!_pointsHeader)
+            {
+                OptPoints.Children.Add(TableRow(true, "LIMITE", "CLOCK", "DESEMPENHO", "CONSUMO", "TEMP.", "", "", "RESULTADO"));
+                _pointsHeader = true;
+            }
+            OptPoints.Children.Add(TableRow(false, pt.Cap > 0 ? $"{pt.Cap} MHz" : "sem limite", $"{pt.Clock} MHz",
+                $"{pt.Rate:0.0} rodadas/s", $"{pt.Watts:0.0} W", $"{pt.Temp} °C", "", "",
+                pt.Ok ? "OK" : $"FALHOU ({pt.Reason})", pt.Ok ? "Ok" : "Bad"));
+        }
+        OptClockTick(null, EventArgs.Empty);
+    }
+
+    private Border TableRow(bool header, string c1, string c2, string c3, string c4, string c5, string c6, string c7, string c8,
+                            string resultBrush = "Text")
+    {
+        var g = new Grid();
+        foreach (double w in new[] { 1.3, 0.8, 0.8, 0.7, 0.8, 0.9, 0.9, 1.4 })
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
+        string[] cells = { c1, c2, c3, c4, c5, c6, c7, c8 };
+        for (int i = 0; i < cells.Length; i++)
+        {
+            var tb = new TextBlock
+            {
+                Text = cells[i], FontSize = header ? 10 : 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontFamily = (FontFamily)FindResource(header || i == 0 ? "Sans" : "Mono"),
+                Foreground = (Brush)FindResource(header ? "Faint" : i == 7 ? resultBrush : i == 0 ? "Text" : "Dim"),
+            };
+            Grid.SetColumn(tb, i);
+            g.Children.Add(tb);
+        }
+        return new Border
+        {
+            BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0),
+            Padding = new Thickness(12, 5, 12, 5), Child = g,
+        };
     }
 
     // -- diagnóstico ------------------------------------------------------------
@@ -185,6 +344,11 @@ public partial class MainWindow : Window
 
     private async void Diag_Click(object sender, RoutedEventArgs e)
     {
+        if (_app.Optimizing)
+        {
+            DiagSummary.Text = "A otimização está rodando: rode o diagnóstico depois que ela terminar.";
+            return;
+        }
         BtnDiag.IsEnabled = false;
         BtnDiagTxt.Visibility = Visibility.Collapsed;
         DiagCapsBox.Visibility = Visibility.Collapsed;
