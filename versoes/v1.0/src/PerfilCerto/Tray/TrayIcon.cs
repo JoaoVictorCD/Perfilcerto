@@ -84,6 +84,9 @@ public sealed class TrayIcon : IDisposable
                              msg.Length > 250 ? msg[..250] + "…" : msg, ToolTipIcon.Warning);
     }
 
+    public void Notify(string title, string text) =>
+        _icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
+
     public void Dispose()
     {
         _icon.Visible = false;

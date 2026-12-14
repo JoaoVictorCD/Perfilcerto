@@ -24,6 +24,8 @@
                         VerticalAlignment="Center">
                     <TextBlock x:Name="ChipProfile" FontSize="11" Foreground="{StaticResource Dim}" />
                 </Border>
+                <Button x:Name="ChipUpdate" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="10,5" Margin="0,0,10,0"
+                        VerticalAlignment="Center" Visibility="Collapsed" Click="ChipUpdate_Click" />
             </DockPanel>
         </Border>
 
@@ -124,6 +126,28 @@
                     <!-- 03 Sobre -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="ATUALIZAÇÕES" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock x:Name="UpdateStatusText" Style="{StaticResource Note}" Foreground="{StaticResource Text}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <Button x:Name="BtnUpdate" Style="{StaticResource Btn}" Visibility="Collapsed" Margin="0,0,10,0" Click="Update_Click" />
+                                        <Button x:Name="BtnCheck" Style="{StaticResource Btn}" Content="VERIFICAR AGORA" Click="Check_Click" />
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource Label}" Text="Chave de leitura do GitHub (o repositório é privado)" Margin="0,16,0,4" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <PasswordBox x:Name="TokenBox" Width="380" Background="{StaticResource Panel2}" Foreground="{StaticResource Text}"
+                                                     BorderBrush="{StaticResource Line2}" Padding="6,5" FontFamily="{StaticResource Mono}" />
+                                        <Button Style="{StaticResource Btn}" Content="SALVAR CHAVE" Margin="10,0,0,0" Click="SaveToken_Click" />
+                                        <Button Style="{StaticResource Btn}" Content="APAGAR" Margin="10,0,0,0" Click="DeleteToken_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="TokenState" Style="{StaticResource Note}" Margin="0,6,0,0" />
+                                    <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
+                                               Text="Como criar: GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Em Repository access, escolha só o Perfilcerto; em Permissions > Contents, Read-only. A chave fica só neste PC, criptografada pelo Windows, e nunca vai dentro do programa. Se o repositório virar público, ela não é mais necessária." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="AboutText" Style="{StaticResource Note}" Foreground="{StaticResource Text}" />

@@ -32,6 +32,9 @@ public partial class App : Application
     public TrayIcon Tray { get; private set; } = null!;
     public MainWindow? Window { get; private set; }
     public bool HasAsus => _asus is not null;
+    public UpdateInfo? AvailableUpdate { get; private set; }
+    public string UpdateStatus { get; private set; } = "Ainda não verificado.";
+    private string? _notifiedVersion;
 
     public static string Version =>
         Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0";
@@ -74,7 +77,9 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(new Action(ShowMainWindow));
         }) { IsBackground = true, Name = "mostrar-janela" }.Start();
 
-        Log.Info($"PerfilCerto {Version} (C#) iniciado{(trayOnly ? " na bandeja" : "")}");
+        Updater.CleanupOld();
+        Log.Info($"PerfilCerto {Version} (C#) iniciado{(trayOnly ? " na bandeja" : "")}"
+                 + (e.Args.Contains("--atualizado") ? " (acabou de ser atualizado)" : ""));
         _asus = AsusAcpi.TryOpen();
         _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
         Profiles = new ProfileService(_asus, _gpu);
@@ -87,6 +92,72 @@ public partial class App : Application
         string? active = Config.Load().ActiveProfile;
         if (active is not null)
             _ = SwitchProfile(active);
+
+        // Procura atualização 20 s depois de abrir e depois a cada 6 horas (só procura; baixar é com o usuário).
+        var updates = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+        updates.Tick += async (_, _) => await CheckForUpdates();
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            await CheckForUpdates();
+            updates.Start();
+        }));
+    }
+
+    /// <summary>Consulta as Releases. Não baixa nada.</summary>
+    public async Task CheckForUpdates()
+    {
+        try
+        {
+            AvailableUpdate = await Updater.CheckAsync(Version);
+            UpdateStatus = AvailableUpdate is null
+                ? $"Você está na versão mais nova ({Version}). Verificado às {DateTime.Now:HH:mm}."
+                : $"Versão {AvailableUpdate.Version} disponível.";
+            if (AvailableUpdate is not null && AvailableUpdate.Version != _notifiedVersion)
+            {
+                _notifiedVersion = AvailableUpdate.Version;
+                Log.Info($"Atualização disponível: {AvailableUpdate.Version}");
+                Tray.Notify($"Versão {AvailableUpdate.Version} disponível",
+                            "Abra o PerfilCerto, aba Sobre, e clique em Atualizar.");
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = ex is System.Net.Http.HttpRequestException ? ex.Message : $"Não foi possível verificar ({ex.Message}).";
+        }
+        Window?.RefreshUpdate();
+    }
+
+    /// <summary>Baixa, confere o SHA-256, troca o .exe e reabre na versão nova.</summary>
+    public async Task<string?> InstallUpdate(IProgress<double> progress)
+    {
+        var info = AvailableUpdate;
+        if (info is null) return "Nenhuma atualização disponível.";
+        if (Updater.CurrentExe() is null) return "Só dá para atualizar o PerfilCerto-v1.exe publicado.";
+        if (Profiles.Switching) return "Espere a troca de perfil terminar.";
+        try
+        {
+            Log.Info($"Baixando a versão {info.Version}");
+            string file = await Updater.DownloadAsync(info, progress);
+            string exe = Updater.Install(file);
+            Log.Info($"Instalada a versão {info.Version}; reabrindo");
+            Window?.CloseForReal();
+            Tray.Dispose();
+            _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
+            _mutex?.Dispose();
+            _mutex = null;
+            Updater.StartNew(exe);
+            Sensors.Dispose();
+            _gpu?.Dispose();
+            _asus?.Dispose();
+            Shutdown();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Atualização falhou", ex);
+            return $"A atualização falhou: {ex.Message}";
+        }
     }
 
     /// <summary>Troca de perfil em segundo plano; a janela e o ícone acompanham.</summary>

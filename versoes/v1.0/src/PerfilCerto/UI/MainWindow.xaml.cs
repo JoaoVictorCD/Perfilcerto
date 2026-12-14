@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             if (WindowState == WindowState.Minimized) Hide();   // minimizar = ir para o ícone
         };
         RefreshProfiles();
+        RefreshUpdate();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -105,6 +106,55 @@ public partial class MainWindow : Window
         PageProfiles.Visibility = NavProfiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavProfiles.IsChecked == true) RefreshProfiles();
+    }
+
+    // -- atualizações -----------------------------------------------------------
+    public void RefreshUpdate()
+    {
+        var info = _app.AvailableUpdate;
+        UpdateStatusText.Text = $"Versão instalada: {App.Version}. {_app.UpdateStatus}";
+        BtnUpdate.Visibility = info is null ? Visibility.Collapsed : Visibility.Visible;
+        BtnUpdate.Content = info is null ? "" : $"ATUALIZAR PARA {info.Version}";
+        ChipUpdate.Visibility = BtnUpdate.Visibility;
+        ChipUpdate.Content = info is null ? "" : $"VERSÃO {info.Version} DISPONÍVEL";
+        TokenState.Text = Updater.HasToken ? "Chave salva neste PC." : "Nenhuma chave salva.";
+    }
+
+    private void ChipUpdate_Click(object sender, RoutedEventArgs e) => NavAbout.IsChecked = true;
+
+    private async void Check_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheck.IsEnabled = false;
+        UpdateStatusText.Text = "Verificando...";
+        await _app.CheckForUpdates();
+        BtnCheck.IsEnabled = true;
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        BtnUpdate.IsEnabled = BtnCheck.IsEnabled = false;
+        var progress = new Progress<double>(f => UpdateStatusText.Text = $"Baixando... {f:P0}");
+        string? error = await _app.InstallUpdate(progress);
+        if (error is not null)
+        {
+            UpdateStatusText.Text = error;
+            BtnUpdate.IsEnabled = BtnCheck.IsEnabled = true;
+        }
+    }
+
+    private async void SaveToken_Click(object sender, RoutedEventArgs e)
+    {
+        Updater.SaveToken(TokenBox.Password);
+        TokenBox.Clear();
+        RefreshUpdate();
+        UpdateStatusText.Text = "Chave salva. Verificando...";
+        await _app.CheckForUpdates();
+    }
+
+    private void DeleteToken_Click(object sender, RoutedEventArgs e)
+    {
+        Updater.DeleteToken();
+        RefreshUpdate();
     }
 
     private void OpenData_Click(object sender, RoutedEventArgs e) =>

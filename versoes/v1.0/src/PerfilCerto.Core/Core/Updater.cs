@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace PerfilCerto.Core;
+
+/// <summary>Uma versão nova encontrada nas Releases do GitHub.</summary>
+public sealed record UpdateInfo(string Version, string Tag, long ExeAssetId, long? ShaAssetId, long SizeBytes, string Url);
+
+/// <summary>
+/// Atualização automática pela página de Releases do GitHub.
+///
+/// Enquanto o repositório for privado, o GitHub só mostra as Releases para quem
+/// tem acesso. Por isso o PerfilCerto usa uma chave de leitura (token) que o
+/// próprio usuário cria e cola na aba Sobre. A chave fica só neste PC,
+/// criptografada pelo Windows (DPAPI, presa à conta do usuário), e nunca vai
+/// dentro do .exe. Se o repositório virar público, a chave deixa de ser
+/// necessária e nada mais muda.
+///
+/// Segurança do download: só por HTTPS, do próprio GitHub, e o .exe só é
+/// instalado se o SHA-256 bater com o publicado na mesma versão. Nada é baixado
+/// sem o usuário clicar em "Atualizar".
+/// </summary>
+public static class Updater
+{
+    public const string Repo = "JoaoVictorCD/Perfilcerto";
+    public const string ExeAsset = "PerfilCerto-v1.exe";
+    public const string TagPrefix = "v1.";
+    private static string TokenFile => Path.Combine(Paths.DataDir, "github-chave.bin");
+
+    // -- chave de leitura ------------------------------------------------------------
+    public static bool HasToken => File.Exists(TokenFile);
+
+    public static void SaveToken(string token)
+    {
+        token = token.Trim();
+        if (token.Length == 0) { DeleteToken(); return; }
+        byte[] data = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(TokenFile, data);
+    }
+
+    public static void DeleteToken()
+    {
+        if (File.Exists(TokenFile)) File.Delete(TokenFile);
+    }
+
+    private static string? LoadToken()
+    {
+        try
+        {
+            return File.Exists(TokenFile)
+                ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(TokenFile), null, DataProtectionScope.CurrentUser))
+                : null;
+        }
+        catch (CryptographicException) { return null; }   // chave de outra conta do Windows
+    }
+
+    private static HttpClient Client()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        c.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PerfilCerto", "1.0"));
+        c.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
+        string? token = LoadToken();
+        if (token is not null)
+            c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return c;
+    }
+
+    // -- versões -------------------------------------------------------------------
+    /// <summary>Compara versões como "1.0.0-alpha.2" (positivo = a é mais nova).
+    /// Uma versão sem sufixo é mais nova que as "-alpha"/"-beta" do mesmo número.</summary>
+    public static int Compare(string a, string b)
+    {
+        static (int[] Nums, string[] Pre) Parse(string v)
+        {
+            v = v.TrimStart('v', 'V').Split('+')[0];
+            string[] parts = v.Split('-', 2);
+            int[] nums = parts[0].Split('.').Select(x => int.TryParse(x, out int n) ? n : 0).ToArray();
+            return (nums, parts.Length > 1 ? parts[1].Split('.') : Array.Empty<string>());
+        }
+        var (na, pa) = Parse(a);
+        var (nb, pb) = Parse(b);
+        for (int i = 0; i < Math.Max(na.Length, nb.Length); i++)
+        {
+            int x = i < na.Length ? na[i] : 0, y = i < nb.Length ? nb[i] : 0;
+            if (x != y) return x.CompareTo(y);
+        }
+        if (pa.Length == 0 || pb.Length == 0) return pb.Length.CompareTo(pa.Length);
+        for (int i = 0; i < Math.Min(pa.Length, pb.Length); i++)
+        {
+            bool ia = int.TryParse(pa[i], out int xa), ib = int.TryParse(pb[i], out int xb);
+            int c = ia && ib ? xa.CompareTo(xb) : string.CompareOrdinal(pa[i], pb[i]);
+            if (c != 0) return c;
+        }
+        return pa.Length.CompareTo(pb.Length);
+    }
+
+    /// <summary>A versão mais nova da v1 nas Releases, se for mais nova que a atual. Lança
+    /// HttpRequestException com a explicação quando não dá para consultar.</summary>
+    public static async Task<UpdateInfo?> CheckAsync(string current, CancellationToken ct = default)
+    {
+        using var c = Client();
+        c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using var resp = await c.GetAsync($"https://api.github.com/repos/{Repo}/releases?per_page=30", ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+            throw new HttpRequestException(HasToken
+                ? "O GitHub não aceitou a chave (vencida, apagada ou sem acesso ao repositório)."
+                : "O repositório é privado: cole uma chave de leitura do GitHub para receber atualizações.");
+        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            throw new HttpRequestException("A chave do GitHub é inválida ou venceu. Crie outra e cole de novo.");
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        UpdateInfo? best = null;
+        foreach (var rel in doc.RootElement.EnumerateArray())
+        {
+            string tag = rel.GetProperty("tag_name").GetString() ?? "";
+            if (!tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase) || rel.GetProperty("draft").GetBoolean())
+                continue;
+            long? exeId = null, shaId = null;
+            long size = 0;
+            foreach (var asset in rel.GetProperty("assets").EnumerateArray())
+            {
+                string name = asset.GetProperty("name").GetString() ?? "";
+                if (name.Equals(ExeAsset, StringComparison.OrdinalIgnoreCase))
+                {
+                    exeId = asset.GetProperty("id").GetInt64();
+                    size = asset.GetProperty("size").GetInt64();
+                }
+                else if (name.Equals(ExeAsset + ".sha256.txt", StringComparison.OrdinalIgnoreCase))
+                    shaId = asset.GetProperty("id").GetInt64();
+            }
+            if (exeId is null) continue;
+            string version = tag.TrimStart('v', 'V');
+            if (best is null || Compare(version, best.Version) > 0)
+                best = new UpdateInfo(version, tag, exeId.Value, shaId, size, rel.GetProperty("html_url").GetString() ?? "");
+        }
+        return best is not null && Compare(best.Version, current) > 0 ? best : null;
+    }
+
+    private static async Task<byte[]> DownloadAsset(HttpClient c, long id, IProgress<double>? progress, long total, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{id}");
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
+        // O GitHub redireciona para o armazenamento dele; o HttpClient não repassa a chave no redirecionamento.
+        using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        resp.EnsureSuccessStatusCode();
+        await using var s = await resp.Content.ReadAsStreamAsync(ct);
+        using var ms = new MemoryStream();
+        var buf = new byte[81920];
+        int n;
+        while ((n = await s.ReadAsync(buf, ct)) > 0)
+        {
+            ms.Write(buf, 0, n);
+            if (total > 0) progress?.Report((double)ms.Length / total);
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>Baixa o .exe novo e confere o SHA-256. Devolve o caminho do arquivo baixado.</summary>
+    public static async Task<string> DownloadAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (info.ShaAssetId is null)
+            throw new InvalidOperationException("Esta versão não publicou o SHA-256: por segurança, não será instalada.");
+        using var c = Client();
+        byte[] shaFile = await DownloadAsset(c, info.ShaAssetId.Value, null, 0, ct);
+        string expected = ExtractHash(shaFile);
+        byte[] exe = await DownloadAsset(c, info.ExeAssetId, progress, info.SizeBytes, ct);
+        string actual = Convert.ToHexString(SHA256.HashData(exe));
+        if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O arquivo baixado não confere com o SHA-256 publicado: a atualização foi cancelada.");
+        string dir = Path.Combine(Path.GetTempPath(), "PerfilCerto-atualizacao");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, ExeAsset);
+        await File.WriteAllBytesAsync(path, exe, ct);
+        return path;
+    }
+
+    /// <summary>Os 64 dígitos hexadecimais do arquivo .sha256.txt (aceita UTF-8 ou UTF-16, com ou sem BOM).</summary>
+    public static string ExtractHash(byte[] file)
+    {
+        string text = file.Length >= 2 && file[0] == 0xFF && file[1] == 0xFE
+            ? Encoding.Unicode.GetString(file, 2, file.Length - 2)
+            : Encoding.UTF8.GetString(file);
+        var hex = new StringBuilder();
+        foreach (char ch in text)
+        {
+            if (Uri.IsHexDigit(ch)) hex.Append(ch);
+            else if (hex.Length > 0 && hex.Length < 64) hex.Clear();
+            if (hex.Length == 64) break;
+        }
+        if (hex.Length != 64) throw new InvalidOperationException("O arquivo de SHA-256 da versão nova está ilegível.");
+        return hex.ToString().ToUpperInvariant();
+    }
+
+    /// <summary>O .exe em execução, se o programa estiver rodando como o .exe publicado.</summary>
+    public static string? CurrentExe()
+    {
+        string? path = Environment.ProcessPath;
+        return path is not null && Path.GetFileName(path).StartsWith("PerfilCerto", StringComparison.OrdinalIgnoreCase)
+               && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path : null;
+    }
+
+    /// <summary>Troca o .exe em execução pelo baixado (o Windows deixa renomear um .exe aberto).
+    /// Quem chama deve, em seguida, abrir o novo e fechar este.</summary>
+    public static string Install(string downloaded)
+    {
+        string exe = CurrentExe() ?? throw new InvalidOperationException("Só dá para atualizar o PerfilCerto-v1.exe publicado.");
+        string old = exe + ".old";
+        if (File.Exists(old)) File.Delete(old);
+        File.Move(exe, old);
+        try
+        {
+            File.Move(downloaded, exe);
+        }
+        catch
+        {
+            File.Move(old, exe);          // volta como estava
+            throw;
+        }
+        return exe;
+    }
+
+    /// <summary>Na abertura: apaga o .exe antigo que ficou da atualização.</summary>
+    public static void CleanupOld()
+    {
+        string? exe = CurrentExe();
+        if (exe is null) return;
+        try { if (File.Exists(exe + ".old")) File.Delete(exe + ".old"); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    public static void StartNew(string exe) =>
+        Process.Start(new ProcessStartInfo(exe, "--atualizado") { UseShellExecute = true });
+}
