@@ -52,7 +52,7 @@ public partial class MainWindow : Window
             "Já funciona: monitor, diagnóstico, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
             "A troca de perfil fala direto com o Windows, a BIOS e o driver, sem abrir nenhum programa.\n\n" +
             "Diagnóstico: já na v1.0 (aba 03).\n\n" +
-            "Ainda na versão Python (0.5.3): otimização, pontuação e edição do perfil Manual. " +
+            "Ainda na versão Python (0.5.4): otimização, pontuação e edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
             "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
         _timer.Tick += async (_, _) => await Tick();
@@ -108,6 +108,7 @@ public partial class MainWindow : Window
         PageDiag.Visibility = NavDiag.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavDiag.IsChecked == true && !_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast());
+        if (NavAbout.IsChecked == true) RefreshStartup();
         if (NavProfiles.IsChecked == true) RefreshProfiles();
     }
 
@@ -216,6 +217,52 @@ public partial class MainWindow : Window
     {
         if (_diag is not null && System.IO.File.Exists(_diag.TextFile))
             Process.Start(new ProcessStartInfo(_diag.TextFile) { UseShellExecute = true });
+    }
+
+    // -- iniciar com o Windows ----------------------------------------------------
+    private bool _startupOk;
+
+    private void RefreshStartup(string? error = null)
+    {
+        string? self = Environment.ProcessPath;
+        string? cmd = Startup.Command();
+        _startupOk = false;
+        if (cmd is null)
+        {
+            StartupText.Text = "Desligado. Ligado, o PerfilCerto abre na bandeja ao entrar no Windows e aplica o último perfil, " +
+                               "também na bateria e sem pedir confirmação de administrador.";
+            BtnStartup.Content = "LIGAR";
+        }
+        else if (self is not null && Startup.PointsTo(cmd, self))
+        {
+            _startupOk = !Startup.HasBatteryOrTimeLimit();
+            StartupText.Text = _startupOk
+                ? "Ligado: ao entrar no Windows, esta versão abre na bandeja e aplica o último perfil."
+                : "Ligado, mas com os padrões do Windows: não abre na bateria e fecha o programa depois de 3 dias.";
+            BtnStartup.Content = _startupOk ? "DESLIGAR" : "CORRIGIR";
+        }
+        else
+        {
+            StartupText.Text = $"Ligado para outra versão: {cmd}";
+            BtnStartup.Content = "ABRIR ESTA VERSÃO AO ENTRAR NO WINDOWS";
+        }
+        if (error is not null) StartupText.Text += "\n" + error;
+    }
+
+    private void Startup_Click(object sender, RoutedEventArgs e)
+    {
+        string? error = null;
+        if (_startupOk)
+        {
+            Startup.Disable();
+            Log.Info("Iniciar com o Windows: desligado");
+        }
+        else if (Environment.ProcessPath is string self)
+        {
+            error = Startup.Enable(self);
+            Log.Info(error is null ? $"Iniciar com o Windows: ligado ({self})" : $"Iniciar com o Windows falhou: {error}");
+        }
+        RefreshStartup(error);
     }
 
     // -- atualizações -----------------------------------------------------------

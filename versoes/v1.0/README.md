@@ -23,10 +23,12 @@ instância única, para não brigarem pelo hardware).
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   O que não dá para testar agora (o teste CUDA, que ainda não existe aqui, ou
   a placa desligada no modo Eco) mantém o resultado do diagnóstico anterior.
+- Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
+  bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
 
-## O que ainda fica na versão Python (0.5.3)
+## O que ainda fica na versão Python (0.5.4)
 
 Otimização, pontuação (com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 

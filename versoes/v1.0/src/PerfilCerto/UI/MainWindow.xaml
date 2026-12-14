@@ -122,7 +122,7 @@
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="4" />
                         <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
-                                   Text="Nesta prévia da v1.0, a otimização, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.3). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
+                                   Text="Nesta prévia da v1.0, a otimização, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.4). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
                     </StackPanel>
 
                     <!-- 03 Diagnóstico -->
@@ -173,6 +173,15 @@
                                     <TextBlock x:Name="TokenState" Style="{StaticResource Note}" Margin="0,6,0,0" />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
                                                Text="Como criar: GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Em Repository access, escolha só o Perfilcerto; em Permissions > Contents, Read-only. A chave fica só neste PC, criptografada pelo Windows, e nunca vai dentro do programa. Se o repositório virar público, ela não é mais necessária." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="INICIAR COM O WINDOWS" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock x:Name="StartupText" Style="{StaticResource Note}" Foreground="{StaticResource Text}" />
+                                    <Button x:Name="BtnStartup" Style="{StaticResource Btn}" HorizontalAlignment="Left" Margin="0,10,0,0" Click="Startup_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

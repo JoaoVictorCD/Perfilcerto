@@ -302,9 +302,72 @@ def cpu_temperature_c() -> float | None:
 TASK_NAME = "PerfilCerto"
 
 
+def split_command(command: str) -> tuple[str, str]:
+    """'"C:\\x\\a.exe" "b.py" --bandeja' -> ('C:\\x\\a.exe', '"b.py" --bandeja')."""
+    command = command.strip()
+    if command.startswith('"'):
+        end = command.index('"', 1)
+        return command[1:end], command[end + 1:].strip()
+    exe, _, args = command.partition(" ")
+    return exe, args.strip()
+
+
+def startup_task_xml(command: str, user: str) -> str:
+    """Tarefa de inicialização para notebook. O padrão do schtasks /sc onlogon não
+    abre o programa na bateria e o encerra depois de 3 dias ligado."""
+    from xml.sax.saxutils import escape
+    exe, args = split_command(command)
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>PerfilCerto: aplica o último perfil e mostra o ícone perto do relógio ao entrar no Windows.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{escape(user)}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{escape(user)}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{escape(exe)}</Command>
+      <Arguments>{escape(args)}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
 def install_startup(command: str) -> None:
-    _run(["schtasks", "/create", "/tn", TASK_NAME, "/tr", command,
-          "/sc", "onlogon", "/rl", "highest", "/f"])
+    import os
+    import tempfile
+    user = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}".lstrip("\\")
+    path = os.path.join(tempfile.gettempdir(), "PerfilCerto-tarefa.xml")
+    with open(path, "w", encoding="utf-16") as f:
+        f.write(startup_task_xml(command, user))
+    try:
+        _run(["schtasks", "/create", "/tn", TASK_NAME, "/xml", path, "/f"])
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def startup_installed() -> bool:

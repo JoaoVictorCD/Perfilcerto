@@ -481,17 +481,16 @@ public sealed class Diagnostics
 
     private (string, string) Startup()
     {
-        var (code, output) = RunHidden("schtasks", "/query /tn PerfilCerto /fo LIST /v");
-        if (code != 0)
-            return (Check.Ok, "Inicialização com o Windows desligada (a v1.0 ainda não cria a tarefa; a versão Python cria).");
-        string? cmd = output.Split('\n').Select(l => l.Trim())
-            .FirstOrDefault(l => l.Contains(".exe", StringComparison.OrdinalIgnoreCase) || l.Contains("run.py", StringComparison.OrdinalIgnoreCase));
-        string target = cmd is null ? "" : cmd[(cmd.IndexOf(':') + 1)..].Trim();
+        string? cmd = Hardware.Startup.Command();
+        if (cmd is null)
+            return (Check.Ok, "Inicialização com o Windows desligada (dá para ligar na aba Sobre).");
         string? self = Environment.ProcessPath;
-        if (self is not null && target.Contains(Path.GetFileName(self), StringComparison.OrdinalIgnoreCase))
-            return (Check.Ok, "Inicialização com o Windows ativa e apontando para esta versão.");
-        return (Check.Aviso, $"Ao entrar no Windows abre outra versão ({target}). " +
-                             "Para usar esta, desmarque a inicialização na versão Python.");
+        if (self is null || !Hardware.Startup.PointsTo(cmd, self))
+            return (Check.Aviso, $"Ao entrar no Windows abre outra versão ({cmd}). Para abrir esta, use a aba Sobre.");
+        return Hardware.Startup.HasBatteryOrTimeLimit()
+            ? (Check.Aviso, "A tarefa de inicialização foi criada com os padrões do Windows: não abre na bateria e fecha o programa " +
+                            "depois de 3 dias. Desligue e ligue de novo na aba Sobre para corrigir.")
+            : (Check.Ok, "Ao entrar no Windows, abre esta versão na bandeja (também na bateria).");
     }
 
     // -- capacidades ---------------------------------------------------------------

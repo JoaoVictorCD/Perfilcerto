@@ -146,6 +146,20 @@ public static class Updater
         return best is not null && Compare(best.Version, current) > 0 ? best : null;
     }
 
+    /// <summary>Falha de rede (sem internet, Wi-Fi reconectando, tempo esgotado), que vale tentar de novo.</summary>
+    public static bool IsNetwork(Exception ex) =>
+        ex is TaskCanceledException or IOException
+        || ex is HttpRequestException { StatusCode: null } h && h.InnerException is System.Net.Sockets.SocketException or IOException or null;
+
+    /// <summary>A falha em palavras para a janela.</summary>
+    public static string Explain(Exception ex) => ex switch
+    {
+        HttpRequestException { InnerException: System.Net.Sockets.SocketException } =>
+            "Sem conexão com a internet (o GitHub não foi encontrado). Confira o Wi-Fi e tente de novo.",
+        TaskCanceledException => "O GitHub demorou demais para responder. Tente de novo em alguns minutos.",
+        _ => ex.Message,
+    };
+
     private static async Task<byte[]> DownloadAsset(HttpClient c, long id, IProgress<double>? progress, long total, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{id}");

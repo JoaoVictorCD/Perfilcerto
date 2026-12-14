@@ -124,7 +124,9 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            UpdateStatus = ex is System.Net.Http.HttpRequestException ? ex.Message : $"Não foi possível verificar ({ex.Message}).";
+            UpdateStatus = ex is System.Net.Http.HttpRequestException { StatusCode: null, InnerException: not null } || ex is TaskCanceledException
+                ? Updater.Explain(ex)
+                : ex is System.Net.Http.HttpRequestException ? ex.Message : $"Não foi possível verificar ({ex.Message}).";
         }
         string summary = AvailableUpdate is not null ? "" : UpdateStatus.StartsWith("Você está") ? "Verificação de atualização: nenhuma versão mais nova" : $"Verificação de atualização falhou: {UpdateStatus}";
         if (summary != "" && summary != _lastCheckLog) { _lastCheckLog = summary; Log.Info(summary); }
@@ -141,7 +143,21 @@ public partial class App : Application
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
-            string file = await Updater.DownloadAsync(info, progress);
+            string file = "";
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    file = await Updater.DownloadAsync(info, progress);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 3 && Updater.IsNetwork(ex))
+                {
+                    Log.Info($"Download falhou ({ex.Message}); tentando de novo em 10 s ({attempt} de 3)");
+                    progress.Report(0);
+                    await Task.Delay(TimeSpan.FromSeconds(10));
+                }
+            }
             string exe = Updater.Install(file);
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
             Window?.CloseForReal();
@@ -159,7 +175,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Error("Atualização falhou", ex);
-            return $"A atualização falhou: {ex.Message}";
+            return $"A atualização falhou: {Updater.Explain(ex)}";
         }
     }
 

@@ -252,3 +252,35 @@ public class DiagnosticsTests
         Assert.Contains("  sim  bandeja", t);
     }
 }
+
+public class StartupTests
+{
+    [Fact]
+    public void TaskXmlRunsOnBatteryWithoutTimeLimit()
+    {
+        string xml = Startup.Xml(@"C:\a&b\PerfilCerto-v1.exe", @"JOAO\eprcd");
+        Assert.StartsWith("<?xml", xml);
+        Assert.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", xml);
+        Assert.Contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>", xml);
+        Assert.Contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>", xml);
+        Assert.Contains(@"<Command>C:\a&amp;b\PerfilCerto-v1.exe</Command>", xml);
+        Assert.Contains("<Arguments>--bandeja</Arguments>", xml);
+        Assert.True(Startup.PointsTo(@"""C:\Apps\PerfilCerto-v1.exe"" --bandeja", @"c:\apps\perfilcerto-v1.exe"));
+        Assert.False(Startup.PointsTo(@"""C:\Python315\pythonw.exe"" run.py --bandeja", @"C:\Apps\PerfilCerto-v1.exe"));
+        System.Xml.Linq.XDocument.Parse(xml);   // XML válido
+    }
+}
+
+public class UpdaterNetworkTests
+{
+    [Fact]
+    public void NoInternetIsExplainedAndRetried()
+    {
+        var ex = new System.Net.Http.HttpRequestException("Este host não é conhecido.",
+            new System.Net.Sockets.SocketException(11001));
+        Assert.True(Updater.IsNetwork(ex));
+        Assert.StartsWith("Sem conexão com a internet", Updater.Explain(ex));
+        var notFound = new System.Net.Http.HttpRequestException("404", null, System.Net.HttpStatusCode.NotFound);
+        Assert.False(Updater.IsNetwork(notFound));
+    }
+}
