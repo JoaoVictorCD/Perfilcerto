@@ -42,8 +42,10 @@
                                  Content="01   MONITOR" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavProfiles" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="02   PERFIS" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavDiag" Style="{StaticResource NavItem}" GroupName="nav"
+                                 Content="03   DIAGNÓSTICO" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="03   SOBRE" Checked="Nav_Checked" />
+                                 Content="04   SOBRE" Checked="Nav_Checked" />
                 </StackPanel>
             </Border>
 
@@ -120,10 +122,36 @@
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="4" />
                         <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
-                                   Text="Nesta prévia da v1.0, a otimização, o diagnóstico, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.2). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
+                                   Text="Nesta prévia da v1.0, a otimização, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.3). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
                     </StackPanel>
 
-                    <!-- 03 Sobre -->
+                    <!-- 03 Diagnóstico -->
+                    <StackPanel x:Name="PageDiag" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  DIAGNÓSTICO" />
+                        <Border Style="{StaticResource PanelBox}" Padding="14">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Text}"
+                                           Text="Confere quais funções do PerfilCerto funcionam neste notebook. Leva uns 15 segundos (8 deles com a CPU em carga total) e não otimiza nada: só lê, ou regrava o valor que já estava em uso. O resultado libera ou desliga funções, e vale também para a versão Python." />
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button x:Name="BtnDiag" Style="{StaticResource Btn}" Content="RODAR DIAGNÓSTICO" Click="Diag_Click" />
+                                    <Button x:Name="BtnDiagTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
+                                            Visibility="Collapsed" Click="DiagTxt_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="DiagSummary" Style="{StaticResource Note}" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel x:Name="DiagRows" Margin="0,0,0,6" />
+                        </Border>
+                        <Border x:Name="DiagCapsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="FUNÇÕES LIBERADAS NESTE PC" />
+                                <UniformGrid x:Name="DiagCaps" Columns="3" Margin="14,0,14,12" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 04 Sobre -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
                         <Border Style="{StaticResource PanelBox}">

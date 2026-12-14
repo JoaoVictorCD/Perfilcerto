@@ -163,6 +163,24 @@ public partial class App : Application
         }
     }
 
+    public bool Diagnosing { get; private set; }
+
+    /// <summary>Diagnóstico em segundo plano. onCheck chega na thread da janela.</summary>
+    public async Task<DiagnosticReport?> RunDiagnostic(Action<Check> onCheck)
+    {
+        if (Diagnosing) return null;
+        Diagnosing = true;
+        try
+        {
+            return await Task.Run(() => Profiles.Exclusive(() =>
+                new Diagnostics(_asus, _gpu!, Version).Run(c => Dispatcher.BeginInvoke(new Action(() => onCheck(c))))));
+        }
+        finally
+        {
+            Diagnosing = false;
+        }
+    }
+
     /// <summary>Troca de perfil em segundo plano; a janela e o ícone acompanham.</summary>
     public Task<SwitchResult> SwitchProfile(string name)
     {

@@ -51,6 +51,13 @@ public sealed class ProfileService
 
     public bool Switching { get; private set; }
 
+    /// <summary>Roda algo que mexe no hardware sem nenhuma troca de perfil no meio
+    /// (o diagnóstico): uma troca pedida enquanto isso espera terminar.</summary>
+    public T Exclusive<T>(Func<T> work)
+    {
+        lock (_switchGate) return work();
+    }
+
     /// <summary>Aplica um perfil. Uma troca de cada vez (janela e bandeja).</summary>
     public SwitchResult Apply(string name, bool allowEco = true)
     {

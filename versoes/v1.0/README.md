@@ -19,11 +19,16 @@ instância única, para não brigarem pelo hardware).
   da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
+- Diagnóstico (aba 03): 26 verificações em uns 15 s, com 8 s de carga na CPU.
+  Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
+  O que não dá para testar agora (o teste CUDA, que ainda não existe aqui, ou
+  a placa desligada no modo Eco) mantém o resultado do diagnóstico anterior.
+- Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
+  confere o SHA-256 e reabre na versão nova.
 
-## O que ainda fica na versão Python (0.5.2)
+## O que ainda fica na versão Python (0.5.3)
 
-Otimização, diagnóstico, pontuação (com o teste 3D) e edição do perfil
-Manual. As próximas etapas trazem essas partes para cá.
+Otimização, pontuação (com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 
 ## Baixar
 

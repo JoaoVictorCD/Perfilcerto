@@ -49,9 +49,10 @@ public partial class MainWindow : Window
         VersionText.Text = $"// v{App.Version} · C#";
         AboutText.Text =
             $"PerfilCerto {App.Version}: prévia da versão nativa em C#, com janela WPF e ícone na bandeja.\n\n" +
-            "Já funciona: monitor, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
+            "Já funciona: monitor, diagnóstico, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e curvas de ventoinha do Manual. " +
             "A troca de perfil fala direto com o Windows, a BIOS e o driver, sem abrir nenhum programa.\n\n" +
-            "Ainda na versão Python (0.5.2): otimização, diagnóstico, pontuação e edição do perfil Manual. " +
+            "Diagnóstico: já na v1.0 (aba 03).\n\n" +
+            "Ainda na versão Python (0.5.3): otimização, pontuação e edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
             "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
         _timer.Tick += async (_, _) => await Tick();
@@ -104,8 +105,117 @@ public partial class MainWindow : Window
         if (PageMonitor is null) return;   // ainda montando a janela
         PageMonitor.Visibility = NavMonitor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageProfiles.Visibility = NavProfiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageDiag.Visibility = NavDiag.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavDiag.IsChecked == true && !_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast());
         if (NavProfiles.IsChecked == true) RefreshProfiles();
+    }
+
+    // -- diagnóstico ------------------------------------------------------------
+    private DiagnosticReport? _diag;
+    private string? _diagGroup;
+
+    private static readonly (string Key, string Label)[] CapabilityLabels =
+    {
+        ("otimizacao_gpu", "Otimização da GPU"), ("limite_clock_gpu", "Limite de clock da GPU"), ("perfis_cpu", "Perfis de CPU"),
+        ("monitor_cpu", "Monitor da CPU"), ("monitor_gpu", "Monitor da GPU"), ("temperatura_cpu", "Temperatura da CPU"),
+        ("consumo_cpu", "Consumo da CPU"), ("asus_acpi", "Módulo ASUS"), ("asus_modos", "Modos da ASUS"),
+        ("asus_eco_gpu", "Modo Eco da GPU"), ("bandeja", "Ícone na bandeja"), ("inicializacao", "Iniciar com o Windows"),
+    };
+
+    private void ShowDiagnostic(DiagnosticReport? r)
+    {
+        _diag = r;
+        DiagRows.Children.Clear();
+        _diagGroup = null;
+        DiagCaps.Children.Clear();
+        BtnDiagTxt.Visibility = r is null ? Visibility.Collapsed : Visibility.Visible;
+        DiagCapsBox.Visibility = r is { Capabilities.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        if (r is null)
+        {
+            DiagSummary.Text = "Nenhum diagnóstico rodado neste PC ainda.";
+            return;
+        }
+        string when = DateTime.TryParse(r.Started, out var t) ? t.ToString("dd/MM/yyyy HH:mm") : r.Started;
+        DiagSummary.Text = $"Último diagnóstico: {when}, versão {r.Version}. {r.Message}";
+        foreach (var c in r.Checks) AddCheckRow(c);
+        foreach (var (key, label) in CapabilityLabels)
+        {
+            if (!r.Capabilities.TryGetValue(key, out bool on)) continue;
+            var tb = new TextBlock { FontSize = 12, Margin = new Thickness(0, 3, 0, 3) };
+            tb.Inlines.Add(new Run(on ? "■ " : "□ ") { Foreground = (Brush)FindResource(on ? "Ok" : "Faint") });
+            tb.Inlines.Add(new Run(label) { Foreground = (Brush)FindResource(on ? "Text" : "Dim") });
+            DiagCaps.Children.Add(tb);
+        }
+    }
+
+    private void AddCheckRow(Check c)
+    {
+        if (c.Grupo != _diagGroup)
+        {
+            _diagGroup = c.Grupo;
+            DiagRows.Children.Add(new TextBlock
+            {
+                Text = c.Grupo.ToUpperInvariant(), Style = (Style)FindResource("PanelHead"),
+                Margin = new Thickness(12, DiagRows.Children.Count == 0 ? 10 : 16, 12, 4),
+            });
+        }
+        string brush = c.Estado switch { Check.Ok => "Ok", Check.Aviso => "Warn", Check.Falha => "Bad", _ => "Faint" };
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var state = new TextBlock { Text = c.Estado.ToUpperInvariant(), FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11,
+                                    FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource(brush) };
+        var name = new TextBlock { Text = c.Nome, FontSize = 12, Foreground = (Brush)FindResource("Text"), TextWrapping = TextWrapping.Wrap,
+                                   Margin = new Thickness(0, 0, 10, 0) };
+        var detail = new TextBlock { Text = c.Detalhe, FontSize = 12, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap };
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(detail, 2);
+        g.Children.Add(state);
+        g.Children.Add(name);
+        g.Children.Add(detail);
+        DiagRows.Children.Add(new Border
+        {
+            BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(12, 6, 12, 6), Child = g,
+        });
+    }
+
+    private async void Diag_Click(object sender, RoutedEventArgs e)
+    {
+        BtnDiag.IsEnabled = false;
+        BtnDiagTxt.Visibility = Visibility.Collapsed;
+        DiagCapsBox.Visibility = Visibility.Collapsed;
+        DiagRows.Children.Clear();
+        _diagGroup = null;
+        int n = 0;
+        DiagSummary.Text = _app.Profiles.Switching ? "Esperando a troca de perfil terminar..." : $"Rodando... 0 de {Diagnostics.Count}";
+        try
+        {
+            var r = await _app.RunDiagnostic(c =>
+            {
+                AddCheckRow(c);
+                DiagSummary.Text = $"Rodando... {++n} de {Diagnostics.Count}" +
+                                   (c.Nome == "Planos de energia" ? " (agora a CPU fica 8 s em carga total)" : "");
+            });
+            if (r is not null) ShowDiagnostic(r);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Diagnóstico falhou", ex);
+            DiagSummary.Text = $"O diagnóstico parou: {ex.Message}";
+        }
+        finally
+        {
+            BtnDiag.IsEnabled = true;
+        }
+    }
+
+    private void DiagTxt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_diag is not null && System.IO.File.Exists(_diag.TextFile))
+            Process.Start(new ProcessStartInfo(_diag.TextFile) { UseShellExecute = true });
     }
 
     // -- atualizações -----------------------------------------------------------

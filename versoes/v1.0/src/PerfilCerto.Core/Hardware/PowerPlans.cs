@@ -49,6 +49,13 @@ public static class PowerPlans
         return list;
     }
 
+    /// <summary>Lê uma opção do processador (na tomada). null = este Windows não tem a opção.</summary>
+    public static uint? ReadProcessor(Guid scheme, Guid setting)
+    {
+        Guid sub = SubProcessor;
+        return PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, out uint v) == 0 ? v : null;
+    }
+
     public static bool Exists(string guid) => Guid.TryParse(guid, out var g) && All().Contains(g);
 
     /// <summary>Grava uma opção do processador, na tomada e na bateria. false = este Windows não tem a opção.</summary>
@@ -100,6 +107,8 @@ public static class PowerPlans
     private static extern uint PowerWriteACValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, uint value);
     [DllImport("powrprof.dll")]
     private static extern uint PowerWriteDCValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, uint value);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadACValueIndex(IntPtr root, ref Guid scheme, ref Guid sub, ref Guid setting, out uint value);
     [DllImport("powrprof.dll")] private static extern uint PowerDuplicateScheme(IntPtr root, ref Guid source, ref IntPtr dest);
     [DllImport("powrprof.dll")]
     private static extern uint PowerWriteFriendlyName(IntPtr root, ref Guid scheme, IntPtr sub, IntPtr setting, byte[] buffer, uint size);

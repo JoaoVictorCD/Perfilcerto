@@ -108,6 +108,12 @@ public sealed class Nvml : IDisposable
         return Native.nvmlDeviceGetName(_dev, sb, 96) == 0 ? sb.ToString() : "GPU NVIDIA";
     });
 
+    public string DriverVersion() => Locked(() =>
+    {
+        var sb = new StringBuilder(80);
+        return Native.nvmlSystemGetDriverVersion(sb, 80) == 0 ? sb.ToString() : "?";
+    });
+
     public int? Temperature() => Locked(() => Native.nvmlDeviceGetTemperature(_dev, 0, out uint t) == 0 ? (int)t : (int?)null);
 
     public double? PowerW() => Locked(() => Native.nvmlDeviceGetPowerUsage(_dev, out uint mw) == 0 ? mw / 1000.0 : (double?)null);
@@ -212,6 +218,7 @@ public sealed class Nvml : IDisposable
         [DllImport(Dll)] public static extern int nvmlInit_v2();
         [DllImport(Dll)] public static extern int nvmlShutdown();
         [DllImport(Dll)] public static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr dev);
+        [DllImport(Dll, CharSet = CharSet.Ansi)] public static extern int nvmlSystemGetDriverVersion(StringBuilder version, uint len);
         [DllImport(Dll, CharSet = CharSet.Ansi)] public static extern int nvmlDeviceGetName(IntPtr dev, StringBuilder name, uint len);
         [DllImport(Dll)] public static extern int nvmlDeviceGetTemperature(IntPtr dev, int sensor, out uint temp);
         [DllImport(Dll)] public static extern int nvmlDeviceGetPowerUsage(IntPtr dev, out uint mw);
