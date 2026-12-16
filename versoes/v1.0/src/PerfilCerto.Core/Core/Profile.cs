@@ -25,8 +25,6 @@ public sealed class Profile
     [JsonPropertyName("asus_mode")] public int? AsusMode { get; set; }
 
     // v0.4.1: não são mais usados (a BIOS manteve o limite). Ficam para ler perfis antigos.
-    [JsonPropertyName("cpu_pl1_w")] public int CpuPl1W { get; set; }
-    [JsonPropertyName("cpu_pl2_w")] public int CpuPl2W { get; set; }
 
     /// <summary>Clock máximo da CPU pelo plano de energia (0 = sem limite).</summary>
     [JsonPropertyName("cpu_freq_cap_mhz")] public int CpuFreqCapMhz { get; set; }

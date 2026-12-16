@@ -24,5 +24,4 @@ public static class Paths
     public static string ConfigFile => Path.Combine(DataDir, "config.json");
     public static string CapabilitiesFile => Path.Combine(DataDir, "capacidades.json");
     public static string LogFile => Path.Combine(DataDir, "perfilcerto.log");
-    public static string CrashFile => Path.Combine(DataDir, "falhas.log");
 }

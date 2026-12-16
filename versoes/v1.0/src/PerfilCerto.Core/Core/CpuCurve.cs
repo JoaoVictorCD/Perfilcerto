@@ -13,6 +13,18 @@ namespace PerfilCerto.Core;
 /// <summary>Carga em todos os núcleos com uma conta de resultado conhecido (como o cpu_stress.py).</summary>
 public static class CpuLoad
 {
+    /// <summary>Conta de resultado conhecido: o mesmo número sempre. Um núcleo instável erra a conta.</summary>
+    public static ulong Work(ulong seed, int rounds)
+    {
+        ulong x = seed * 0x9E3779B97F4A7C15UL + 1;
+        for (int i = 0; i < rounds; i++)
+        {
+            x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+            x = x * 0xD6E8FEB86659FD93UL + (ulong)i;
+        }
+        return x;
+    }
+
     public sealed record Result(bool Ok, long RoundsOk, long RoundsBad, int Workers, int Rounds, double Seconds,
                                 long MinThread = 0, long MaxThread = 0)
     {
@@ -33,11 +45,11 @@ public static class CpuLoad
         {
             PowerThrottling.OffForCurrentThread();
             ulong seed = 1000 + (ulong)i;
-            ulong expected = Diagnostics.Work(seed, rounds);
+            ulong expected = Work(seed, rounds);
             long myOk = 0, myBad = 0;
             while (sw.Elapsed.TotalSeconds < seconds && stop?.Invoke() != true)
             {
-                if (Diagnostics.Work(seed, rounds) == expected) myOk++;
+                if (Work(seed, rounds) == expected) myOk++;
                 else myBad++;
             }
             Interlocked.Add(ref ok, myOk);
@@ -122,33 +134,12 @@ public sealed class RealCpuBackend : ICpuBackend
 
     public CpuCurvePoint Measure(double seconds)
     {
-        var watts = new List<double>();
-        var temps = new List<int>();
-        var mhz = new List<int>();
-        using var done = new ManualResetEventSlim();
-        var sampler = new Thread(() =>
-        {
-            using var cpu = new CpuSensors();
-            if (done.Wait(4000)) return;                    // os primeiros segundos têm o pico curto de turbo
-            cpu.Sample();
-            while (!done.Wait(1000))
-            {
-                var (_, m, w) = cpu.Sample();
-                if (w is double ww && ww > 0) watts.Add(ww);
-                if (m is int mm && mm > 0) mhz.Add(mm);
-                if (Temp() is int t && t > 0) temps.Add(t);
-            }
-        }) { IsBackground = true };
-        sampler.Start();
+        using var sampler = new CpuSampler(_asus);
         var r = CpuLoad.Run(seconds);
-        done.Set();
-        sampler.Join(3000);
+        sampler.Stop();
         return new CpuCurvePoint
         {
-            Rate = Math.Round(r.Mips, 2),
-            Watts = watts.Count > 0 ? Math.Round(watts.Average(), 1) : null,
-            Temp = temps.Count > 0 ? temps.Max() : null,
-            Mhz = mhz.Count > 0 ? (int)mhz.Average() : null,
+            Rate = Math.Round(r.Mips, 2), Watts = sampler.AvgWatts, Temp = sampler.MaxTemp, Mhz = sampler.AvgMhz,
             Balance = Math.Round(r.Balance, 2),
         };
     }
@@ -320,26 +311,11 @@ public static class CpuCurve
         if (asus is not null && performance.AsusMode is int mode)
             try { asus.SetMode(mode); } catch (Exception) { }
         int? before = asus?.CpuTemp();
-        var watts = new List<double>();
-        var temps = new List<int>();
-        using var done = new ManualResetEventSlim();
-        var sampler = new Thread(() =>
-        {
-            using var cpu = new CpuSensors();
-            if (done.Wait(5000)) return;
-            cpu.Sample();
-            while (!done.Wait(1000))
-            {
-                if (cpu.Sample().Watts is double w && w > 0) watts.Add(w);
-                try { if (asus?.CpuTemp() is int t && t > 0) temps.Add(t); } catch (Exception) { }
-            }
-        }) { IsBackground = true };
-        sampler.Start();
+        using var sampler = new CpuSampler(asus, skipMs: 5000);
         var r = CpuLoad.Run(seconds, stop: stop);
-        done.Set();
-        sampler.Join(3000);
-        int? after = temps.Count > 0 ? temps.Max() : asus?.CpuTemp();
-        double? power = watts.Count > 0 ? Math.Round(watts.Average(), 1) : null;
+        sampler.Stop();
+        int? after = sampler.MaxTemp ?? asus?.CpuTemp();
+        double? power = sampler.AvgWatts;
         log($"  {r.Workers} núcleos lógicos, {(r.Ok ? "sem erros" : "COM ERROS")}; temperatura {(after?.ToString() ?? "indisponível")} °C; " +
             $"consumo {(power?.ToString("0.0") ?? "não disponível")} W");
         if (after >= HotC) log("  A CPU ficou muito quente. Limpe as ventoinhas e use o perfil Equilibrado.");

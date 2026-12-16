@@ -46,18 +46,12 @@ public sealed class Config
         }
     }
 
-    /// <summary>Grava de forma atômica (arquivo temporário + troca), como a versão Python.</summary>
+    /// <summary>Grava de forma atômica (arquivo temporário + troca).</summary>
     public void Save()
     {
         lock (Gate)
         {
-            string tmp = _file + ".tmp";
-            File.WriteAllText(tmp, Root.ToJsonString(new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            }));
-            File.Move(tmp, _file, overwrite: true);
+            Files.WriteAtomic(_file, Root.ToJsonString(JsonOptions));
         }
     }
 
@@ -119,7 +113,6 @@ public sealed class Config
         set => Root["eco_gpu_economia"] = value;
     }
 
-    public int ProfilesFormat => Root["formato_perfis"]?.GetValue<int>() ?? 1;
 
     /// <summary>Limite de carga da bateria escolhido (60, 80 ou 100); null = o PerfilCerto não mexe.</summary>
     public int? ChargeLimit

@@ -75,7 +75,7 @@ public sealed class ProfileService
                 {
                     warnings.Add(name == ProfileNames.Manual
                         ? "O perfil Manual ainda não foi configurado."
-                        : "Ainda não há perfis. Rode a otimização (versão Python) ou use os perfis de fábrica.");
+                        : "Ainda não há perfis. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.");
                     return new SwitchResult(name, 0, warnings);
                 }
                 var caps = Capabilities.Load();

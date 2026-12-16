@@ -497,20 +497,12 @@ public static class Optimizer
     /// <summary>A otimização mais recente (desta versão ou da Python).</summary>
     public static LastRun? LoadLast()
     {
-        string root = Path.Combine(Paths.DataDir, "relatorios");
-        if (!Directory.Exists(root)) return null;
-        foreach (var dir in Directory.GetDirectories(root).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal))
+        foreach (var (dir, d) in Files.ReportsNewestFirst())
         {
-            try
-            {
-                string file = Path.Combine(dir, "relatorio.json");
-                if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not JsonObject d) continue;
-                if ((string?)d["tipo"] is not (null or "otimizacao" or "curva_cpu")) continue;
-                string when = DateTime.TryParse((string?)d["inicio"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
-                    ? t.ToString("dd/MM/yyyy HH:mm") : (string?)d["inicio"] ?? "";
-                return new LastRun(dir, when, (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+            if ((string?)d["tipo"] is not (null or "otimizacao" or "curva_cpu")) continue;
+            string when = DateTime.TryParse((string?)d["inicio"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+                ? t.ToString("dd/MM/yyyy HH:mm") : (string?)d["inicio"] ?? "";
+            return new LastRun(dir, when, (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");
         }
         return null;
     }
@@ -617,9 +609,7 @@ public sealed class OptimizationReport
         Data["duracao_min"] = Math.Round((DateTime.Now - _started).TotalMinutes, 1);
         try
         {
-            string tmp = Path.Combine(Folder, "relatorio.json.tmp");
-            File.WriteAllText(tmp, Data.ToJsonString(Config.JsonOptions), new UTF8Encoding(false));
-            File.Move(tmp, Path.Combine(Folder, "relatorio.json"), overwrite: true);
+            Files.WriteAtomic(Path.Combine(Folder, "relatorio.json"), Data.ToJsonString(Config.JsonOptions));
             File.WriteAllText(Path.Combine(Folder, "relatorio.txt"), Text(Data), Encoding.UTF8);
         }
         catch (IOException) { }

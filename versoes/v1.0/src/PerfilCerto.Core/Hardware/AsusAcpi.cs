@@ -151,7 +151,6 @@ public sealed class AsusAcpi : IDisposable
     public byte[] FanCurveRaw(string fan, int mode) =>
         Call(BuildCall(Dsts, fan == "gpu" ? FanCurveGpu : FanCurveCpu, FanModeArg(mode)));
 
-    public List<int[]>? FanCurve(string fan, int mode) => DecodeFanCurve(FanCurveRaw(fan, mode));
 
     /// <summary>Grava a curva no modo ATUAL (trocar de modo volta a curva de fábrica).</summary>
     public bool SetFanCurve(string fan, IReadOnlyList<int[]> pts) =>

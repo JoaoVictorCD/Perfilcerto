@@ -21,7 +21,6 @@ public sealed record BatteryInfo(int? Percent, bool OnAc, bool Charging, double?
 public static class Battery
 {
     public const uint ChargeLimitDevice = 0x00120057;
-    public static readonly int[] Presets = { 60, 80, 100 };
 
     public static string PresetName(int pct) => pct switch
     {

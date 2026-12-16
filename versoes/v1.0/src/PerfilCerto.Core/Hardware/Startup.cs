@@ -22,7 +22,7 @@ public static class Startup
     /// <summary>O comando que a tarefa abre, ou null se ela não existe.</summary>
     public static string? Command()
     {
-        var (code, xml) = Run($"/query /tn {TaskName} /xml");
+        var (code, xml) = ProcessRunner.Run("schtasks", $"/query /tn {TaskName} /xml");
         if (code != 0) return null;
         string cmd = Between(xml, "<Command>", "</Command>") ?? "";
         string args = Between(xml, "<Arguments>", "</Arguments>") ?? "";
@@ -36,7 +36,7 @@ public static class Startup
     /// <summary>A tarefa ainda tem os padrões ruins do schtasks (versões antigas)?</summary>
     public static bool HasBatteryOrTimeLimit()
     {
-        var (code, xml) = Run($"/query /tn {TaskName} /xml");
+        var (code, xml) = ProcessRunner.Run("schtasks", $"/query /tn {TaskName} /xml");
         if (code != 0) return false;
         return Between(xml, "<DisallowStartIfOnBatteries>", "</DisallowStartIfOnBatteries>") != "false"
                || Between(xml, "<ExecutionTimeLimit>", "</ExecutionTimeLimit>") is string t && t != "PT0S";
@@ -88,7 +88,7 @@ public static class Startup
             File.WriteAllText(file, Xml(exe, id.Name), Encoding.Unicode);
         try
         {
-            var (code, output) = Run($"/create /tn {TaskName} /xml \"{file}\" /f");
+            var (code, output) = ProcessRunner.Run("schtasks", $"/create /tn {TaskName} /xml \"{file}\" /f");
             return code == 0 ? null : $"O Agendador de Tarefas recusou: {output.Trim()}";
         }
         finally
@@ -97,7 +97,7 @@ public static class Startup
         }
     }
 
-    public static void Disable() => Run($"/delete /tn {TaskName} /f");
+    public static void Disable() => ProcessRunner.Run("schtasks", $"/delete /tn {TaskName} /f");
 
     private static string? Between(string text, string start, string end)
     {
@@ -108,17 +108,5 @@ public static class Startup
         return b < 0 ? null : text[a..b].Trim();
     }
 
-    private static (int Code, string Output) Run(string args)
-    {
-        var psi = new ProcessStartInfo("schtasks", args)
-        {
-            CreateNoWindow = true, UseShellExecute = false,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-        };
-        using var p = Process.Start(psi)!;
-        var err = p.StandardError.ReadToEndAsync();
-        string output = p.StandardOutput.ReadToEnd();
-        if (!p.WaitForExit(15000)) { try { p.Kill(); } catch (Exception) { } return (-1, ""); }
-        return (p.ExitCode, output + err.Result);
-    }
+
 }

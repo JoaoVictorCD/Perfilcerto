@@ -44,6 +44,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Appearance.Load().Apply(Resources);          // tema escolhido na aba Sobre, antes da janela abrir
         DispatcherUnhandledException += (_, ev) =>
         {
             Log.Error("Erro não tratado na janela", ev.Exception);

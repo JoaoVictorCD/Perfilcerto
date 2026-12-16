@@ -140,7 +140,7 @@ public class ConfigTests : IDisposable
         Assert.Equal(Config.SourceFactory, cfg.Source);
         Assert.True(cfg.EcoGpuInEconomy);
         Assert.Null(cfg.Manual);
-        Assert.Equal(4, cfg.ProfilesFormat);
+        Assert.Equal(4, (int)cfg.Root["formato_perfis"]!);
     }
 
     [Fact]
@@ -217,8 +217,8 @@ public class DiagnosticsTests
     [Fact]
     public void WorkIsDeterministic()
     {
-        Assert.Equal(Diagnostics.Work(3, 10_000), Diagnostics.Work(3, 10_000));
-        Assert.NotEqual(Diagnostics.Work(3, 10_000), Diagnostics.Work(4, 10_000));
+        Assert.Equal(CpuLoad.Work(3, 10_000), CpuLoad.Work(3, 10_000));
+        Assert.NotEqual(CpuLoad.Work(3, 10_000), CpuLoad.Work(4, 10_000));
     }
 
     [Fact]

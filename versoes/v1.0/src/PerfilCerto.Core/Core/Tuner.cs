@@ -124,19 +124,11 @@ public sealed class Checkpoint
 
     public static string DefaultPath => Path.Combine(Paths.DataDir, "checkpoint.json");
 
-    public bool Interrupted => Data["testing"] is JsonObject;
     public bool InProgress => Data.Count > 0 && Data["result"] is null;
 
     public void Save()
     {
-        string tmp = _path + ".tmp";
-        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
-        {
-            var bytes = System.Text.Encoding.UTF8.GetBytes(Data.ToJsonString(Config.JsonOptions));
-            fs.Write(bytes);
-            fs.Flush(flushToDisk: true);           // como o fsync da versão Python
-        }
-        File.Move(tmp, _path, overwrite: true);
+        Files.WriteAtomic(_path, Data.ToJsonString(Config.JsonOptions), flush: true);   // sobrevive a um travamento
     }
 
     public void Clear()

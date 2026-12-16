@@ -88,7 +88,7 @@ public sealed class Diagnostics
         ("Processador", "Identificação", CpuName, "perfis de CPU"),
         ("Processador", "Contadores de uso e clock", Pdh, "Monitor"),
         ("Processador", "Planos de energia", PowerPlansCheck, "perfis de CPU"),
-        ("Processador", "Carga de 8 s", CpuLoad, "validação da CPU"),
+        ("Processador", "Carga de 8 s", CpuLoadCheck, "validação da CPU"),
         ("Processador", "Sensor de temperatura", CpuTemp, "Monitor, relatório"),
         ("Processador", "Medidor de consumo", CpuPower, "Monitor, relatório"),
         ("Memória", "Leitura de RAM", Ram, "Monitor"),
@@ -159,12 +159,12 @@ public sealed class Diagnostics
             ["capacidades"] = capsJson, ["contagem"] = countsJson,
         };
         var report = new DiagnosticReport(folder, _version, inicio, result, message, results, caps);
-        WriteAtomic(Path.Combine(folder, "relatorio.json"), data.ToJsonString(Config.JsonOptions));
+        Files.WriteAtomic(Path.Combine(folder, "relatorio.json"), data.ToJsonString(Config.JsonOptions));
         File.WriteAllText(report.TextFile, Text(report), Encoding.UTF8);
 
         var capsFile = new JsonObject { ["versao"] = _version, ["data"] = inicio };
         foreach (var (k, v) in caps) capsFile[k] = v;
-        WriteAtomic(Paths.CapabilitiesFile, capsFile.ToJsonString(Config.JsonOptions));
+        Files.WriteAtomic(Paths.CapabilitiesFile, capsFile.ToJsonString(Config.JsonOptions));
         Log.Info($"Diagnóstico terminado: {message}");
         return report;
     }
@@ -324,57 +324,23 @@ public sealed class Diagnostics
             : (Check.Ok, "Turbo, preferência de energia e agendamento híbrido disponíveis.");
     }
 
-    /// <summary>Conta conhecida: o mesmo resultado sempre. Um núcleo instável erra a conta.</summary>
-    public static ulong Work(ulong seed, int rounds)
+    private (string, string) CpuLoadCheck()
     {
-        ulong x = seed * 0x9E3779B97F4A7C15UL + 1;
-        for (int i = 0; i < rounds; i++)
-        {
-            x ^= x << 13; x ^= x >> 7; x ^= x << 17;
-            x = x * 0xD6E8FEB86659FD93UL + (ulong)i;
-        }
-        return x;
-    }
-
-    private (string, string) CpuLoad()
-    {
-        const int rounds = 2_000_000;
-        int workers = Environment.ProcessorCount;
-        var expected = Enumerable.Range(0, workers).Select(i => Work((ulong)i + 1, rounds)).ToArray();
         int? t0 = _asus?.CpuTemp();
-        int errors = 0, done = 0;
-        var until = DateTime.UtcNow.AddSeconds(8);
-        var threads = Enumerable.Range(0, workers).Select(i => new Thread(() =>
-        {
-            while (DateTime.UtcNow < until)
-            {
-                if (Work((ulong)i + 1, rounds) != expected[i]) Interlocked.Increment(ref errors);
-                Interlocked.Increment(ref done);
-            }
-        }) { IsBackground = true, Name = $"carga-{i}" }).ToList();
-        using var cpu = new CpuSensors();
-        var watts = new List<double>();
-        int peak = 0;
-        threads.ForEach(t => t.Start());
-        while (DateTime.UtcNow < until)
-        {
-            Thread.Sleep(1000);
-            var (_, mhz, w) = cpu.Sample();
-            if (mhz is int m) peak = Math.Max(peak, m);
-            if (w is double ww && ww > 0) watts.Add(ww);
-        }
-        threads.ForEach(t => t.Join(5000));
+        using var sampler = new CpuSampler(_asus, skipMs: 1000);
+        var r = CpuLoad.Run(8, rounds: 2_000_000);
+        sampler.Stop();
         int? t1 = _asus?.CpuTemp();
-        _vals["cpu_power"] = watts.Count > 0;
-        _vals["cpu_watts"] = watts.Count > 0 ? watts.Max() : 0.0;
+        _vals["cpu_power"] = sampler.MaxWatts is not null;
+        long rounds = r.RoundsOk + r.RoundsBad;
         var parts = new List<string>
         {
-            errors == 0 ? $"{workers} núcleos sem erros ({done} rodadas)" : $"ERROS DE CÁLCULO na CPU: {errors} de {done} rodadas",
+            r.Ok ? $"{r.Workers} núcleos sem erros ({rounds} rodadas)" : $"ERROS DE CÁLCULO na CPU: {r.RoundsBad} de {rounds} rodadas",
         };
-        if (peak > 0) parts.Add($"clock máximo {peak} MHz (base {cpu.BaseMhz})");
-        if (watts.Count > 0) parts.Add($"até {watts.Max():0} W");
+        if (sampler.MaxMhz is int peak) parts.Add($"clock máximo {peak} MHz (base {sampler.BaseMhz})");
+        if (sampler.MaxWatts is double w) parts.Add($"até {w:0} W");
         if (t0 is int a && t1 is int b) parts.Add($"{a} → {b} °C");
-        return (errors == 0 ? Check.Ok : Check.Falha, string.Join("; ", parts));
+        return (r.Ok ? Check.Ok : Check.Falha, string.Join("; ", parts));
     }
 
     private (string, string) CpuTemp() =>
@@ -499,7 +465,7 @@ public sealed class Diagnostics
     public static int? CountDisplayResets(long ms)
     {
         string q = $"*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
-        var (code, output) = RunHidden("wevtutil", $"qe System \"/q:{q}\" /f:xml /c:100");
+        var (code, output) = ProcessRunner.Run("wevtutil", $"qe System \"/q:{q}\" /f:xml /c:100");
         return code != 0 ? null : CountOccurrences(output, "<Event ");
     }
 
@@ -598,15 +564,11 @@ public sealed class Diagnostics
     /// <summary>O diagnóstico mais recente (desta versão ou da Python).</summary>
     public static DiagnosticReport? LoadLast()
     {
-        string root = Path.Combine(Paths.DataDir, "relatorios");
-        if (!Directory.Exists(root)) return null;
-        foreach (var dir in Directory.GetDirectories(root).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal))
+        foreach (var (dir, d) in Files.ReportsNewestFirst())
         {
+            if ((string?)d["tipo"] != "diagnostico" || d["verificacoes"] is not JsonArray arr) continue;
             try
             {
-                string file = Path.Combine(dir, "relatorio.json");
-                if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not JsonObject d) continue;
-                if ((string?)d["tipo"] != "diagnostico" || d["verificacoes"] is not JsonArray arr) continue;
                 var caps = new Dictionary<string, bool>();
                 if (d["capacidades"] is JsonObject co)
                     foreach (var (k, v) in co)
@@ -615,25 +577,12 @@ public sealed class Diagnostics
                     (string?)d["resultado"] ?? "", (string?)d["mensagem"] ?? "",
                     arr.Where(n => n is not null).Select(n => Check.FromJson(n!)).ToList(), caps);
             }
-            catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+            catch (InvalidOperationException) { }
         }
         return null;
     }
 
     // -- utilidades ------------------------------------------------------------------
-    private static (int Code, string Output) RunHidden(string exe, string args)
-    {
-        var psi = new ProcessStartInfo(exe, args)
-        {
-            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-        };
-        using var p = Process.Start(psi)!;
-        string output = p.StandardOutput.ReadToEnd();
-        p.StandardError.ReadToEnd();
-        if (!p.WaitForExit(15000)) { try { p.Kill(); } catch (Exception) { } return (-1, ""); }
-        return (p.ExitCode, output);
-    }
-
     private static int CountOccurrences(string text, string what)
     {
         int n = 0, i = 0;
@@ -641,10 +590,5 @@ public sealed class Diagnostics
         return n;
     }
 
-    private static void WriteAtomic(string path, string content)
-    {
-        string tmp = path + ".tmp";
-        File.WriteAllText(tmp, content, new UTF8Encoding(false));
-        File.Move(tmp, path, overwrite: true);
-    }
+
 }
