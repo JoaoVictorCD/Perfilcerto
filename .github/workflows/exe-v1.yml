@@ -44,6 +44,7 @@ jobs:
           "{0:N1} MB" -f ((Get-Item publish/PerfilCerto-v1.exe).Length / 1MB)
           "versao=$v" | Out-File -Append $env:GITHUB_OUTPUT
       - name: Publicar em Releases (pré-versão)
+        if: github.ref == 'refs/heads/main'    # outros ramos só compilam e testam
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.versao.outputs.versao }}
@@ -52,10 +53,8 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            Prévia da versão nativa em C#. Baixe o **PerfilCerto-v1.exe** abaixo, em Assets.
-            Antes de abrir, saia da versão Python pelo menu do ícone dela (as duas não rodam juntas).
-            Já faz: monitor, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco e ícone na bandeja.
-            Otimização, diagnóstico e pontuação continuam na versão Python por enquanto.
+            Versão nativa em C#. Baixe o **PerfilCerto-v1.exe** abaixo, em Assets (ou atualize pela aba Sobre).
+            Antes de abrir pela primeira vez, saia da versão Python pelo menu do ícone dela (as duas não rodam juntas).
             Se aparecer o aviso do SmartScreen, clique em "Mais informações" e "Executar assim mesmo".
           files: |
             versoes/v1.0/publish/PerfilCerto-v1.exe
