@@ -96,13 +96,14 @@ public sealed class Diagnostics
         ("Placa de vídeo", "Ajuste de offset", Offsets, "otimização da GPU"),
         ("Placa de vídeo", "Limite de clock", ClockLock, "perfis Economia e Equilibrado"),
         ("Placa de vídeo", "Teste curto (CUDA)", Cuda, "otimização da GPU"),
+        ("Placa de vídeo", "Teste 3D (Direct3D 11)", Render3DCheck, "pontuação 3D e confirmação da otimização"),
         ("Placa de vídeo", "Log de quedas do driver", TdrLog, "detecção de instabilidade"),
         ("Interface", "Janela", () => (Check.Ok, "Janela nativa do Windows (WPF)."), "janela do programa"),
         ("Interface", "Bandeja", () => (Check.Ok, "Ícone perto do relógio funcionando."), "ícone na bandeja"),
         ("Interface", "Inicialização com o Windows", Startup, "aplicar perfil ao ligar"),
     };
 
-    public static int Count => 26;
+    public static int Count => 27;
 
     /// <summary>Roda tudo, grava o relatório e capacidades.json. onCheck é chamado a cada verificação.</summary>
     public DiagnosticReport Run(Action<Check>? onCheck = null)
@@ -461,6 +462,19 @@ public sealed class Diagnostics
                           $"memória {stress.MemElems * 4L / (1024 * 1024)} MB sem erros, banda {r.BandwidthGbps ?? 0:0} GB/s");
     }
 
+    private (string, string) Render3DCheck()
+    {
+        using var r3d = Render3D.TryOpen(out string error);
+        if (r3d is null) return (Check.Falha, $"Direct3D 11 indisponível: {error}");
+        r3d.MakeReference();
+        var nvml = r3d.IsNvidia ? _nvml : null;
+        int stop = Limits.EffectiveGpuTempStop(nvml?.SlowdownTemperature());
+        var r = r3d.Run(3, () => nvml is null ? (0, 0, 0) : (nvml.Temperature() ?? 0, nvml.PowerW() ?? 0, nvml.ClockMhz() ?? 0), stop);
+        if (!r.Ok) return (Check.Falha, $"Teste 3D falhou ({r.Reason}): {r.Detail}");
+        return (Check.Ok, $"{r3d.AdapterName}{(r3d.IsNvidia ? "" : " (a placa dedicada está desligada)")}: {r.AvgFps:0} FPS em " +
+                          $"{Render3D.Width}x{Render3D.Height}, {r.Checks} conferências de quadro sem artefato");
+    }
+
     /// <summary>Quedas do driver de vídeo (evento 4101 do Display) nos últimos ms; null = log ilegível.</summary>
     public static int? CountDisplayResets(long ms)
     {
@@ -495,6 +509,7 @@ public sealed class Diagnostics
     private static readonly (string Key, string[] Ok, string[] Usable)[] CapabilityRules =
     {
         ("otimizacao_gpu", new[] { "Administrador", "Driver NVIDIA (NVML)", "Teste curto (CUDA)" }, new[] { "Ajuste de offset" }),
+        ("teste_3d", new[] { "Teste 3D (Direct3D 11)" }, Array.Empty<string>()),
         ("limite_clock_gpu", new[] { "Administrador", "Limite de clock" }, Array.Empty<string>()),
         ("perfis_cpu", Array.Empty<string>(), new[] { "Administrador", "Planos de energia" }),
         ("monitor_gpu", Array.Empty<string>(), new[] { "Driver NVIDIA (NVML)" }),

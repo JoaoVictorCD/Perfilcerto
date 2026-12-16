@@ -144,6 +144,7 @@ public static class Optimizer
         "confirm" => "Confirmação",
         "eficiencia" => "Eficiência",
         "cpu" => "Curva da CPU",
+        "render3d" => "Confirmação 3D",
         _ => phase,
     };
 
@@ -271,6 +272,10 @@ public static class Optimizer
             int core = 0, mem = 0;
             if (result.Status is not ("instavel-de-fabrica" or "sem-suporte"))
                 (core, mem) = (result.CoreFinal, result.MemFinal);
+            if (result.Status == "ok" && (core > 0 || mem > 0))
+                (core, mem) = Confirm3D(backend, nvml, core, mem, fast, L, progress, Stop, report);
+            if (Stop())
+                return Finish(report, outcome, "cancelado", "Teste cancelado durante a confirmação 3D.", L);
             report.Data["final_nucleo"] = core;
             report.Data["final_memoria"] = mem;
             report.Save();
@@ -351,6 +356,70 @@ public static class Optimizer
         {
             stress?.Dispose();
             report.Finish(saved);
+        }
+    }
+
+    /// <summary>
+    /// Confirmação 3D: o teste de cálculo (CUDA) não usa a parte da placa que desenha (rasterizador,
+    /// texturas, escrita de pixels). Com os offsets finais, roda a cena 3D e compara um quadro fixo com
+    /// o desenhado no clock de fábrica; um artefato ou queda do driver recua núcleo e memória
+    /// alternadamente, até passar.
+    /// </summary>
+    private static (int Core, int Mem) Confirm3D(GpuBackend backend, Nvml nvml, int core, int mem, bool fast, Action<string> log,
+                                                 Action<OptimizeProgress> progress, Func<bool> stop, OptimizationReport report)
+    {
+        int seconds = fast ? 60 : 120;
+        var rounds = new JsonArray();
+        report.Data["confirmacao_3d"] = rounds;
+        Render3D? r3d = null;
+        string turn = "core";
+        try
+        {
+            for (int attempt = 0; attempt < 10 && !stop(); attempt++)
+            {
+                if (r3d is null)
+                {
+                    backend.Apply(0, 0);                 // a referência é desenhada no clock de fábrica
+                    r3d = Render3D.TryOpen(out string error);
+                    if (r3d is null || !r3d.IsNvidia)
+                    {
+                        log($"Confirmação 3D pulada: {(r3d is null ? error : "a placa NVIDIA não está disponível para o Direct3D")}.");
+                        return (core, mem);
+                    }
+                    r3d.MakeReference();
+                }
+                progress(new OptimizeProgress("render3d", $"Confirmação 3D: núcleo +{core}, memória +{mem} MHz, {seconds} s"));
+                log($"Confirmação 3D (Direct3D 11) com núcleo +{core}, memória +{mem} por {seconds} s...");
+                backend.Apply(core, mem);
+                var r = r3d.Run(seconds, () => (nvml.Temperature() ?? 0, nvml.PowerW() ?? 0, nvml.ClockMhz() ?? 0), backend.TempStop, stop);
+                rounds.Add(new JsonObject
+                {
+                    ["core"] = core, ["mem"] = mem, ["ok"] = r.Ok, ["motivo"] = r.Reason, ["fps"] = r.AvgFps, ["fps_1pct"] = r.LowFps,
+                    ["temp"] = r.MaxGpuTemp, ["gpu_w"] = r.AvgGpuW, ["conferencias"] = r.Checks,
+                });
+                report.Save();
+                log($"  {r.AvgFps:0} FPS (1% mais lentos: {r.LowFps:0}), {r.MaxGpuTemp} °C, {r.AvgGpuW:0} W, {r.Checks} conferências" +
+                    (r.Ok ? ": aprovado." : $": {r.Detail}"));
+                if (r.Ok || r.Reason == "temperatura" || stop()) break;
+                if (r.Reason == "driver")
+                {
+                    r3d.Dispose();                       // o dispositivo Direct3D morre junto com o driver
+                    r3d = null;
+                    backend.Recover();
+                }
+                if (turn == "core" && core > 0) core = Math.Max(0, core - Limits.CoreStepMhz);
+                else if (mem > 0) mem = Math.Max(0, mem - Limits.MemStepMhz);
+                else core = Math.Max(0, core - Limits.CoreStepMhz);
+                turn = turn == "core" ? "mem" : "core";
+                if (core == 0 && mem == 0) break;
+                log($"  Recuando para núcleo +{core}, memória +{mem}.");
+            }
+            return (core, mem);
+        }
+        finally
+        {
+            r3d?.Dispose();
+            backend.Apply(0, 0);
         }
     }
 
@@ -636,6 +705,14 @@ public sealed class OptimizationReport
         {
             sb.AppendLine($"Maior offset aprovado: núcleo +{d["limite_nucleo"]} MHz, memória +{d["limite_memoria"]} MHz");
             sb.AppendLine($"Usado (com margem): núcleo +{d["final_nucleo"] ?? 0} MHz, memória +{d["final_memoria"] ?? 0} MHz");
+        }
+        if (d["confirmacao_3d"] is JsonArray c3 && c3.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Confirmação 3D (Direct3D 11):");
+            foreach (var c in c3.OfType<JsonObject>())
+                sb.AppendLine($"  núcleo +{c["core"]}, memória +{c["mem"]}: {c["fps"]} FPS (1% mais lentos {c["fps_1pct"]}), " +
+                              $"{c["temp"]} °C, {c["conferencias"]} conferências: " +
+                              ((bool?)c["ok"] == true ? "aprovado" : $"FALHOU ({c["motivo"]})"));
         }
         if (d["eficiencia"]?["pontos"] is JsonArray pts && pts.Count > 0)
         {

@@ -104,6 +104,7 @@ public partial class MainWindow : Window
             (NavMonitor, PageMonitor, null),
             (NavProfiles, PageProfiles, RefreshProfiles),
             (NavOpt, PageOpt, () => { if (!_app.Optimizing) RefreshOptimizeIntro(); }),
+            (NavBench, PageBench, () => { if (!_app.Benchmarking) ShowLastBenchmark(); }),
             (NavDiag, PageDiag, () => { if (!_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast()); }),
             (NavBattery, PageBattery, RefreshBattery),
             (NavDrivers, PageDrivers, null),

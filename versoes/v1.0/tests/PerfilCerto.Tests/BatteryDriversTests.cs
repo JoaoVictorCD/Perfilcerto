@@ -137,3 +137,27 @@ public sealed class DriverInstallerTests : System.IDisposable
         Assert.Contains("/subdirs /install", args);
     }
 }
+
+public sealed class Benchmark3DTests
+{
+    private static BenchResult R(string label, double fps, double? cpu, double? gpu, bool ok = true) =>
+        new() { Label = label, Fps = fps, CpuW = cpu, GpuW = gpu, Ok = ok };
+
+    [Fact]
+    public void PicksFastestAndMostEfficient()
+    {
+        var list = new System.Collections.Generic.List<BenchResult>
+        {
+            R("Economia", 40, 12, null),          // placa integrada: só a CPU
+            R("Equilibrado", 110, 20, 45),
+            R("Desempenho", 130, 35, 80),
+            R("Desempenho (fábrica)", 150, 40, 90, ok: false),
+        };
+        var (fastest, efficient) = Benchmark3D.Best(list);
+        Assert.Equal("Desempenho", fastest!.Label);           // o que falhou não conta
+        Assert.Equal("Economia", efficient!.Label);           // 40 / 12 = 3,33 FPS por W
+        Assert.Equal(65, list[1].TotalW);
+        Assert.Contains("Mais rápido: Desempenho", Benchmark3D.Summary(list));
+        Assert.Contains("1 perfil(is) com problema", Benchmark3D.Summary(list));
+    }
+}

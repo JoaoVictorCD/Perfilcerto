@@ -44,14 +44,16 @@
                                  Content="02   PERFIS" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavOpt" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="03   OTIMIZAR" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavBench" Style="{StaticResource NavItem}" GroupName="nav"
+                                 Content="04   PONTUAÇÃO" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavDiag" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="04   DIAGNÓSTICO" Checked="Nav_Checked" />
+                                 Content="05   DIAGNÓSTICO" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavBattery" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="05   BATERIA" Checked="Nav_Checked" />
+                                 Content="06   BATERIA" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="06   DRIVERS" Checked="Nav_Checked" />
+                                 Content="07   DRIVERS" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="07   SOBRE" Checked="Nav_Checked" />
+                                 Content="08   SOBRE" Checked="Nav_Checked" />
                 </StackPanel>
             </Border>
 
@@ -158,7 +160,7 @@
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="4" />
                         <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
-                                   Text="Nesta prévia da v1.0, a pontuação e a edição do perfil Manual continuam na versão em Python (0.5.4). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
+                                   Text="Nesta versão, a edição do perfil Manual continua na versão em Python (0.5.4). As duas usam a mesma pasta: o que uma faz, a outra enxerga." />
                     </StackPanel>
 
                     <!-- 03 Otimizar -->
@@ -213,7 +215,43 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 04 Diagnóstico -->
+                    <!-- 04 Pontuação 3D -->
+                    <StackPanel x:Name="PageBench" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  PONTUAÇÃO 3D" />
+                        <Border Style="{StaticResource PanelBox}" Padding="14">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Text}"
+                                           Text="Desenha uma cena 3D própria (Direct3D 11, 1920x1080, fora da tela) em cada perfil, um de cada vez, e compara FPS, os 1% quadros mais lentos, o consumo de CPU e placa de vídeo e o FPS por watt. No Economia, com a placa dedicada desligada, a cena roda na placa integrada. A cada 2 s um quadro fixo é desenhado de novo e conferido pixel a pixel: um quadro diferente é artefato. No fim, o perfil de antes volta." />
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <RadioButton x:Name="BenchFast" Style="{StaticResource Seg}" GroupName="benchmode" IsChecked="True" Content="RÁPIDA (20 S POR PERFIL)" />
+                                    <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="COMPLETA (45 S)" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <RadioButton x:Name="BenchOwn" Style="{StaticResource Seg}" GroupName="benchset" IsChecked="True" Content="PERFIS DO PERFILCERTO" />
+                                    <RadioButton x:Name="BenchBoth" Style="{StaticResource Seg}" GroupName="benchset" Content="COMPARAR COM OS DE FÁBRICA" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button x:Name="BtnBench" Style="{StaticResource Btn}" Content="INICIAR PONTUAÇÃO" Click="Bench_Click" />
+                                    <Button x:Name="BtnBenchCancel" Style="{StaticResource Btn}" Content="CANCELAR" Margin="10,0,0,0"
+                                            Visibility="Collapsed" Click="BenchCancel_Click" />
+                                    <Button x:Name="BtnBenchTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
+                                            Visibility="Collapsed" Click="BenchTxt_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="BenchStatus" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="BenchPreviewBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="CENA (ATUALIZA A CADA 1 S)" />
+                                <Image x:Name="BenchPreview" Height="240" Margin="12,0,12,12" Stretch="Uniform" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="BenchResultsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel x:Name="BenchRows" Margin="0,6,0,6" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 05 Diagnóstico -->
                     <StackPanel x:Name="PageDiag" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  DIAGNÓSTICO" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
@@ -239,7 +277,7 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 05 Bateria -->
+                    <!-- 06 Bateria -->
                     <StackPanel x:Name="PageBattery" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  BATERIA" />
                         <Border Style="{StaticResource PanelBox}">
@@ -272,7 +310,7 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 06 Drivers -->
+                    <!-- 07 Drivers -->
                     <StackPanel x:Name="PageDrivers" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  DRIVERS E BIOS" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
@@ -298,7 +336,7 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 07 Sobre -->
+                    <!-- 08 Sobre -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
                         <Border Style="{StaticResource PanelBox}">

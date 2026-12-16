@@ -180,7 +180,7 @@ public partial class App : Application
         if (info is null) return "Nenhuma atualização disponível.";
         if (Updater.CurrentExe() is null) return "Só dá para atualizar o PerfilCerto-v1.exe publicado.";
         if (Profiles.Switching) return "Espere a troca de perfil terminar.";
-        if (Optimizing || Diagnosing) return "Espere a otimização ou o diagnóstico terminar.";
+        if (Optimizing || Diagnosing || Benchmarking) return "Espere a otimização, o diagnóstico ou a pontuação terminar.";
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
@@ -225,7 +225,7 @@ public partial class App : Application
     /// <summary>Diagnóstico em segundo plano. onCheck chega na thread da janela.</summary>
     public async Task<DiagnosticReport?> RunDiagnostic(Action<Check> onCheck)
     {
-        if (Diagnosing || Optimizing) return null;
+        if (Diagnosing || Optimizing || Benchmarking) return null;
         Diagnosing = true;
         try
         {
@@ -241,12 +241,19 @@ public partial class App : Application
     /// <summary>Troca de perfil em segundo plano; a janela e o ícone acompanham.</summary>
     public Task<SwitchResult> SwitchProfile(string name)
     {
-        if (Optimizing)
+        if (Optimizing || Benchmarking)
         {
-            const string wait = "A otimização da GPU está rodando: o perfil não foi trocado. Espere terminar ou cancele na aba Otimizar.";
-            Tray.Notify("Otimização em andamento", wait);
+            string wait = Optimizing
+                ? "A otimização da GPU está rodando: o perfil não foi trocado. Espere terminar ou cancele na aba Otimizar."
+                : "A pontuação 3D está trocando os perfis: espere terminar ou cancele na aba Pontuação.";
+            Tray.Notify("Teste em andamento", wait);
             return Task.FromResult(new SwitchResult(name, 0, new System.Collections.Generic.List<string> { wait }));
         }
+        return SwitchProfileCore(name);
+    }
+
+    private Task<SwitchResult> SwitchProfileCore(string name)
+    {
         Window?.OnSwitchStarted(name);
         Tray.Refresh(switching: true);
         return Task.Run(() =>
@@ -295,7 +302,7 @@ public partial class App : Application
     public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress,
                                                          bool cpuCurveOnly = false)
     {
-        if (Optimizing || Diagnosing || Profiles.Switching) return null;
+        if (Optimizing || Diagnosing || Benchmarking || Profiles.Switching) return null;
         Optimizing = true;
         _optCts = new CancellationTokenSource();
         var token = _optCts.Token;
@@ -325,6 +332,70 @@ public partial class App : Application
     }
 
     public void CancelOptimization() => _optCts?.Cancel();
+
+    // -- pontuação 3D ---------------------------------------------------------------
+    public bool Benchmarking { get; private set; }
+    private CancellationTokenSource? _benchCts;
+
+    /// <summary>Mede o teste 3D em cada perfil (os do PerfilCerto e, se pedir, os de fábrica), um de cada vez,
+    /// e volta ao perfil e à fonte de antes. Devolve a pasta do relatório.</summary>
+    public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<BenchResult> onResult,
+                                            Action<byte[]> preview)
+    {
+        if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return null;
+        Benchmarking = true;
+        _benchCts = new CancellationTokenSource();
+        var token = _benchCts.Token;
+        var cfg = Config.Load();
+        string? beforeProfile = cfg.ActiveProfile;
+        string beforeSource = cfg.Source;
+        var plan = new System.Collections.Generic.List<(string Source, string Profile)>();
+        if (cfg.HasProfiles)
+            foreach (string p in ProfileNames.Main) plan.Add((Config.SourcePerfilCerto, p));
+        if (withFactory || !cfg.HasProfiles)
+            foreach (string p in ProfileNames.Main) plan.Add((Config.SourceFactory, p));
+        double seconds = fast ? 20 : 45;
+        var results = new System.Collections.Generic.List<BenchResult>();
+        var started = DateTime.Now;
+        Log.Info($"Pontuação 3D iniciada ({plan.Count} perfis, {seconds:0} s cada)");
+        try
+        {
+            foreach (var (source, profile) in plan)
+            {
+                if (token.IsCancellationRequested) break;
+                string label = ProfileNames.Display(profile) + (source == Config.SourceFactory ? " (fábrica)" : "");
+                status($"{label}: aplicando o perfil...");
+                var c = Config.Load();
+                c.Source = source;
+                c.Save();
+                await SwitchProfileCore(profile);
+                status($"{label}: esperando estabilizar...");
+                try { await Task.Delay(TimeSpan.FromSeconds(5), token); } catch (TaskCanceledException) { break; }
+                status($"{label}: medindo por {seconds:0} s...");
+                var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, seconds, () => token.IsCancellationRequested,
+                        bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                if (token.IsCancellationRequested) break;
+                r.Profile = profile;
+                r.Source = source;
+                r.Label = label;
+                results.Add(r);
+                Log.Info($"Pontuação 3D: {label} {r.Fps:0} FPS, {r.TotalW:0} W{(r.Ok ? "" : ", " + r.Reason)}");
+                onResult(r);
+            }
+        }
+        finally
+        {
+            Benchmarking = false;
+            var c = Config.Load();
+            c.Source = beforeSource;
+            c.Save();
+            if (beforeProfile is not null) await SwitchProfileCore(beforeProfile);
+        }
+        return results.Count > 0 ? Benchmark3D.Save(Version, started, fast, results) : null;
+    }
+
+    public void CancelBenchmark() => _benchCts?.Cancel();
 
     public void ExitApp()
     {

@@ -28,15 +28,20 @@ instância única, para não brigarem pelo hardware).
   ASUS, com conferência da GPU) decide o modo do Equilibrado, e a CPU é
   validada em carga no perfil Desempenho. O botão "Só a curva da CPU" refaz
   só essa parte (uns 3 a 8 min).
-- Diagnóstico (aba 04): 26 verificações em uns 15 s, com 8 s de carga na CPU.
+- Pontuação 3D (aba 04): cena própria em Direct3D 11 (1920x1080, fora da tela,
+  ray marching + milhares de cubos texturizados com oito luzes), medida em cada
+  perfil: FPS, 1% mais lentos, consumo de CPU e GPU e FPS por watt. A cada 2 s
+  um quadro fixo é conferido pixel a pixel (artefato = clock instável). A mesma
+  cena confirma o resultado da otimização da GPU antes de gravar os perfis.
+- Diagnóstico (aba 05): 26 verificações em uns 15 s, com 8 s de carga na CPU.
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o
   resultado do diagnóstico anterior.
-- Bateria (aba 05): carga, saúde (capacidade atual x de fábrica) e limite de
+- Bateria (aba 06): carga, saúde (capacidade atual x de fábrica) e limite de
   carga da BIOS da ASUS nos três valores do MyASUS (60, 80 e 100%), com
   "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
   ao ligar ou tirar da tomada e ao desligar o Windows.
-- Drivers (aba 06): compara drivers e BIOS instalados com a página de suporte
+- Drivers (aba 07): compara drivers e BIOS instalados com a página de suporte
   da ASUS para o modelo (a mesma fonte do MyASUS). "Atualizar tudo" cria um
   ponto de restauração e instala os drivers novos em ordem (chipset primeiro,
   utilitários por último) com os instaladores oficiais da ASUS, esperando cada
@@ -49,7 +54,7 @@ instância única, para não brigarem pelo hardware).
 
 ## O que ainda fica na versão Python (0.5.4)
 
-Pontuação (com o teste 3D) e edição do perfil Manual. As próximas etapas trazem essas partes para cá.
+Edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 
 ## Baixar
 
