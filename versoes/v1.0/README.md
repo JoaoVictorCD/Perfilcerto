@@ -37,8 +37,11 @@ instância única, para não brigarem pelo hardware).
   "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
   ao ligar ou tirar da tomada e ao desligar o Windows.
 - Drivers (aba 06): compara drivers e BIOS instalados com a página de suporte
-  da ASUS para o modelo (a mesma fonte do MyASUS). O download abre no
-  navegador, só por links oficiais da ASUS.
+  da ASUS para o modelo (a mesma fonte do MyASUS). "Atualizar tudo" cria um
+  ponto de restauração e instala os drivers novos em ordem (chipset primeiro,
+  utilitários por último) com os instaladores oficiais da ASUS, esperando cada
+  um terminar; pacotes só com .inf vão pelo pnputil. A BIOS fica de fora e é
+  baixada à mão. Só links https da asus.com.
 - Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
   bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,

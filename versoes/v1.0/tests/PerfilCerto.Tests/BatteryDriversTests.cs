@@ -76,3 +76,64 @@ public sealed class BatteryDriversTests
     [InlineData("https://notasus.com/x", false)]
     public void OnlyOfficialAsusLinks(string url, bool ok) => Assert.Equal(ok, DriverUpdates.IsOfficialUrl(url));
 }
+
+public sealed class DriverInstallerTests : System.IDisposable
+{
+    private readonly string _dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pc-drv-" + System.Guid.NewGuid().ToString("N"));
+    public DriverInstallerTests() => System.IO.Directory.CreateDirectory(_dir);
+    public void Dispose() { try { System.IO.Directory.Delete(_dir, true); } catch (System.IO.IOException) { } }
+
+    private static DriverItem D(string cat, string title, string status = "nova", bool bios = false) =>
+        new() { Category = cat, Title = title, Version = "1.0", Status = status, IsBios = bios, Url = "https://dlcdnets.asus.com/x.zip" };
+
+    [Fact]
+    public void PlanSkipsBiosAndUpToDateAndOrdersChipsetFirst()
+    {
+        var plan = DriverInstaller.Plan(new[]
+        {
+            D("Software and Utility", "ASUS System Control Interface"),
+            D("Audio", "Realtek Audio Driver"),
+            D("BIOS", "BIOS 314", bios: true),
+            D("Chipset", "Intel Chipset Driver"),
+            D("Graphics", "NVIDIA Graphics Driver", "em-dia"),
+            D("Networking", "Intel WiFi Driver"),
+        });
+        Assert.Equal(new[] { "Intel Chipset Driver", "Realtek Audio Driver", "Intel WiFi Driver", "ASUS System Control Interface" },
+                     plan.ConvertAll(d => d.Title));
+    }
+
+    [Fact]
+    public void ExtractRefusesZipSlip()
+    {
+        string zip = System.IO.Path.Combine(_dir, "mau.zip");
+        using (var a = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            a.CreateEntry("../fora.txt");
+        Assert.Throws<System.InvalidOperationException>(() => DriverInstaller.ExtractSafe(zip, System.IO.Path.Combine(_dir, "x")));
+    }
+
+    [Fact]
+    public void FindsAsusSetupInsideSingleFolder()
+    {
+        string root = System.IO.Path.Combine(_dir, "pacote");
+        string inner = System.IO.Path.Combine(root, "Audio_V6");
+        System.IO.Directory.CreateDirectory(inner);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(inner, "AsusSetup.exe"), "");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(inner, "outro.exe"), "");
+        var (exe, _, kind) = DriverInstaller.FindInstaller(root, System.IO.Path.Combine(_dir, "a.zip"));
+        Assert.EndsWith("AsusSetup.exe", exe);
+        Assert.Equal("instalador", kind);
+    }
+
+    [Fact]
+    public void InfOnlyPackageUsesPnputil()
+    {
+        string root = System.IO.Path.Combine(_dir, "pacote");
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "a"));
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "b"));
+        System.IO.File.WriteAllText(System.IO.Path.Combine(root, "a", "driver.inf"), "");
+        var (exe, args, kind) = DriverInstaller.FindInstaller(root, System.IO.Path.Combine(_dir, "a.zip"));
+        Assert.Equal("pnputil.exe", exe);
+        Assert.Equal("pnputil", kind);
+        Assert.Contains("/subdirs /install", args);
+    }
+}
