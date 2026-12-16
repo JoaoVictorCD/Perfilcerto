@@ -84,9 +84,9 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
         res["NavPadding"] = Compact ? new Thickness(12, 7, 12, 7) : new Thickness(14, 11, 14, 11);
         res["SegPadding"] = Compact ? new Thickness(10, 5, 10, 5) : new Thickness(14, 8, 14, 8);
         // Cantos: painéis arredondados, botões e seletores em pílula, abas com fundo em vez da barra lateral.
-        res["PanelRadius"] = new CornerRadius(Rounded ? 12 : 0);
-        res["BtnRadius"] = new CornerRadius(Rounded ? 999 : 0);
-        res["NavRadius"] = new CornerRadius(Rounded ? 10 : 0);
+        res["PanelRadius"] = new CornerRadius(Rounded ? 10 : 0);
+        res["BtnRadius"] = new CornerRadius(Rounded ? 6 : 0);
+        res["NavRadius"] = new CornerRadius(Rounded ? 6 : 0);
         res["NavBar"] = Rounded ? new Thickness(0) : new Thickness(3, 0, 0, 0);
         res["NavMargin"] = Rounded ? new Thickness(10, 1, 10, 1) : new Thickness(0);
         res["SegMargin"] = Rounded ? new Thickness(0, 0, 6, 0) : new Thickness(0);
