@@ -153,7 +153,7 @@ public sealed class Render3D : IDisposable
             use.Dispose();
             return r;
         }
-        catch (Exception ex) when (ex is SharpGenException or DllNotFoundException or COMException)
+        catch (Exception ex)                         // "Try": shader que não compila, driver ausente etc. viram mensagem
         {
             error = ex.Message;
             return null;
