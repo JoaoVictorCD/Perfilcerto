@@ -96,6 +96,7 @@ public partial class MainWindow
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 12, 12),
         };
+        card.SetResourceReference(Border.CornerRadiusProperty, "PanelRadius");
         var dock = new DockPanel();
         card.Child = dock;
         var head = new StackPanel { Margin = new Thickness(12, 10, 12, 10) };

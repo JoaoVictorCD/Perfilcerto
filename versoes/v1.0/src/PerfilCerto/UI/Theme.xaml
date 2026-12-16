@@ -22,6 +22,12 @@
     <Thickness x:Key="BtnPadding">16,8</Thickness>
     <Thickness x:Key="NavPadding">14,11</Thickness>
     <Thickness x:Key="SegPadding">14,8</Thickness>
+    <CornerRadius x:Key="PanelRadius">0</CornerRadius>
+    <CornerRadius x:Key="BtnRadius">0</CornerRadius>
+    <CornerRadius x:Key="NavRadius">0</CornerRadius>
+    <Thickness x:Key="NavBar">3,0,0,0</Thickness>
+    <Thickness x:Key="NavMargin">0</Thickness>
+    <Thickness x:Key="SegMargin">0</Thickness>
     <FontFamily x:Key="Sans">Bahnschrift, Segoe UI</FontFamily>
     <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
 
@@ -30,6 +36,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Line2}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Margin" Value="{DynamicResource PanelMargin}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource PanelRadius}" />
     </Style>
     <Style x:Key="PanelHead" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Dim}" />
@@ -77,7 +84,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+                            CornerRadius="{DynamicResource BtnRadius}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -103,7 +111,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="b" Background="Transparent" BorderThickness="3,0,0,0" BorderBrush="Transparent" Padding="{DynamicResource NavPadding}">
+                    <Border x:Name="b" Background="Transparent" BorderThickness="{DynamicResource NavBar}" BorderBrush="Transparent"
+                            Padding="{DynamicResource NavPadding}" Margin="{DynamicResource NavMargin}" CornerRadius="{DynamicResource NavRadius}">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -131,7 +140,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="b" Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="{DynamicResource SegPadding}">
+                    <Border x:Name="b" Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Line2}" BorderThickness="1"
+                            Padding="{DynamicResource SegPadding}" Margin="{DynamicResource SegMargin}" CornerRadius="{DynamicResource BtnRadius}">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>

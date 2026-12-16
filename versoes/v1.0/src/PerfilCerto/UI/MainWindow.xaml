@@ -21,6 +21,7 @@
                                Foreground="{DynamicResource Faint}" />
                 </StackPanel>
                 <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="10,5"
+                        CornerRadius="{DynamicResource BtnRadius}"
                         VerticalAlignment="Center">
                     <TextBlock x:Name="ChipProfile" FontSize="11" Foreground="{DynamicResource Dim}" />
                 </Border>
@@ -52,8 +53,10 @@
                                  Content="06   BATERIA" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="07   DRIVERS" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" GroupName="nav"
+                                 Content="08   AJUSTES" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="08   SOBRE" Checked="Nav_Checked" />
+                                 Content="09   SOBRE" Checked="Nav_Checked" />
                 </StackPanel>
             </Border>
 
@@ -152,10 +155,12 @@
                             </StackPanel>
                             <TextBlock x:Name="SourceNote" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="16,0,0,0" />
                         </DockPanel>
-                        <Border x:Name="ConflictBox" BorderBrush="{DynamicResource Warn}" BorderThickness="1" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed">
+                        <Border x:Name="ConflictBox" BorderBrush="{DynamicResource Warn}" BorderThickness="1" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed"
+                                CornerRadius="{DynamicResource PanelRadius}">
                             <TextBlock x:Name="ConflictText" Style="{StaticResource Note}" Foreground="{DynamicResource Warn}" />
                         </Border>
-                        <Border x:Name="StatusBox" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed">
+                        <Border x:Name="StatusBox" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="12,8" Margin="0,0,0,10" Visibility="Collapsed"
+                                CornerRadius="{DynamicResource PanelRadius}">
                             <TextBlock x:Name="StatusText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="4" />
@@ -336,9 +341,9 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 08 Sobre -->
-                    <StackPanel x:Name="PageAbout" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
+                    <!-- 08 Ajustes -->
+                    <StackPanel x:Name="PageSettings" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  AJUSTES" />
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource PanelHead}" Text="APARÊNCIA" />
@@ -348,7 +353,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0" Style="{StaticResource Label}" Text="Tema" VerticalAlignment="Center" />
                                     <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
@@ -363,13 +368,24 @@
                                         <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="COMPACTO" Click="Appearance_Click" />
                                     </StackPanel>
                                     <TextBlock Grid.Row="3" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
-                                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
                                         <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="NORMAL" Click="Appearance_Click" />
                                         <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="MAIOR" Click="Appearance_Click" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Cantos" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                                        <RadioButton x:Name="CornersSquare" Style="{StaticResource Seg}" GroupName="corners" Content="RETOS" Click="Appearance_Click" />
+                                        <RadioButton x:Name="CornersRound" Style="{StaticResource Seg}" GroupName="corners" Content="ARREDONDADOS" Click="Appearance_Click" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
+                        <TextBlock Style="{StaticResource Note}" Text="As mudanças valem na hora e ficam guardadas no config.json." />
+                    </StackPanel>
+
+                    <!-- 09 Sobre -->
+                    <StackPanel x:Name="PageAbout" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource PanelHead}" Text="ATUALIZAÇÕES" />

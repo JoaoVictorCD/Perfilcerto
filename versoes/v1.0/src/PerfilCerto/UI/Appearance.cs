@@ -14,7 +14,7 @@ namespace PerfilCerto.App.UI;
 /// tamanho do texto. Guardada em config.json, chave "aparencia". Sem animações: a troca é
 /// imediata, porque tudo na janela usa DynamicResource.
 /// </summary>
-public sealed record Appearance(string Theme, string Accent, bool Compact, bool LargeText)
+public sealed record Appearance(string Theme, string Accent, bool Compact, bool LargeText, bool Rounded = false)
 {
     public const string Dark = "escuro", Light = "claro";
     public static readonly Appearance Default = new(Dark, "caqui", false, false);
@@ -51,7 +51,8 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
             return new Appearance((string?)o["tema"] == Light ? Light : Dark,
                                   (string?)o["destaque"] ?? Default.Accent,
                                   o["compacto"]?.GetValue<bool>() ?? false,
-                                  o["texto_grande"]?.GetValue<bool>() ?? false);
+                                  o["texto_grande"]?.GetValue<bool>() ?? false,
+                                  o["cantos_arredondados"]?.GetValue<bool>() ?? false);
         }
         catch (InvalidOperationException) { return Default; }
     }
@@ -62,6 +63,7 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
         cfg.Root["aparencia"] = new JsonObject
         {
             ["tema"] = Theme, ["destaque"] = Accent, ["compacto"] = Compact, ["texto_grande"] = LargeText,
+            ["cantos_arredondados"] = Rounded,
         };
         cfg.Save();
     }
@@ -81,6 +83,13 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
         res["BtnPadding"] = Compact ? new Thickness(12, 5, 12, 5) : new Thickness(16, 8, 16, 8);
         res["NavPadding"] = Compact ? new Thickness(12, 7, 12, 7) : new Thickness(14, 11, 14, 11);
         res["SegPadding"] = Compact ? new Thickness(10, 5, 10, 5) : new Thickness(14, 8, 14, 8);
+        // Cantos: painéis arredondados, botões e seletores em pílula, abas com fundo em vez da barra lateral.
+        res["PanelRadius"] = new CornerRadius(Rounded ? 12 : 0);
+        res["BtnRadius"] = new CornerRadius(Rounded ? 999 : 0);
+        res["NavRadius"] = new CornerRadius(Rounded ? 10 : 0);
+        res["NavBar"] = Rounded ? new Thickness(0) : new Thickness(3, 0, 0, 0);
+        res["NavMargin"] = Rounded ? new Thickness(10, 1, 10, 1) : new Thickness(0);
+        res["SegMargin"] = Rounded ? new Thickness(0, 0, 6, 0) : new Thickness(0);
     }
 
     /// <summary>Tamanho do texto: a janela inteira em escala (o layout acompanha).</summary>

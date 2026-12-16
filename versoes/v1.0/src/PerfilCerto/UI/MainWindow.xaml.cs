@@ -108,6 +108,7 @@ public partial class MainWindow : Window
             (NavDiag, PageDiag, () => { if (!_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast()); }),
             (NavBattery, PageBattery, RefreshBattery),
             (NavDrivers, PageDrivers, null),
+            (NavSettings, PageSettings, () => ShowAppearance(Appearance.Load())),
             (NavAbout, PageAbout, RefreshAbout),
         };
         foreach (var (nav, page, onOpen) in pages)
