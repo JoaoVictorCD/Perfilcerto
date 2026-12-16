@@ -32,6 +32,7 @@ public partial class App : Application
     public TrayIcon Tray { get; private set; } = null!;
     public MainWindow? Window { get; private set; }
     public bool HasAsus => _asus is not null;
+    public AsusAcpi? Asus => _asus;
     public UpdateInfo? AvailableUpdate { get; private set; }
     public string UpdateStatus { get; private set; } = "Ainda não verificado.";
     private string? _notifiedVersion;
@@ -89,6 +90,25 @@ public partial class App : Application
         if (!trayOnly)
             ShowMainWindow();
 
+        // Limite de carga: reiniciar cancela a "carga completa uma vez" (como no G-Helper) e reaplica o limite.
+        var cfgBattery = Config.Load();
+        if (cfgBattery.ChargeFullOnce)
+        {
+            cfgBattery.ChargeFullOnce = false;
+            cfgBattery.Save();
+        }
+        Battery.Apply(_asus, "ao abrir");
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
+        var batteryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        batteryTimer.Tick += (_, _) =>
+        {
+            if (Battery.CheckFullOnce(_asus))
+                Tray.Notify("Bateria cheia", "A carga completa terminou; o limite de carga voltou.");
+            Window?.RefreshBattery();
+        };
+        batteryTimer.Start();
+
         // O driver da NVIDIA zera os offsets ao reiniciar: reaplica o último perfil.
         string? active = Config.Load().ActiveProfile;
         if (active is not null)
@@ -103,6 +123,25 @@ public partial class App : Application
             await CheckForUpdates();
             updates.Start();
         }));
+    }
+
+    // A BIOS pode esquecer o limite de carga: reaplica ao acordar, ao mudar a fonte de energia e ao desligar.
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
+        string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
+        Task.Run(() => Battery.Apply(_asus, reason));
+        Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
+    }
+
+    private void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e) =>
+        Battery.Apply(_asus, "ao desligar o Windows");
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
+        base.OnExit(e);
     }
 
     /// <summary>Consulta as Releases. Não baixa nada.</summary>

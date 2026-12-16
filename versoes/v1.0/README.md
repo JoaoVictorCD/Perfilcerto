@@ -32,6 +32,13 @@ instância única, para não brigarem pelo hardware).
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o
   resultado do diagnóstico anterior.
+- Bateria (aba 05): carga, saúde (capacidade atual x de fábrica) e limite de
+  carga da BIOS da ASUS nos três valores do MyASUS (60, 80 e 100%), com
+  "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
+  ao ligar ou tirar da tomada e ao desligar o Windows.
+- Drivers (aba 06): compara drivers e BIOS instalados com a página de suporte
+  da ASUS para o modelo (a mesma fonte do MyASUS). O download abre no
+  navegador, só por links oficiais da ASUS.
 - Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
   bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,

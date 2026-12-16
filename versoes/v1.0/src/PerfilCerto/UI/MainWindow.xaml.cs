@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -111,6 +112,9 @@ public partial class MainWindow : Window
         PageAbout.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavDiag.IsChecked == true && !_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast());
         if (NavAbout.IsChecked == true) RefreshStartup();
+        PageBattery.Visibility = NavBattery.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageDrivers.Visibility = NavDrivers.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavBattery.IsChecked == true) RefreshBattery();
         if (NavProfiles.IsChecked == true) RefreshProfiles();
     }
 
@@ -401,6 +405,189 @@ public partial class MainWindow : Window
     {
         if (_diag is not null && System.IO.File.Exists(_diag.TextFile))
             Process.Start(new ProcessStartInfo(_diag.TextFile) { UseShellExecute = true });
+    }
+
+    // -- bateria -----------------------------------------------------------------
+    private bool _batteryUpdating;
+    private bool? _chargeSupported;
+
+    public async void RefreshBattery()
+    {
+        if (PageBattery.Visibility != Visibility.Visible) return;
+        var asus = _app.Asus;
+        _chargeSupported ??= await Task.Run(() => Battery.Supported(asus));
+        var info = await Task.Run(Battery.Info);
+        var cfg = Config.Load();
+
+        string now = info.Percent is int p ? $"{p}%" : "—";
+        string state = info.Charging ? "carregando" : info.OnAc ? "na tomada, sem carregar" : "na bateria";
+        if (info.RateW is double r && r != 0) state += r > 0 ? $" a {r:0.0} W" : $", gastando {-r:0.0} W";
+        BatteryNow.Text = $"{now}  ·  {state}";
+        var health = new List<string>();
+        if (info.FullMwh is int full && info.DesignMwh is int design)
+            health.Add($"Saúde: carga total de {full / 1000.0:0.0} Wh, de {design / 1000.0:0.0} Wh de fábrica ({info.HealthPct:0}%)");
+        if (info.Cycles is int c) health.Add($"{c} ciclos de carga");
+        BatteryHealth.Text = health.Count > 0 ? string.Join(" · ", health) + "." : "O Windows não informou a saúde da bateria.";
+
+        _batteryUpdating = true;
+        bool supported = _chargeSupported == true;
+        Charge60.IsEnabled = Charge80.IsEnabled = Charge100.IsEnabled = BtnFullOnce.IsEnabled = supported;
+        int? limit = cfg.ChargeLimit;
+        Charge60.IsChecked = limit == 60;
+        Charge80.IsChecked = limit == 80;
+        Charge100.IsChecked = limit == 100;
+        _batteryUpdating = false;
+        BtnFullOnce.Content = cfg.ChargeFullOnce ? "CANCELAR A CARGA COMPLETA" : "CARREGAR ATÉ 100% UMA VEZ";
+        ChargeStatus.Text = !supported
+            ? "Este notebook não tem o limite de carga da BIOS da ASUS."
+            : cfg.ChargeFullOnce
+                ? $"Carregando até 100% uma vez. Volta para {limit}% quando encher ou quando o notebook reiniciar."
+                : limit is int l
+                    ? $"Limite de {l}% ({Battery.PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows."
+                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).";
+    }
+
+    private async void Charge_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_batteryUpdating || sender is not RadioButton { Tag: string tag } || !int.TryParse(tag, out int pct)) return;
+        var asus = _app.Asus;
+        bool ok = await Task.Run(() => Battery.SetLimit(asus, pct));
+        RefreshBattery();
+        if (!ok) ChargeStatus.Text = "A BIOS não aceitou o limite de carga.";
+    }
+
+    private async void FullOnce_Click(object sender, RoutedEventArgs e)
+    {
+        var asus = _app.Asus;
+        bool on = !Config.Load().ChargeFullOnce;
+        await Task.Run(() => Battery.FullOnce(asus, on));
+        RefreshBattery();
+    }
+
+    private async void BatteryReport_Click(object sender, RoutedEventArgs e)
+    {
+        string file = System.IO.Path.Combine(Paths.DataDir, "relatorio-bateria.html");
+        ChargeStatus.Text = "Gerando o relatório da bateria do Windows...";
+        int code = await Task.Run(() =>
+        {
+            var psi = new ProcessStartInfo("powercfg", $"/batteryreport /output \"{file}\"")
+            {
+                CreateNoWindow = true, UseShellExecute = false,
+            };
+            using var p = Process.Start(psi)!;
+            p.WaitForExit(30000);
+            return p.HasExited ? p.ExitCode : -1;
+        });
+        if (code == 0 && System.IO.File.Exists(file))
+            Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        RefreshBattery();
+        if (code != 0) ChargeStatus.Text = "O Windows não gerou o relatório da bateria.";
+    }
+
+    // -- drivers -------------------------------------------------------------------
+    private List<DriverItem>? _drivers;
+    private bool _driversAll;
+
+    private async void Drivers_Click(object sender, RoutedEventArgs e)
+    {
+        BtnDrivers.IsEnabled = false;
+        var (model, bios) = DriverUpdates.Current();
+        DriversStatus.Text = $"Consultando a página de suporte da ASUS para o {model}...";
+        try
+        {
+            _drivers = await DriverUpdates.CheckAsync();
+            int news = _drivers.Count(d => d.Status == "nova");
+            int hidden = _drivers.Count(d => d.Status == "nao-detectado");
+            DriversStatus.Text = (news == 0 ? "Tudo em dia. " : $"{news} {(news == 1 ? "atualização disponível" : "atualizações disponíveis")}. ") +
+                                 $"Modelo {model}, BIOS {bios}. Verificado às {DateTime.Now:HH:mm}." +
+                                 (hidden > 0 ? $" {hidden} itens da lista da ASUS não foram encontrados neste notebook." : "");
+            Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens da ASUS");
+            BtnDriversAll.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+            RenderDrivers();
+        }
+        catch (Exception ex)
+        {
+            DriversStatus.Text = ex is System.Net.Http.HttpRequestException or TaskCanceledException
+                ? Updater.Explain(ex)
+                : $"Não foi possível verificar: {ex.Message}";
+        }
+        finally
+        {
+            BtnDrivers.IsEnabled = true;
+        }
+    }
+
+    private void DriversAll_Click(object sender, RoutedEventArgs e)
+    {
+        _driversAll = !_driversAll;
+        BtnDriversAll.Content = _driversAll ? "ESCONDER OS NÃO DETECTADOS" : "MOSTRAR TAMBÉM OS NÃO DETECTADOS";
+        RenderDrivers();
+    }
+
+    private void RenderDrivers()
+    {
+        DriverRows.Children.Clear();
+        if (_drivers is null) return;
+        DriversBox.Visibility = Visibility.Visible;
+        DriverRows.Children.Add(DriverRow(null));
+        foreach (var d in _drivers.Where(d => _driversAll || d.Status != "nao-detectado"))
+            DriverRows.Children.Add(DriverRow(d));
+    }
+
+    private Border DriverRow(DriverItem? d)
+    {
+        var g = new Grid();
+        foreach (double w in new[] { 2.6, 1.0, 1.0, 0.9, 1.0 })
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
+        bool header = d is null;
+        string status = d?.Status switch { "nova" => "NOVA VERSÃO", "em-dia" => "EM DIA", _ => "NÃO DETECTADO" };
+        string brush = d?.Status switch { "nova" => "Warn", "em-dia" => "Ok", _ => "Faint" };
+        string[] cells = header
+            ? new[] { "ITEM", "DISPONÍVEL", "INSTALADO", "DATA", "SITUAÇÃO" }
+            : new[] { d!.Title, d.Version, d.Installed ?? "—", d.Date, status };
+        for (int i = 0; i < cells.Length; i++)
+        {
+            var tb = new TextBlock
+            {
+                Text = cells[i], FontSize = header ? 10 : 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+                FontFamily = (FontFamily)FindResource(header || i == 0 ? "Sans" : "Mono"),
+                Foreground = (Brush)FindResource(header ? "Faint" : i == 4 ? brush : i == 0 ? "Text" : "Dim"),
+                ToolTip = header ? null : i == 0 ? $"{d!.Category}: {d.Title}" : null,
+            };
+            Grid.SetColumn(tb, i);
+            g.Children.Add(tb);
+        }
+        if (d is not null && DriverUpdates.IsOfficialUrl(d.Url))
+        {
+            var btn = new Button { Content = "BAIXAR", Style = (Style)FindResource("Btn"), Padding = new Thickness(8, 3, 8, 3), Tag = d };
+            btn.Click += DriverDownload_Click;
+            Grid.SetColumn(btn, 5);
+            g.Children.Add(btn);
+        }
+        return new Border
+        {
+            BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0),
+            Padding = new Thickness(12, 5, 12, 5), Child = g,
+        };
+    }
+
+    private void DriverDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: DriverItem d } || !DriverUpdates.IsOfficialUrl(d.Url)) return;
+        if (d.IsBios)
+        {
+            var answer = MessageBox.Show(this,
+                $"Atualizar a BIOS ({d.Version}) é seguro pelo instalador da ASUS, desde que:\n\n" +
+                "• o notebook fique na tomada, com a bateria acima de 20%;\n" +
+                "• nada seja desligado ou fechado enquanto a atualização roda (o notebook reinicia sozinho).\n\n" +
+                "Abrir o download oficial da ASUS no navegador?",
+                "PerfilCerto - BIOS", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+        Log.Info($"Drivers: abrindo o download de {d.Title} {d.Version}");
+        Process.Start(new ProcessStartInfo(d.Url) { UseShellExecute = true });
     }
 
     // -- iniciar com o Windows ----------------------------------------------------

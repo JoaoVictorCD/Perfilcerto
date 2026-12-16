@@ -46,8 +46,12 @@
                                  Content="03   OTIMIZAR" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavDiag" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="04   DIAGNÓSTICO" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavBattery" Style="{StaticResource NavItem}" GroupName="nav"
+                                 Content="05   BATERIA" Checked="Nav_Checked" />
+                    <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
+                                 Content="06   DRIVERS" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="05   SOBRE" Checked="Nav_Checked" />
+                                 Content="07   SOBRE" Checked="Nav_Checked" />
                 </StackPanel>
             </Border>
 
@@ -205,7 +209,60 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 05 Sobre -->
+                    <!-- 05 Bateria -->
+                    <StackPanel x:Name="PageBattery" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  BATERIA" />
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="AGORA" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock x:Name="BatteryNow" Style="{StaticResource BigValue}" Text="—" />
+                                    <TextBlock x:Name="BatteryHealth" Style="{StaticResource Note}" Margin="0,6,0,0" />
+                                    <Button Style="{StaticResource Btn}" Content="RELATÓRIO DA BATERIA DO WINDOWS" HorizontalAlignment="Left"
+                                            Margin="0,10,0,0" Click="BatteryReport_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="LIMITE DE CARGA" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Text}"
+                                               Text="Para de carregar antes de 100%. Bateria de lítio que fica cheia e quente na tomada envelhece mais rápido; com o notebook quase sempre ligado na tomada, 60% ou 80% prolongam a vida dela. São os mesmos três valores do MyASUS, gravados na BIOS." />
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <RadioButton x:Name="Charge60" Style="{StaticResource Seg}" GroupName="charge" Tag="60" Content="60% · MÁXIMA VIDA ÚTIL" Checked="Charge_Checked" />
+                                        <RadioButton x:Name="Charge80" Style="{StaticResource Seg}" GroupName="charge" Tag="80" Content="80% · EQUILIBRADO" Checked="Charge_Checked" />
+                                        <RadioButton x:Name="Charge100" Style="{StaticResource Seg}" GroupName="charge" Tag="100" Content="100% · CAPACIDADE TOTAL" Checked="Charge_Checked" />
+                                    </StackPanel>
+                                    <Button x:Name="BtnFullOnce" Style="{StaticResource Btn}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                            Content="CARREGAR ATÉ 100% UMA VEZ" Click="FullOnce_Click" />
+                                    <TextBlock x:Name="ChargeStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 06 Drivers -->
+                    <StackPanel x:Name="PageDrivers" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource H2}" Text="■  DRIVERS E BIOS" />
+                        <Border Style="{StaticResource PanelBox}" Padding="14">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Note}" Foreground="{StaticResource Text}"
+                                           Text="Compara os drivers e a BIOS instalados com a página de suporte da ASUS para este modelo (a mesma fonte do MyASUS). O botão BAIXAR abre o arquivo oficial da ASUS no navegador; a instalação é feita pelo instalador do fabricante." />
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <Button x:Name="BtnDrivers" Style="{StaticResource Btn}" Content="VERIFICAR AGORA" Click="Drivers_Click" />
+                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="MOSTRAR TAMBÉM OS NÃO DETECTADOS"
+                                            Margin="10,0,0,0" Visibility="Collapsed" Click="DriversAll_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="DriversStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="DriversBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel x:Name="DriverRows" Margin="0,6,0,6" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 07 Sobre -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
                         <Border Style="{StaticResource PanelBox}">

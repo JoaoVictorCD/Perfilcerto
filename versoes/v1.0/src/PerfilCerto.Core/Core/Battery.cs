@@ -1,0 +1,149 @@
+using System;
+using System.Management;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using PerfilCerto.Hardware;
+
+namespace PerfilCerto.Core;
+
+/// <summary>Estado da bateria agora.</summary>
+public sealed record BatteryInfo(int? Percent, bool OnAc, bool Charging, double? RateW, int? DesignMwh, int? FullMwh, int? Cycles)
+{
+    /// <summary>Capacidade total hoje / capacidade de fábrica.</summary>
+    public double? HealthPct => DesignMwh > 0 && FullMwh > 0 ? Math.Round(100.0 * FullMwh.Value / DesignMwh.Value, 1) : null;
+}
+
+/// <summary>
+/// Limite de carga da bateria pela BIOS da ASUS (o mesmo do MyASUS: 60% máxima vida útil,
+/// 80% equilibrado, 100% capacidade total). A BIOS pode esquecer o limite, então ele é
+/// reaplicado ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows.
+/// </summary>
+public static class Battery
+{
+    public const uint ChargeLimitDevice = 0x00120057;
+    public static readonly int[] Presets = { 60, 80, 100 };
+
+    public static string PresetName(int pct) => pct switch
+    {
+        60 => "Máxima vida útil",
+        80 => "Equilibrado",
+        _ => "Capacidade total",
+    };
+
+    public static bool Supported(AsusAcpi? asus)
+    {
+        if (asus is null) return false;
+        try { return asus.Get(ChargeLimitDevice) >= 0; }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Só os valores do fabricante: o mais próximo de 60, 80 ou 100.</summary>
+    public static int Normalize(int pct) => pct > 90 ? 100 : pct >= 70 ? 80 : 60;
+
+    /// <summary>Aplica o limite guardado (ou 100% durante uma "carga completa uma vez").
+    /// Sem limite escolhido, não mexe em nada.</summary>
+    public static bool Apply(AsusAcpi? asus, string reason)
+    {
+        if (asus is null) return false;
+        var cfg = Config.Load();
+        if (cfg.ChargeLimit is not int limit) return false;
+        int value = cfg.ChargeFullOnce ? 100 : Normalize(limit);
+        bool ok;
+        try { ok = asus.Set(ChargeLimitDevice, value); }
+        catch (Exception ex)
+        {
+            Log.Error("Limite de carga: falhou", ex);
+            return false;
+        }
+        Log.Info($"Limite de carga {value}% ({reason}){(ok ? "" : ": a BIOS recusou")}");
+        return ok;
+    }
+
+    /// <summary>Escolhe um novo limite (60, 80 ou 100), grava e aplica.</summary>
+    public static bool SetLimit(AsusAcpi? asus, int pct)
+    {
+        int value = Normalize(pct);
+        var cfg = Config.Load();
+        cfg.ChargeLimit = value;
+        cfg.ChargeFullOnce = false;
+        cfg.Save();
+        // O serviço da ASUS (MyASUS) lê este valor: assim ele não volta o limite antigo.
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\ASUS\ASUS System Control Interface\AsusOptimization\ASUS Keyboard Hotkeys", writable: true);
+            key?.SetValue("ChargingRate", value, RegistryValueKind.DWord);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException) { }
+        return Apply(asus, "escolhido na janela");
+    }
+
+    /// <summary>Carrega até 100% uma vez; volta ao limite ao chegar em 100% ou ao reiniciar.</summary>
+    public static bool FullOnce(AsusAcpi? asus, bool on)
+    {
+        var cfg = Config.Load();
+        if (cfg.ChargeLimit is null) cfg.ChargeLimit = 100;
+        cfg.ChargeFullOnce = on;
+        cfg.Save();
+        return Apply(asus, on ? "carga completa uma vez" : "fim da carga completa");
+    }
+
+    /// <summary>Chamado a cada minuto: termina a carga completa quando a bateria enche.</summary>
+    public static bool CheckFullOnce(AsusAcpi? asus)
+    {
+        var cfg = Config.Load();
+        if (!cfg.ChargeFullOnce) return false;
+        if (Info().Percent is int p && p >= 99)
+        {
+            Log.Info("Bateria cheia: a carga completa terminou");
+            FullOnce(asus, false);
+            return true;
+        }
+        return false;
+    }
+
+    // -- leitura ------------------------------------------------------------------------
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SystemPowerStatus
+    {
+        public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        public int BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
+
+    public static BatteryInfo Info()
+    {
+        int? pct = null;
+        bool ac = false, charging = false;
+        if (GetSystemPowerStatus(out var s))
+        {
+            ac = s.ACLineStatus == 1;
+            charging = (s.BatteryFlag & 8) != 0;
+            if (s.BatteryLifePercent <= 100) pct = s.BatteryLifePercent;
+        }
+        int? design = WmiInt("BatteryStaticData", "DesignedCapacity");
+        int? full = WmiInt("BatteryFullChargedCapacity", "FullChargedCapacity");
+        int? cycles = WmiInt("BatteryCycleCount", "CycleCount");
+        double? rate = null;
+        if (charging && WmiInt("BatteryStatus", "ChargeRate") is int cr && cr > 0) rate = cr / 1000.0;
+        else if (!ac && WmiInt("BatteryStatus", "DischargeRate") is int dr && dr > 0) rate = -dr / 1000.0;
+        return new BatteryInfo(pct, ac, charging, rate, design, full, cycles is > 0 ? cycles : null);
+    }
+
+    private static int? WmiInt(string cls, string prop)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", $"SELECT {prop} FROM {cls}");
+            using var results = searcher.Get();
+            foreach (ManagementObject o in results)
+                using (o)
+                    if (o[prop] is { } v) return Convert.ToInt32(v);
+        }
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException
+                                   or InvalidCastException or OverflowException) { }
+        return null;
+    }
+}

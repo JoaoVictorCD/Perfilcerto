@@ -121,6 +121,24 @@ public sealed class Config
 
     public int ProfilesFormat => Root["formato_perfis"]?.GetValue<int>() ?? 1;
 
+    /// <summary>Limite de carga da bateria escolhido (60, 80 ou 100); null = o PerfilCerto não mexe.</summary>
+    public int? ChargeLimit
+    {
+        get
+        {
+            try { return Root["limite_carga"]?.GetValue<int>(); }
+            catch (InvalidOperationException) { return null; }
+        }
+        set => Root["limite_carga"] = value;
+    }
+
+    /// <summary>Carga até 100% uma vez em andamento.</summary>
+    public bool ChargeFullOnce
+    {
+        get => GetBool("carga_completa");
+        set => Root["carga_completa"] = value;
+    }
+
     public bool GetBool(string key)
     {
         try { return Root[key]?.GetValue<bool>() ?? false; }
