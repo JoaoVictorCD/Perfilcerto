@@ -375,8 +375,9 @@ public partial class App : Application
                 c.Source = source;
                 c.Save();
                 await SwitchProfileCore(profile);
-                status($"{step}: esperando estabilizar...");
-                try { await Task.Delay(TimeSpan.FromSeconds(5), token); } catch (TaskCanceledException) { break; }
+                (int? Gpu, int? Cpu) start;
+                try { start = await Benchmark3D.CoolDown(_asus, _gpu!, times, t => status($"{step}: {t}..."), token); }
+                catch (TaskCanceledException) { break; }
                 var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, times, () => token.IsCancellationRequested,
                         phase => Dispatcher.BeginInvoke(new Action(() => status($"{step}: {phase}..."))),
                         bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
@@ -385,9 +386,12 @@ public partial class App : Application
                 r.Profile = profile;
                 r.Source = source;
                 r.Label = label;
+                r.StartGpuC = start.Gpu;
+                r.StartCpuC = start.Cpu;
                 runs.Add((source + "/" + profile, r));
                 Log.Info($"Pontuação 3D: {label} {r.Score} pontos (GT1 {r.Gt1Fps:0}, GT2 {r.Gt2Fps:0} FPS, CPU {r.CpuScore}), " +
-                         $"{r.TotalW:0} W{(r.Ok ? "" : ", " + r.Reason)}");
+                         $"{r.TotalW:0} W, começou com GPU {start.Gpu?.ToString() ?? "-"} °C e CPU {start.Cpu?.ToString() ?? "-"} °C, " +
+                         $"máx. GPU {r.GpuTemp?.ToString() ?? "-"} °C (para em {r.GpuStopC?.ToString() ?? "-"}){(r.Ok ? "" : ", " + r.Reason)}");
                 onUpdate(Table());
             }
         }

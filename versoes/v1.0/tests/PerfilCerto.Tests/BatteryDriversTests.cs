@@ -187,6 +187,31 @@ public sealed class Benchmark3DTests
     }
 
     [Fact]
+    public void HeatStopKeepsTheOtherPassButArtifactsDoNot()
+    {
+        var ok = new BenchResult { Label = "X", Ok = true, Gt1Fps = 200, Gt2Fps = 100, CpuScore = 8000, Score = 6000 };
+        var hot = new BenchResult { Label = "X", Ok = false, HeatStop = true, Reason = "geometria: A placa chegou a 93 °C" };
+        var c = Benchmark3D.Combine(new[] { hot, ok });
+        Assert.True(c.Ok);
+        Assert.Equal(6000, c.Score);
+        Assert.Contains("parou pelo calor", c.Reason);
+        Assert.Null(c.MarginPct);
+        var artifact = new BenchResult { Label = "X", Ok = false, Reason = "sombreamento: artefato" };
+        Assert.False(Benchmark3D.Combine(new[] { ok, artifact }).Ok);
+        Assert.False(Benchmark3D.Combine(new[] { hot, hot }).Ok);
+    }
+
+    [Fact]
+    public void BenchmarkStopsNearTheNvidiaSlowdown()
+    {
+        Assert.Equal(87, Benchmark3D.GpuTempStop(null));          // sem leitura: o limite da otimização
+        Assert.Equal(87, Benchmark3D.GpuTempStop(88));            // nunca abaixo de 87
+        Assert.Equal(91, Benchmark3D.GpuTempStop(93));
+        Assert.Equal(95, Benchmark3D.GpuTempStop(102));           // nunca acima de 95
+        Assert.True(BenchTimes.Full.PerProfile > BenchTimes.Fast.PerProfile);
+    }
+
+    [Fact]
     public void PicksBestAndCallsTies()
     {
         var list = new System.Collections.Generic.List<BenchResult>

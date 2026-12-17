@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
 using PerfilCerto.Hardware;
 
 namespace PerfilCerto.Core;
@@ -35,8 +37,15 @@ public sealed class BenchResult
     [JsonPropertyName("passadas")] public int Passes { get; set; } = 1;
     /// <summary>Diferença entre a ida e a volta, em % dos pontos (null com uma passada só).</summary>
     [JsonPropertyName("margem_pct")] public double? MarginPct { get; set; }
+    /// <summary>Temperaturas no começo da medição, depois da espera para esfriar.</summary>
+    [JsonPropertyName("inicio_gpu_c")] public int? StartGpuC { get; set; }
+    [JsonPropertyName("inicio_cpu_c")] public int? StartCpuC { get; set; }
+    /// <summary>A temperatura em que o teste para (limite de desaceleração da NVIDIA menos 2 °C).</summary>
+    [JsonPropertyName("gpu_parada_c")] public int? GpuStopC { get; set; }
     [JsonPropertyName("ok")] public bool Ok { get; set; }
+    /// <summary>Por que falhou; num perfil que deu certo, um aviso (por exemplo, uma passada parada pelo calor).</summary>
     [JsonPropertyName("motivo")] public string Reason { get; set; } = "";
+    [JsonPropertyName("parada_por_temperatura")] public bool HeatStop { get; set; }
     [JsonPropertyName("monitoramento")] public List<Render3DSecond> Monitor { get; set; } = new();
 
     /// <summary>CPU + placa de vídeo nos testes gráficos (na integrada, o consumo dela já está no da CPU).</summary>
@@ -45,13 +54,16 @@ public sealed class BenchResult
     [JsonIgnore] public double? PointsPerWatt => TotalW is double w && w > 0 ? Math.Round(GraphicsScore / w, 1) : null;
 }
 
-/// <summary>Durações de cada fase, em segundos.</summary>
-public sealed record BenchTimes(double Warmup, double Graphics, double Cpu, int Passes)
+/// <summary>
+/// Durações de cada fase, em segundos. Settle: espera fixa depois da troca (modo da ASUS, ventoinhas
+/// e placa assentarem); CoolMax: o máximo de espera para esfriar antes de medir.
+/// </summary>
+public sealed record BenchTimes(double Warmup, double Graphics, double Cpu, int Passes, double Settle, double CoolMax)
 {
-    public static readonly BenchTimes Fast = new(8, 12, 8, 1);
-    public static readonly BenchTimes Full = new(12, 20, 10, 2);
-    /// <summary>Segundos por perfil, contando a troca de perfil e a espera para estabilizar.</summary>
-    public double PerProfile => Passes * (Warmup + 2 * Graphics + Cpu + 8);
+    public static readonly BenchTimes Fast = new(8, 12, 8, 1, 10, 60);
+    public static readonly BenchTimes Full = new(12, 20, 10, 2, 10, 120);
+    /// <summary>Segundos por perfil (estimativa): troca, espera, metade do máximo para esfriar e os testes.</summary>
+    public double PerProfile => Passes * (2 + Settle + CoolMax / 2 + Warmup + 2 * Graphics + Cpu);
 }
 
 /// <summary>Um loop do teste de estresse.</summary>
@@ -95,6 +107,45 @@ public static class Benchmark3D
     public const double GraphicsConstant = 40, CpuConstant = 1, GraphicsWeight = 0.85, CpuWeight = 0.15;
     public const int StressLoops = 20;
     public const double StressLoopSeconds = 15;
+    /// <summary>Antes de cada medição, o notebook esfria até aqui (ou até o tempo máximo).</summary>
+    public const int CoolGpuC = 60, CoolCpuC = 70;
+
+    /// <summary>
+    /// Onde a pontuação e o estresse param pelo calor. Os 87 °C da otimização servem para quando o
+    /// PerfilCerto está procurando clock; aqui a placa roda em ajustes já aprovados, como num jogo, e
+    /// 87 °C é só o alvo em que ela mesma segura o clock. O limite do fabricante é a temperatura de
+    /// desaceleração que a NVIDIA informa: o teste para 2 °C antes dela (entre 87 e 95 °C).
+    /// </summary>
+    public static int GpuTempStop(int? slowdownC) =>
+        slowdownC is int s && s > 0 ? Math.Clamp(s - 2, Limits.GpuTempStopC, 95) : Limits.GpuTempStopC;
+
+    /// <summary>
+    /// Espera o tempo fixo de assentar e depois o notebook esfriar (placa até 60 °C e CPU até 70 °C, no
+    /// novo perfil, com as ventoinhas dele) ou o tempo máximo. Assim todos os perfis começam do mesmo
+    /// ponto, e o anterior não esquenta o seguinte.
+    /// </summary>
+    public static async Task<(int? Gpu, int? Cpu)> CoolDown(AsusAcpi? asus, GpuHolder gpu, BenchTimes times,
+                                                            Action<string> status, CancellationToken token)
+    {
+        for (int i = (int)times.Settle; i > 0; i--)
+        {
+            status($"esperando o perfil assentar ({i} s)");
+            await Task.Delay(1000, token);
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            int? g = null, c = null;
+            try { g = gpu.Get()?.Temperature() ?? asus?.GpuTemp(); } catch (Exception) { }
+            try { c = asus?.CpuTemp(); } catch (Exception) { }
+            bool cool = (g is null || g <= CoolGpuC) && (c is null || c <= CoolCpuC);
+            double left = times.CoolMax - clock.Elapsed.TotalSeconds;
+            if (cool || left <= 0) return (g, c);
+            status($"esfriando antes de medir: GPU {g?.ToString() ?? "-"} °C, CPU {c?.ToString() ?? "-"} °C " +
+                   $"(alvo {CoolGpuC}/{CoolCpuC} °C, no máximo mais {left:0} s)");
+            await Task.Delay(1000, token);
+        }
+    }
 
     public static int GraphicsPoints(double gt1, double gt2) =>
         gt1 <= 0 || gt2 <= 0 ? 0 : (int)Math.Round(GraphicsConstant * 2 / (1 / gt1 + 1 / gt2));
@@ -146,21 +197,22 @@ public static class Benchmark3D
             var nvml = r3d.IsNvidia ? gpu.Get() : null;
             result.Adapter = r3d.AdapterName;
             r3d.MakeReference();                 // no clock deste perfil: quadros iguais entre si = estável
-            int stopTemp = Limits.EffectiveGpuTempStop(nvml?.SlowdownTemperature());
+            int stopTemp = GpuTempStop(nvml?.SlowdownTemperature());
+            if (nvml is not null) result.GpuStopC = stopTemp;
             Func<GpuReading> read = () => GpuReading.Read(nvml);
 
             phase($"aquecendo ({times.Warmup:0} s, não conta)");
             var warm = r3d.Run(Render3DScene.Geometria, times.Warmup, read, stopTemp, stop, preview);
-            if (!warm.Ok) return Fail(result, warm.Detail);
+            if (!warm.Ok) return Fail(result, warm);
 
             using var cpuG = new CpuSampler(asus, 1000);
             phase($"teste gráfico 1, geometria ({times.Graphics:0} s)");
             var gt1 = r3d.Run(Render3DScene.Geometria, times.Graphics, read, stopTemp, stop, preview);
-            if (!gt1.Ok) return Fail(result, gt1.Detail);
+            if (!gt1.Ok) return Fail(result, gt1);
             phase($"teste gráfico 2, sombreamento ({times.Graphics:0} s)");
             var gt2 = r3d.Run(Render3DScene.Sombreamento, times.Graphics, read, stopTemp, stop, preview);
             cpuG.Stop();
-            if (!gt2.Ok) return Fail(result, gt2.Detail);
+            if (!gt2.Ok) return Fail(result, gt2);
             if (stop()) return Fail(result, "cancelado");
 
             result.Gt1Fps = gt1.AvgFps;
@@ -199,6 +251,12 @@ public static class Benchmark3D
         return result;
     }
 
+    private static BenchResult Fail(BenchResult r, Render3DResult run)
+    {
+        r.HeatStop = run.Reason == "temperatura";
+        return Fail(r, $"{(run.Scene == Render3DScene.Geometria ? "geometria" : "sombreamento")}: {run.Detail}");
+    }
+
     private static BenchResult Fail(BenchResult r, string reason)
     {
         r.Ok = false;
@@ -206,12 +264,23 @@ public static class Benchmark3D
         return r;
     }
 
-    /// <summary>Junta as passadas de um perfil: médias, e a diferença entre elas como margem de erro.</summary>
-    public static BenchResult Combine(IReadOnlyList<BenchResult> runs)
+    /// <summary>
+    /// Junta as passadas de um perfil: médias, e a diferença entre elas como margem de erro. Artefato
+    /// ou driver numa passada derruba o perfil; uma passada parada só pelo calor fica de fora, com aviso.
+    /// </summary>
+    public static BenchResult Combine(IReadOnlyList<BenchResult> all)
     {
-        if (runs.Count == 1) return runs[0];
-        var bad = runs.FirstOrDefault(r => !r.Ok);
+        if (all.Count == 1) return all[0];
+        var bad = all.FirstOrDefault(r => !r.Ok && !r.HeatStop);
         if (bad is not null) return bad;
+        var runs = all.Where(r => r.Ok).ToList();
+        if (runs.Count == 0) return all[0];
+        if (runs.Count == 1)
+        {
+            var hot = all.First(r => !r.Ok);
+            runs[0].Reason = $"só uma passada valeu; a outra parou pelo calor ({hot.Reason})";
+            return runs[0];
+        }
         static double? AvgD(IEnumerable<double?> v) => v.All(x => x is null) ? null : Math.Round(v.Average(x => x ?? 0), 1);
         static int? AvgI(IEnumerable<int?> v) => v.All(x => x is null) ? null : (int)Math.Round(v.Average(x => x ?? 0));
         var f = runs[0];
@@ -223,6 +292,7 @@ public static class Benchmark3D
             GpuW = AvgD(runs.Select(r => r.GpuW)), CpuW = AvgD(runs.Select(r => r.CpuW)), CpuTestW = AvgD(runs.Select(r => r.CpuTestW)),
             GpuTemp = runs.Max(r => r.GpuTemp), CpuTemp = runs.Max(r => r.CpuTemp),
             GpuMhz = AvgI(runs.Select(r => r.GpuMhz)), GpuUtil = AvgI(runs.Select(r => r.GpuUtil)), Monitor = f.Monitor,
+            StartGpuC = runs.Max(r => r.StartGpuC), StartCpuC = runs.Max(r => r.StartCpuC), GpuStopC = f.GpuStopC,
         };
         c.GraphicsScore = GraphicsPoints(c.Gt1Fps, c.Gt2Fps);
         c.Score = TotalPoints(c.GraphicsScore, c.CpuScore);
@@ -309,7 +379,8 @@ public static class Benchmark3D
         sb.AppendLine($"Pontuação 3D do PerfilCerto {version} - {started:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Cena própria em Direct3D 11, {Res()}, fora da tela, até 3 quadros na fila. Por perfil: aquecimento de " +
                       $"{t.Warmup:0} s (não conta), teste gráfico 1 (geometria) e 2 (sombreamento) de {t.Graphics:0} s cada " +
-                      $"(o 1º segundo não conta) e teste de CPU de {t.Cpu:0} s.");
+                      $"(o 1º segundo não conta) e teste de CPU de {t.Cpu:0} s. Antes de cada medição: {t.Settle:0} s para o perfil " +
+                      $"assentar e espera até GPU {CoolGpuC} °C e CPU {CoolCpuC} °C (no máximo {t.CoolMax:0} s).");
         sb.AppendLine(t.Passes > 1
             ? "Duas passadas, a segunda na ordem inversa; a margem é a diferença entre elas."
             : "Uma passada (rápida): sem margem de erro medida; diferenças abaixo de 2% são empate.");
@@ -317,7 +388,7 @@ public static class Benchmark3D
                       "final = média harmônica ponderada (85% gráficos, 15% CPU). Não comparável com o 3DMark.");
         sb.AppendLine(Summary(results));
         sb.AppendLine();
-        sb.AppendLine("  perfil                    pontos  gráf.   CPU   GT1 FPS  GT2 FPS  1% lentos  CPU+GPU  pts/W  GPU MHz  uso   GPU °C  margem  resultado");
+        sb.AppendLine("  perfil                    pontos  gráf.   CPU   GT1 FPS  GT2 FPS  1% lentos  CPU+GPU  pts/W  GPU MHz  uso   GPU °C  início GPU/CPU  margem  resultado");
         foreach (var r in results)
         {
             string w = r.TotalW is double tw ? $"{tw.ToString("0.0", inv)} W" : "?";
@@ -325,7 +396,9 @@ public static class Benchmark3D
                           $"{r.Gt2Fps.ToString("0.0", inv),8} {r.LowFps.ToString("0.0", inv),10} {w,8} " +
                           $"{(r.PointsPerWatt?.ToString("0.0", inv) ?? "-"),6} {(r.GpuMhz?.ToString() ?? "-"),8} " +
                           $"{(r.GpuUtil is int u ? u + "%" : "-"),5} {(r.GpuTemp?.ToString() ?? "-"),7} " +
-                          $"{(r.MarginPct is double m ? m.ToString("0.0", inv) + "%" : "-"),7}  {(r.Ok ? "ok" : "FALHOU: " + r.Reason)}");
+                          $"{$"{r.StartGpuC?.ToString() ?? "-"}/{r.StartCpuC?.ToString() ?? "-"} °C",15} " +
+                          $"{(r.MarginPct is double m ? m.ToString("0.0", inv) + "%" : "-"),7}  " +
+                          $"{(r.Ok ? "ok" + (r.Reason.Length > 0 ? " (" + r.Reason + ")" : "") : "FALHOU: " + r.Reason)}");
         }
         sb.AppendLine();
         foreach (var r in results.Where(r => r.Adapter.Length > 0).GroupBy(r => r.Adapter))
@@ -376,7 +449,7 @@ public static class Benchmark3D
             var nvml = r3d.IsNvidia ? gpu.Get() : null;
             result.Adapter = r3d.AdapterName;
             r3d.MakeReference();
-            int stopTemp = Limits.EffectiveGpuTempStop(nvml?.SlowdownTemperature());
+            int stopTemp = GpuTempStop(nvml?.SlowdownTemperature());
             Func<GpuReading> read = () => GpuReading.Read(nvml);
             for (int i = 1; i <= loops && !stop(); i++)
             {

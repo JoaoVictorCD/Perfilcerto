@@ -37,7 +37,11 @@ instância única, para não brigarem pelo hardware).
   gráficos, 15% CPU). A ordem alterna perfil do PerfilCerto e de fábrica; a
   completa faz ida e volta e mostra a margem de erro, e diferença menor que a
   margem (ou 2%) é empate técnico. Mostra também pontos por watt, clock e uso
-  da GPU, e grava o monitoramento segundo a segundo no relatório.
+  da GPU, e grava o monitoramento segundo a segundo no relatório. Depois de
+  cada troca, espera 10 s e o notebook esfriar (GPU 60 °C, CPU 70 °C; no
+  máximo 1 min na rápida e 2 min na completa). Para pelo calor só 2 °C antes
+  do limite de desaceleração da NVIDIA (entre 87 e 95 °C); uma passada parada
+  pelo calor fica de fora, com aviso.
   Teste de estresse: 20 loops de 15 s no perfil ativo; passa com o pior loop a
   97% ou mais do melhor, como o do 3DMark. A cada 2 s um quadro fixo é
   conferido pixel a pixel (artefato = clock instável). A mesma cena confirma o
