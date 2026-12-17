@@ -214,7 +214,7 @@ public sealed class Benchmark3DTests
     [Fact]
     public void StressNeeds97PercentAndAllLoops()
     {
-        var r = new StressResult { LoopsPlanned = 3 };
+        var r = new Stress3DResult { LoopsPlanned = 3 };
         foreach (int s in new[] { 1000, 990, 975 }) r.Loops.Add(new StressLoop(r.Loops.Count + 1, s, 0, 0, 70, 60, 2500));
         Assert.Equal(97.5, r.StabilityPct);
         Assert.True(r.Passed);

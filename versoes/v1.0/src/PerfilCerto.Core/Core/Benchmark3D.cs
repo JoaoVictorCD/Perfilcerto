@@ -65,7 +65,7 @@ public sealed record StressLoop(
     [property: JsonPropertyName("mhz")] int GpuMhz);
 
 /// <summary>Resultado do teste de estresse.</summary>
-public sealed class StressResult
+public sealed class Stress3DResult
 {
     public const double PassPct = 97;
     public string Label { get; set; } = "";
@@ -359,10 +359,10 @@ public static class Benchmark3D
     /// gráfico), sem aquecimento, porque a queda com o calor é justamente o que se mede. Passa com
     /// todos os loops completos, nenhum artefato e o pior loop com pelo menos 97% dos pontos do melhor.
     /// </summary>
-    public static StressResult Stress(AsusAcpi? asus, GpuHolder gpu, int loops, double loopSeconds, Func<bool> stop,
+    public static Stress3DResult Stress(AsusAcpi? asus, GpuHolder gpu, int loops, double loopSeconds, Func<bool> stop,
                                       Action<StressLoop> onLoop, Action<byte[]>? preview)
     {
-        var result = new StressResult { LoopsPlanned = loops };
+        var result = new Stress3DResult { LoopsPlanned = loops };
         using var noEco = PowerThrottling.Off();
         using var r3d = Render3D.TryOpen(out string error);
         if (r3d is null)
@@ -404,18 +404,18 @@ public static class Benchmark3D
         return result;
     }
 
-    public static string StressSummary(StressResult r)
+    public static string StressSummary(Stress3DResult r)
     {
         if (r.Loops.Count == 0) return r.Ok ? "Nenhum loop terminou." : $"Não deu para rodar: {r.Reason}";
         string stab = r.StabilityPct is double s ? $"{s.ToString("0.0", CultureInfo.CurrentCulture)}%" : "?";
-        if (r.Passed) return $"APROVADO: estabilidade de {stab} nos {r.Loops.Count} loops (mínimo {StressResult.PassPct:0}%).";
+        if (r.Passed) return $"APROVADO: estabilidade de {stab} nos {r.Loops.Count} loops (mínimo {Stress3DResult.PassPct:0}%).";
         if (!r.Ok) return $"REPROVADO: {r.Reason}";
         if (r.Loops.Count < r.LoopsPlanned) return $"Interrompido no loop {r.Loops.Count} de {r.LoopsPlanned} (estabilidade até ali: {stab}).";
-        return $"REPROVADO: estabilidade de {stab}, abaixo de {StressResult.PassPct:0}%. O desempenho caiu com o calor: " +
+        return $"REPROVADO: estabilidade de {stab}, abaixo de {Stress3DResult.PassPct:0}%. O desempenho caiu com o calor: " +
                "veja nos loops quando o clock desceu.";
     }
 
-    public static string SaveStress(string version, DateTime started, StressResult r)
+    public static string SaveStress(string version, DateTime started, Stress3DResult r)
     {
         var data = Header("estresse_3d", version, started);
         data["perfil"] = r.Label;
@@ -443,14 +443,14 @@ public static class Benchmark3D
     }
 
     /// <summary>O teste de estresse mais recente.</summary>
-    public static (string Folder, string When, StressResult Result)? LoadLastStress()
+    public static (string Folder, string When, Stress3DResult Result)? LoadLastStress()
     {
         foreach (var (dir, d) in Files.ReportsNewestFirst())
         {
             if ((string?)d["tipo"] != "estresse_3d" || d["loops"] is not JsonArray arr) continue;
             try
             {
-                var r = new StressResult
+                var r = new Stress3DResult
                 {
                     Label = (string?)d["perfil"] ?? "", Adapter = (string?)d["placa"] ?? "",
                     LoopsPlanned = (int?)d["loops_planejados"] ?? StressLoops, Reason = (string?)d["falha"] ?? "",

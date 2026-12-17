@@ -41,7 +41,7 @@ public partial class MainWindow
         RenderBench();
 
         _stressLoops.Clear();
-        if (Benchmark3D.LoadLastStress() is (_, string sWhen, StressResult sr))
+        if (Benchmark3D.LoadLastStress() is (_, string sWhen, Stress3DResult sr))
         {
             _stressLoops.AddRange(sr.Loops);
             StressHead.Text = $"TESTE DE ESTRESSE · {sr.Label.ToUpperInvariant()} · {sWhen}";
@@ -106,7 +106,7 @@ public partial class MainWindow
         var answer = MessageBox.Show(this,
             $"O teste de estresse roda {Benchmark3D.StressLoops} loops de {Benchmark3D.StressLoopSeconds:0} s seguidos no perfil ativo, " +
             "sem trocar de perfil (5 minutos), e confere se o desempenho se mantém com o calor: passa com o pior loop a pelo menos " +
-            $"{StressResult.PassPct:0}% do melhor. Deixe o notebook na tomada.\n\nComeçar agora?",
+            $"{Stress3DResult.PassPct:0}% do melhor. Deixe o notebook na tomada.\n\nComeçar agora?",
             "PerfilCerto - teste de estresse", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
 
@@ -213,7 +213,7 @@ public partial class MainWindow
         StressBars.Columns = Math.Max(planned, 1);
         int best = _stressLoops.Count > 0 ? _stressLoops.Max(l => l.Score) : 0;
         const double height = 110;
-        StressLine.Margin = new Thickness(0, height * (1 - StressResult.PassPct / 100), 0, 0);
+        StressLine.Margin = new Thickness(0, height * (1 - Stress3DResult.PassPct / 100), 0, 0);
         for (int i = 0; i < planned; i++)
         {
             var bar = new Border { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(2, 0, 2, 0) };
@@ -223,7 +223,7 @@ public partial class MainWindow
                 var l = _stressLoops[i];
                 double pct = 100.0 * l.Score / best;
                 bar.Height = Math.Max(2, height * l.Score / best);
-                bar.SetResourceReference(Border.BackgroundProperty, pct >= StressResult.PassPct ? "Accent" : "Bad");
+                bar.SetResourceReference(Border.BackgroundProperty, pct >= Stress3DResult.PassPct ? "Accent" : "Bad");
                 bar.ToolTip = $"Loop {l.Number}: {l.Score} pontos ({pct:0.0}% do melhor)\nGT1 {l.Gt1Fps:0.0} FPS, GT2 {l.Gt2Fps:0.0} FPS\n" +
                               $"{l.GpuMhz} MHz, {l.GpuW:0.0} W, {l.GpuTemp} °C";
             }
@@ -235,6 +235,6 @@ public partial class MainWindow
             StressBars.Children.Add(bar);
         }
         StressLegend.Text = $"Cada barra é um loop de {Benchmark3D.StressLoopSeconds:0} s (passe o mouse para ver os números). " +
-                            $"A linha marca {StressResult.PassPct:0}% do melhor loop; barra vermelha = abaixo dela.";
+                            $"A linha marca {Stress3DResult.PassPct:0}% do melhor loop; barra vermelha = abaixo dela.";
     }
 }

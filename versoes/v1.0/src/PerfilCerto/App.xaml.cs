@@ -404,7 +404,7 @@ public partial class App : Application
     }
 
     /// <summary>Teste de estresse no perfil que estiver ativo (não troca de perfil).</summary>
-    public async Task<(string? Folder, StressResult? Result)> RunStress(Action<StressLoop> onLoop, Action<byte[]> preview)
+    public async Task<(string? Folder, Stress3DResult? Result)> RunStress(Action<StressLoop> onLoop, Action<byte[]> preview)
     {
         if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return (null, null);
         Benchmarking = true;
