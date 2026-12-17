@@ -3,9 +3,10 @@ namespace PerfilCerto.Hardware;
 /// <summary>
 /// Shaders do teste 3D (HLSL, compilados pelo d3dcompiler do Windows na hora). A cena é toda
 /// gerada no shader, sem modelos nem arquivos: um túnel de formas calculado por ray marching
-/// (sombras suaves e névoa: pesa nas unidades de cálculo) e milhares de cubos texturizados com
-/// oito luzes (pesa no rasterizador, nas texturas e na escrita de pixels). O resultado depende
-/// só do tempo passado no buffer: o mesmo tempo gera exatamente a mesma imagem, e é assim que
+/// (sombras suaves, oclusão de ambiente, reflexo e névoa: pesa nas unidades de cálculo) e
+/// milhares de cubos texturizados com várias luzes (pesa no rasterizador, nas texturas e na
+/// escrita de pixels). A carga de cada teste gráfico vem do buffer (passos, cubos, luzes). O
+/// resultado depende só do buffer: o mesmo tempo gera exatamente a mesma imagem, e é assim que
 /// um quadro errado (artefato de clock instável) aparece.
 /// </summary>
 internal static class Render3DShaders
@@ -17,6 +18,10 @@ cbuffer Frame : register(b0)
     float aspect;
     float steps;
     float grid;
+    float shadowSteps;
+    float lights;
+    float aoSamples;
+    float reflSteps;
 };
 
 Texture2D albedoTex : register(t0);
@@ -55,34 +60,61 @@ float3 normalAt(float3 p)
                             sdf(p + e.yyx) - sdf(p - e.yyx)));
 }
 
+float march(float3 ro, float3 rd, int n)
+{
+    float t = 0.0;
+    [loop] for (int k = 0; k < n; k++)
+    {
+        float d = sdf(ro + rd * t);
+        t += d * 0.7;
+        if (d < 0.0005 || t > 60.0) break;
+    }
+    return t;
+}
+
+float3 shade(float3 pos, float t)
+{
+    float3 nrm = normalAt(pos);
+    float3 l = normalize(float3(0.6, 0.7, -0.4));
+    float dif = saturate(dot(nrm, l));
+    float sh = 1.0, st = 0.05;
+    int ns = (int)shadowSteps;
+    [loop] for (int j = 0; j < ns; j++)
+    {
+        float h = sdf(pos + l * st);
+        sh = min(sh, 8.0 * h / st);
+        st += clamp(h, 0.02, 0.5);
+        if (h < 0.0005 || st > 20.0) break;
+    }
+    float ao = 1.0;
+    int na = (int)aoSamples;
+    [loop] for (int a = 1; a <= na; a++)
+    {
+        float hd = 0.08 * a;
+        ao -= (hd - sdf(pos + nrm * hd)) * (0.5 / a);
+    }
+    float fog = exp(-0.045 * t);
+    float3 tint = 0.5 + 0.5 * cos(float3(0.0, 2.0, 4.0) + pos.z * 0.3);
+    return (0.12 + 0.88 * dif * saturate(sh)) * saturate(ao) * tint * fog;
+}
+
 float4 PSFull(FullOut i) : SV_Target
 {
     float2 p = (i.uv * 2.0 - 1.0) * float2(aspect, -1.0);
     float3 ro = float3(0, 0, time * 2.0);
     float3 rd = normalize(float3(p, 1.6));
-    float t = 0.0;
-    int n = (int)steps;
-    [loop] for (int k = 0; k < n; k++)
-    {
-        float d = sdf(ro + rd * t);
-        t += d * 0.8;
-        if (d < 0.001 || t > 60.0) break;
-    }
+    float t = march(ro, rd, (int)steps);
     float3 pos = ro + rd * t;
-    float3 nrm = normalAt(pos);
-    float3 l = normalize(float3(0.6, 0.7, -0.4));
-    float dif = saturate(dot(nrm, l));
-    float sh = 1.0, st = 0.05;
-    [loop] for (int j = 0; j < 32; j++)
+    float3 col = shade(pos, t);
+    int nr = (int)reflSteps;
+    if (nr > 0)
     {
-        float h = sdf(pos + l * st);
-        sh = min(sh, 8.0 * h / st);
-        st += clamp(h, 0.02, 0.5);
-        if (h < 0.001 || st > 20.0) break;
+        float3 nrm = normalAt(pos);
+        float3 rr = reflect(rd, nrm);
+        float3 ro2 = pos + nrm * 0.01;
+        float t2 = march(ro2, rr, nr);
+        col = lerp(col, shade(ro2 + rr * t2, t + t2), 0.35);
     }
-    float fog = exp(-0.045 * t);
-    float3 tint = 0.5 + 0.5 * cos(float3(0.0, 2.0, 4.0) + pos.z * 0.3);
-    float3 col = (0.12 + 0.88 * dif * saturate(sh)) * tint * fog;
     return float4(col, 1.0);
 }
 
@@ -142,10 +174,11 @@ float4 PSCube(CubeOut i) : SV_Target
     float3 albedo = albedoTex.Sample(samp, i.uv * 2.0).rgb;
     float3 nrm = normalize(i.nrm);
     float3 col = albedo * 0.08;
-    [unroll] for (int k = 0; k < 8; k++)
+    int nl = (int)lights;
+    [loop] for (int k = 0; k < nl; k++)
     {
         float a = time * 0.7 + k * 0.785;
-        float3 lp = float3(cos(a) * 3.0, sin(a) * 3.0, 6.0 + k * 2.5);
+        float3 lp = float3(cos(a) * 3.0, sin(a) * 3.0, 6.0 + (k % 8) * 2.5 + (k / 8) * 20.0);
         float3 d = lp - i.world;
         float dist2 = dot(d, d);
         float3 l = d * rsqrt(dist2);

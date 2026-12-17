@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using PerfilCerto.Core;
+using PerfilCerto.Hardware;
 using Xunit;
 
 namespace PerfilCerto.Tests;
@@ -140,24 +143,114 @@ public sealed class DriverInstallerTests : System.IDisposable
 
 public sealed class Benchmark3DTests
 {
-    private static BenchResult R(string label, double fps, double? cpu, double? gpu, bool ok = true) =>
-        new() { Label = label, Fps = fps, CpuW = cpu, GpuW = gpu, Ok = ok };
+    private static BenchResult R(string label, int score, int graphics, double? cpu, double? gpu, bool ok = true, double? margin = null) =>
+        new() { Label = label, Score = score, GraphicsScore = graphics, CpuW = cpu, GpuW = gpu, Ok = ok, MarginPct = margin };
 
     [Fact]
-    public void PicksFastestAndMostEfficient()
+    public void ScoresFollowTheHarmonicMeans()
+    {
+        Assert.Equal(8000, Benchmark3D.GraphicsPoints(200, 200));
+        Assert.Equal(5333, Benchmark3D.GraphicsPoints(100, 200));          // a média harmônica puxa para o teste mais lento
+        Assert.Equal(0, Benchmark3D.GraphicsPoints(0, 200));
+        Assert.Equal(8000, Benchmark3D.TotalPoints(8000, 8000));
+        Assert.Equal(6957, Benchmark3D.TotalPoints(8000, 4000));            // 1 / (0,85/8000 + 0,15/4000)
+        Assert.Equal(0, Benchmark3D.TotalPoints(8000, 0));
+    }
+
+    [Fact]
+    public void PlanAlternatesAndSecondPassIsReversed()
+    {
+        string[] p = { "economia", "equilibrado", "desempenho" };
+        var one = Benchmark3D.Plan(p, own: true, factory: true, passes: 1);
+        Assert.Equal(new[] { "perfilcerto/economia", "fabrica/economia", "fabrica/equilibrado", "perfilcerto/equilibrado",
+                             "perfilcerto/desempenho", "fabrica/desempenho" },
+                     one.Select(x => x.Source + "/" + x.Profile));
+        var two = Benchmark3D.Plan(p, own: true, factory: true, passes: 2);
+        Assert.Equal(12, two.Count);
+        Assert.Equal(one.AsEnumerable().Reverse(), two.Skip(6));
+        Assert.Equal(3, Benchmark3D.Plan(p, own: true, factory: false, passes: 1).Count);
+    }
+
+    [Fact]
+    public void CombineAveragesAndGivesMargin()
+    {
+        var a = new BenchResult { Label = "X", Ok = true, Gt1Fps = 200, Gt2Fps = 100, CpuScore = 8000, Score = 6000, GpuW = 60, CpuW = 20 };
+        var b = new BenchResult { Label = "X", Ok = true, Gt1Fps = 180, Gt2Fps = 100, CpuScore = 8000, Score = 5700, GpuW = 70, CpuW = 20 };
+        var c = Benchmark3D.Combine(new[] { a, b });
+        Assert.Equal(190, c.Gt1Fps);
+        Assert.Equal(65, c.GpuW);
+        Assert.Equal(2, c.Passes);
+        Assert.Equal(Math.Round(100.0 * 300 / 5850, 1), c.MarginPct);
+        Assert.Equal(Benchmark3D.TotalPoints(Benchmark3D.GraphicsPoints(190, 100), 8000), c.Score);
+        b.Ok = false;
+        Assert.False(Benchmark3D.Combine(new[] { a, b }).Ok);                 // uma passada com problema derruba o perfil
+    }
+
+    [Fact]
+    public void PicksBestAndCallsTies()
     {
         var list = new System.Collections.Generic.List<BenchResult>
         {
-            R("Economia", 40, 12, null),          // placa integrada: só a CPU
-            R("Equilibrado", 110, 20, 45),
-            R("Desempenho", 130, 35, 80),
-            R("Desempenho (fábrica)", 150, 40, 90, ok: false),
+            R("Economia", 900, 400, 12, null),                // placa integrada: só a CPU
+            R("Equilibrado", 6500, 6400, 20, 45),
+            R("Desempenho", 7000, 6900, 35, 80),
+            R("Desempenho (fábrica)", 9000, 9000, 40, 90, ok: false),
         };
-        var (fastest, efficient) = Benchmark3D.Best(list);
-        Assert.Equal("Desempenho", fastest!.Label);           // o que falhou não conta
-        Assert.Equal("Economia", efficient!.Label);           // 40 / 12 = 3,33 FPS por W
-        Assert.Equal(65, list[1].TotalW);
-        Assert.Contains("Mais rápido: Desempenho", Benchmark3D.Summary(list));
+        var (fastest, efficient, tie) = Benchmark3D.Best(list);
+        Assert.Equal("Desempenho", fastest!.Label);            // o que falhou não conta
+        Assert.False(tie);                                     // 7,1% de diferença
+        Assert.Equal("Equilibrado", efficient!.Label);         // 6400 / 65 W
+        Assert.Contains("Maior pontuação: Desempenho", Benchmark3D.Summary(list));
         Assert.Contains("1 perfil(is) com problema", Benchmark3D.Summary(list));
+
+        list[1].Score = 6900;                                  // 1,4%: abaixo dos 2% mínimos
+        Assert.True(Benchmark3D.Best(list).Tie);
+        Assert.Contains("empate técnico com Equilibrado", Benchmark3D.Summary(list));
+        list[1].Score = 6700;
+        list[2].MarginPct = 5;                                 // 4,3% de diferença, mas a ida e a volta diferiram 5%
+        Assert.True(Benchmark3D.Best(list).Tie);
+    }
+
+    [Fact]
+    public void StressNeeds97PercentAndAllLoops()
+    {
+        var r = new StressResult { LoopsPlanned = 3 };
+        foreach (int s in new[] { 1000, 990, 975 }) r.Loops.Add(new StressLoop(r.Loops.Count + 1, s, 0, 0, 70, 60, 2500));
+        Assert.Equal(97.5, r.StabilityPct);
+        Assert.True(r.Passed);
+        Assert.StartsWith("APROVADO", Benchmark3D.StressSummary(r));
+        r.Loops.Add(new StressLoop(4, 960, 0, 0, 80, 60, 2300));
+        r.LoopsPlanned = 4;
+        Assert.False(r.Passed);                                // 96%
+        Assert.StartsWith("REPROVADO", Benchmark3D.StressSummary(r));
+        r.LoopsPlanned = 20;
+        Assert.StartsWith("Interrompido", Benchmark3D.StressSummary(r));
+    }
+}
+
+/// <summary>
+/// O teste 3D de verdade, na placa de vídeo em software do Windows (WARP), em tamanho pequeno:
+/// compila os shaders, desenha os dois testes gráficos, confere os quadros e mede.
+/// </summary>
+public sealed class Render3DTests
+{
+    [Fact]
+    public void BothScenesRenderDeterministicallyOnWarp()
+    {
+        using var r3d = Render3D.OpenSoftware(320, 180);
+        r3d.MakeReference();                                   // desenha cada quadro fixo duas vezes: tem que bater
+        Assert.True(r3d.HasReference);
+        foreach (var scene in new[] { Render3DScene.Geometria, Render3DScene.Sombreamento })
+        {
+            var r = r3d.Run(scene, 4, () => default, 200, skipSeconds: 0);
+            Assert.True(r.Ok, r.Detail);
+            Assert.True(r.Frames > 0, $"{scene}: nenhum quadro medido");
+            Assert.True(r.AvgFps > 0);
+            Assert.True(r.Checks >= 1);
+            Assert.Equal(0, r.Artifacts);
+        }
+        var pixels = r3d.ReadPixels();
+        Assert.Equal(320 * 180 * 4, pixels.Length);
+        Assert.Contains(pixels, b => b != 0);                  // a imagem não saiu preta
     }
 }

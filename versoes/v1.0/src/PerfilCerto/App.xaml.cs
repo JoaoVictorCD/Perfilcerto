@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -339,7 +340,12 @@ public partial class App : Application
 
     /// <summary>Mede o teste 3D em cada perfil (os do PerfilCerto e, se pedir, os de fábrica), um de cada vez,
     /// e volta ao perfil e à fonte de antes. Devolve a pasta do relatório.</summary>
-    public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<BenchResult> onResult,
+    /// <summary>
+    /// Pontuação 3D: troca os perfis na ordem de Benchmark3D.Plan (alternada, e na completa ida e
+    /// volta) e mede cada um. onUpdate recebe a tabela já com as passadas juntas. No fim, o perfil
+    /// de antes volta.
+    /// </summary>
+    public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<List<BenchResult>> onUpdate,
                                             Action<byte[]> preview)
     {
         if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return null;
@@ -349,39 +355,40 @@ public partial class App : Application
         var cfg = Config.Load();
         string? beforeProfile = cfg.ActiveProfile;
         string beforeSource = cfg.Source;
-        var plan = new System.Collections.Generic.List<(string Source, string Profile)>();
-        if (cfg.HasProfiles)
-            foreach (string p in ProfileNames.Main) plan.Add((Config.SourcePerfilCerto, p));
-        if (withFactory || !cfg.HasProfiles)
-            foreach (string p in ProfileNames.Main) plan.Add((Config.SourceFactory, p));
-        double seconds = fast ? 20 : 45;
-        var results = new System.Collections.Generic.List<BenchResult>();
+        var times = fast ? BenchTimes.Fast : BenchTimes.Full;
+        var plan = Benchmark3D.Plan(ProfileNames.Main, cfg.HasProfiles, withFactory || !cfg.HasProfiles, times.Passes);
+        var runs = new List<(string Key, BenchResult Result)>();
+        var order = plan.Select(p => p.Source + "/" + p.Profile).Distinct().ToList();
+        List<BenchResult> Table() => order.Where(k => runs.Any(r => r.Key == k))
+            .Select(k => Benchmark3D.Combine(runs.Where(r => r.Key == k).Select(r => r.Result).ToList())).ToList();
         var started = DateTime.Now;
-        Log.Info($"Pontuação 3D iniciada ({plan.Count} perfis, {seconds:0} s cada)");
+        Log.Info($"Pontuação 3D iniciada ({plan.Count} medições, {times.Passes} passada(s))");
         try
         {
-            foreach (var (source, profile) in plan)
+            for (int i = 0; i < plan.Count && !token.IsCancellationRequested; i++)
             {
-                if (token.IsCancellationRequested) break;
+                var (source, profile) = plan[i];
                 string label = ProfileNames.Display(profile) + (source == Config.SourceFactory ? " (fábrica)" : "");
-                status($"{label}: aplicando o perfil...");
+                string step = $"[{i + 1}/{plan.Count}] {label}";
+                status($"{step}: aplicando o perfil...");
                 var c = Config.Load();
                 c.Source = source;
                 c.Save();
                 await SwitchProfileCore(profile);
-                status($"{label}: esperando estabilizar...");
+                status($"{step}: esperando estabilizar...");
                 try { await Task.Delay(TimeSpan.FromSeconds(5), token); } catch (TaskCanceledException) { break; }
-                status($"{label}: medindo por {seconds:0} s...");
-                var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, seconds, () => token.IsCancellationRequested,
+                var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, times, () => token.IsCancellationRequested,
+                        phase => Dispatcher.BeginInvoke(new Action(() => status($"{step}: {phase}..."))),
                         bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
                     CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 if (token.IsCancellationRequested) break;
                 r.Profile = profile;
                 r.Source = source;
                 r.Label = label;
-                results.Add(r);
-                Log.Info($"Pontuação 3D: {label} {r.Fps:0} FPS, {r.TotalW:0} W{(r.Ok ? "" : ", " + r.Reason)}");
-                onResult(r);
+                runs.Add((source + "/" + profile, r));
+                Log.Info($"Pontuação 3D: {label} {r.Score} pontos (GT1 {r.Gt1Fps:0}, GT2 {r.Gt2Fps:0} FPS, CPU {r.CpuScore}), " +
+                         $"{r.TotalW:0} W{(r.Ok ? "" : ", " + r.Reason)}");
+                onUpdate(Table());
             }
         }
         finally
@@ -392,7 +399,37 @@ public partial class App : Application
             c.Save();
             if (beforeProfile is not null) await SwitchProfileCore(beforeProfile);
         }
-        return results.Count > 0 ? Benchmark3D.Save(Version, started, fast, results) : null;
+        var table = Table();
+        return table.Count > 0 ? Benchmark3D.Save(Version, started, fast, table) : null;
+    }
+
+    /// <summary>Teste de estresse no perfil que estiver ativo (não troca de perfil).</summary>
+    public async Task<(string? Folder, StressResult? Result)> RunStress(Action<StressLoop> onLoop, Action<byte[]> preview)
+    {
+        if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return (null, null);
+        Benchmarking = true;
+        _benchCts = new CancellationTokenSource();
+        var token = _benchCts.Token;
+        var cfg = Config.Load();
+        string label = cfg.ActiveProfile is string p
+            ? ProfileNames.Display(p) + (cfg.Source == Config.SourceFactory ? " (fábrica)" : "") : "perfil atual";
+        var started = DateTime.Now;
+        Log.Info($"Teste de estresse 3D iniciado ({label})");
+        try
+        {
+            var r = await Task.Factory.StartNew(() => Benchmark3D.Stress(_asus, _gpu!, Benchmark3D.StressLoops, Benchmark3D.StressLoopSeconds,
+                    () => token.IsCancellationRequested,
+                    loop => Dispatcher.BeginInvoke(new Action(() => onLoop(loop))),
+                    bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            r.Label = label;
+            Log.Info("Teste de estresse 3D: " + Benchmark3D.StressSummary(r));
+            return (r.Loops.Count > 0 || !r.Ok ? Benchmark3D.SaveStress(Version, started, r) : null, r);
+        }
+        finally
+        {
+            Benchmarking = false;
+        }
     }
 
     public void CancelBenchmark() => _benchCts?.Cancel();

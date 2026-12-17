@@ -226,10 +226,10 @@
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Text}"
-                                           Text="Desenha uma cena 3D própria (Direct3D 11, 1920x1080, fora da tela) em cada perfil, um de cada vez, e compara FPS, os 1% quadros mais lentos, o consumo de CPU e placa de vídeo e o FPS por watt. No Economia, com a placa dedicada desligada, a cena roda na placa integrada. A cada 2 s um quadro fixo é desenhado de novo e conferido pixel a pixel: um quadro diferente é artefato. No fim, o perfil de antes volta." />
+                                           Text="Mede cada perfil no estilo do 3DMark: aquecimento que não conta, teste gráfico 1 (geometria: 1,6 milhão de triângulos e 16 luzes), teste gráfico 2 (sombreamento: ray marching com sombras, oclusão e reflexo) e teste de CPU, numa cena própria em Direct3D 11 a 2560x1440, fora da tela. A pontuação final junta gráficos (85%) e CPU (15%) por média harmônica. A ordem alterna perfil do PerfilCerto e de fábrica, e a completa mede tudo duas vezes (ida e volta) para dar a margem de erro. A cada 2 s um quadro fixo é conferido pixel a pixel (artefato). No fim, o perfil de antes volta." />
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <RadioButton x:Name="BenchFast" Style="{StaticResource Seg}" GroupName="benchmode" IsChecked="True" Content="RÁPIDA (20 S POR PERFIL)" />
-                                    <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="COMPLETA (45 S)" />
+                                    <RadioButton x:Name="BenchFast" Style="{StaticResource Seg}" GroupName="benchmode" IsChecked="True" Content="RÁPIDA (UMA PASSADA)" />
+                                    <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="COMPLETA (IDA E VOLTA)" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                     <RadioButton x:Name="BenchOwn" Style="{StaticResource Seg}" GroupName="benchset" IsChecked="True" Content="PERFIS DO PERFILCERTO" />
@@ -237,6 +237,7 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button x:Name="BtnBench" Style="{StaticResource Btn}" Content="INICIAR PONTUAÇÃO" Click="Bench_Click" />
+                                    <Button x:Name="BtnStress" Style="{StaticResource Btn}" Content="TESTE DE ESTRESSE (5 MIN)" Margin="10,0,0,0" Click="Stress_Click" />
                                     <Button x:Name="BtnBenchCancel" Style="{StaticResource Btn}" Content="CANCELAR" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="BenchCancel_Click" />
                                     <Button x:Name="BtnBenchTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
@@ -253,6 +254,17 @@
                         </Border>
                         <Border x:Name="BenchResultsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel x:Name="BenchRows" Margin="0,6,0,6" />
+                        </Border>
+                        <Border x:Name="StressBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="StressHead" Style="{StaticResource PanelHead}" Text="TESTE DE ESTRESSE" />
+                                <TextBlock x:Name="StressStatus" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="14,0,14,10" />
+                                <Grid Height="110" Margin="14,0,14,4">
+                                    <Border x:Name="StressLine" VerticalAlignment="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Faint}" />
+                                    <UniformGrid x:Name="StressBars" Rows="1" VerticalAlignment="Stretch" />
+                                </Grid>
+                                <TextBlock x:Name="StressLegend" Style="{StaticResource Note}" Margin="14,4,14,12" />
+                            </StackPanel>
                         </Border>
                     </StackPanel>
 

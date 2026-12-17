@@ -24,6 +24,7 @@ public partial class MainWindow
     // -- pontuação 3D -------------------------------------------------------------
     private string? _benchFolder;
     private readonly List<BenchResult> _benchResults = new();
+    private readonly List<StressLoop> _stressLoops = new();
 
     private void ShowLastBenchmark()
     {
@@ -31,36 +32,60 @@ public partial class MainWindow
         _benchFolder = last?.Folder;
         BtnBenchTxt.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         _benchResults.Clear();
-        if (last is (_, string when, List<BenchResult> results))
+        if (last is (_, string when, bool fast, List<BenchResult> results))
         {
             _benchResults.AddRange(results);
-            BenchStatus.Text = $"Última pontuação: {when}. {Benchmark3D.Summary(_benchResults)}";
+            BenchStatus.Text = $"Última pontuação ({(fast ? "rápida" : "completa")}): {when}. {Benchmark3D.Summary(_benchResults)}";
         }
-        else BenchStatus.Text = "Nenhuma pontuação 3D rodada ainda.";
+        else BenchStatus.Text = "Nenhuma pontuação 3D rodada ainda neste formato.";
         RenderBench();
+
+        _stressLoops.Clear();
+        if (Benchmark3D.LoadLastStress() is (_, string sWhen, StressResult sr))
+        {
+            _stressLoops.AddRange(sr.Loops);
+            StressHead.Text = $"TESTE DE ESTRESSE · {sr.Label.ToUpperInvariant()} · {sWhen}";
+            StressStatus.Text = Benchmark3D.StressSummary(sr);
+            RenderStress(sr.LoopsPlanned);
+        }
+        else StressBox.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetBenchRunning(bool running)
+    {
+        BtnBench.IsEnabled = BtnStress.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = !running;
+        BtnBenchCancel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        BtnBenchCancel.IsEnabled = running;
+        if (running) BtnBenchTxt.Visibility = Visibility.Collapsed;
+        BenchPreviewBox.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Bench_Click(object sender, RoutedEventArgs e)
     {
         bool fast = BenchFast.IsChecked == true, both = BenchBoth.IsChecked == true;
-        int count = (Config.Load().HasProfiles ? 3 : 0) + (both || !Config.Load().HasProfiles ? 3 : 0);
+        var cfg = Config.Load();
+        var times = fast ? BenchTimes.Fast : BenchTimes.Full;
+        int count = (cfg.HasProfiles ? 3 : 0) + (both || !cfg.HasProfiles ? 3 : 0);
+        int minutes = (int)Math.Ceiling(count * times.PerProfile / 60);
         var answer = MessageBox.Show(this,
-            $"A pontuação troca entre {count} perfis e mede cada um por {(fast ? 20 : 45)} s, com a placa de vídeo em carga total " +
-            $"(uns {count * ((fast ? 20 : 45) + 15) / 60 + 1} minutos). Deixe o notebook na tomada e sem jogos ou vídeos.\n\nComeçar agora?",
+            $"A pontuação troca entre {count} perfis{(times.Passes > 1 ? ", duas vezes (ida e volta)," : "")} e roda em cada um o aquecimento, " +
+            $"os dois testes gráficos e o de CPU, com a placa de vídeo em carga total (uns {minutes} minutos). Deixe o notebook na " +
+            "tomada e sem jogos ou vídeos.\n\nComeçar agora?",
             "PerfilCerto - pontuação 3D", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
 
-        BtnBench.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = false;
-        BtnBenchCancel.Visibility = Visibility.Visible;
-        BtnBenchCancel.IsEnabled = true;
-        BtnBenchTxt.Visibility = Visibility.Collapsed;
-        BenchPreviewBox.Visibility = Visibility.Visible;
+        SetBenchRunning(true);
         _benchResults.Clear();
         RenderBench();
         try
         {
             string? folder = await _app.RunBenchmark(fast, both, s => BenchStatus.Text = s,
-                r => { _benchResults.Add(r); RenderBench(); }, ShowPreview);
+                table => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _benchResults.Clear();
+                    _benchResults.AddRange(table);
+                    RenderBench();
+                })), ShowPreview);
             if (folder is null && _benchResults.Count == 0)
                 BenchStatus.Text = "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
             else
@@ -72,16 +97,58 @@ public partial class MainWindow
         }
         finally
         {
-            BtnBench.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = true;
-            BtnBenchCancel.Visibility = Visibility.Collapsed;
-            BenchPreviewBox.Visibility = Visibility.Collapsed;
+            SetBenchRunning(false);
+        }
+    }
+
+    private async void Stress_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            $"O teste de estresse roda {Benchmark3D.StressLoops} loops de {Benchmark3D.StressLoopSeconds:0} s seguidos no perfil ativo, " +
+            "sem trocar de perfil (5 minutos), e confere se o desempenho se mantém com o calor: passa com o pior loop a pelo menos " +
+            $"{StressResult.PassPct:0}% do melhor. Deixe o notebook na tomada.\n\nComeçar agora?",
+            "PerfilCerto - teste de estresse", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        SetBenchRunning(true);
+        _stressLoops.Clear();
+        StressBox.Visibility = Visibility.Visible;
+        StressHead.Text = "TESTE DE ESTRESSE · RODANDO";
+        StressStatus.Text = $"Loop 1 de {Benchmark3D.StressLoops}...";
+        RenderStress(Benchmark3D.StressLoops);
+        BenchStatus.Text = "Teste de estresse rodando no perfil ativo.";
+        try
+        {
+            var (folder, result) = await _app.RunStress(loop =>
+            {
+                _stressLoops.Add(loop);
+                StressStatus.Text = $"Loop {loop.Number} de {Benchmark3D.StressLoops}: {loop.Score} pontos, {loop.GpuMhz} MHz, {loop.GpuTemp} °C." +
+                                    (loop.Number < Benchmark3D.StressLoops ? $" Rodando o loop {loop.Number + 1}..." : "");
+                RenderStress(Benchmark3D.StressLoops);
+            }, ShowPreview);
+            if (result is null)
+            {
+                BenchStatus.Text = "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
+                StressBox.Visibility = _stressLoops.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
+            _benchFolder = folder ?? _benchFolder;
+            BtnBenchTxt.Visibility = _benchFolder is null ? Visibility.Collapsed : Visibility.Visible;
+            StressHead.Text = $"TESTE DE ESTRESSE · {result.Label.ToUpperInvariant()}";
+            StressStatus.Text = Benchmark3D.StressSummary(result);
+            BenchStatus.Text = "Teste de estresse terminado.";
+            RenderStress(result.LoopsPlanned);
+        }
+        finally
+        {
+            SetBenchRunning(false);
         }
     }
 
     private void BenchCancel_Click(object sender, RoutedEventArgs e)
     {
         BtnBenchCancel.IsEnabled = false;
-        BenchStatus.Text = "Cancelando e voltando ao perfil de antes...";
+        BenchStatus.Text = "Cancelando...";
         _app.CancelBenchmark();
     }
 
@@ -94,37 +161,80 @@ public partial class MainWindow
 
     private void ShowPreview(byte[] bgra)
     {
-        int w = (int)Render3D.Width, h = (int)Render3D.Height;
+        int w = (int)Render3D.DefaultWidth, h = (int)Render3D.DefaultHeight;
         if (bgra.Length != w * h * 4) return;
         var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bgra, w * 4);
         bmp.Freeze();
         BenchPreview.Source = bmp;
     }
 
-    private static readonly double[] BenchWidths = { 1.6, 1.8, 0.7, 0.8, 0.9, 0.7, 0.7, 1.3 };
+    private static readonly double[] BenchWidths = { 1.7, 0.8, 0.7, 0.7, 0.7, 0.7, 0.8, 0.8, 0.7, 0.8, 0.6, 0.7, 0.9 };
 
     private void RenderBench()
     {
         BenchRows.Children.Clear();
         BenchResultsBox.Visibility = _benchResults.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_benchResults.Count == 0) return;
-        var (fastest, efficient) = Benchmark3D.Best(_benchResults);
-        string[] header = { "PERFIL", "PLACA", "FPS", "1% LENTOS", "CPU + GPU", "FPS/W", "GPU °C", "RESULTADO" };
+        var (fastest, efficient, tie) = Benchmark3D.Best(_benchResults);
+        string[] header = { "PERFIL", "PONTOS", "GRÁF.", "CPU", "GT1 FPS", "GT2 FPS", "1% LENTOS", "CPU + GPU", "PTS/W", "GPU MHZ", "USO", "MARGEM", "RESULTADO" };
         BenchRows.Children.Add(Table.Row(true, header.Select((t, i) => new Table.Cell(t, BenchWidths[i])).ToList()));
         foreach (var r in _benchResults)
         {
+            bool integrated = r.Adapter.Length > 0 && !r.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
             string[] texts =
             {
-                r.Label + (r == fastest ? "  ▲" : "") + (r == efficient ? "  ◆" : ""), r.Adapter, $"{r.Fps:0.0}", $"{r.LowFps:0.0}",
-                r.TotalW is double t ? $"{t:0.0} W" : "—", r.FpsPerWatt is double e ? $"{e:0.00}" : "—",
-                r.GpuTemp is int g ? $"{g}" : "—", r.Ok ? "OK" : "FALHOU",
+                r.Label + (integrated ? " · integrada" : "") + (r == fastest ? (tie ? "  ≈" : "  ▲") : "") + (r == efficient ? "  ◆" : ""),
+                r.Ok ? $"{r.Score}" : "—", r.Ok ? $"{r.GraphicsScore}" : "—", r.Ok ? $"{r.CpuScore}" : "—",
+                $"{r.Gt1Fps:0.0}", $"{r.Gt2Fps:0.0}", $"{r.LowFps:0.0}",
+                r.TotalW is double t ? $"{t:0.0} W" : "—", r.PointsPerWatt is double e ? $"{e:0.0}" : "—",
+                r.GpuMhz is int m ? $"{m}" : "—", r.GpuUtil is int u ? $"{u}%" : "—",
+                r.MarginPct is double mg ? $"±{mg / 2:0.0}%" : "—", r.Ok ? "OK" : "FALHOU",
             };
-            var cells = texts.Select((t, i) => new Table.Cell(t, BenchWidths[i], i == 7 ? (r.Ok ? "Ok" : "Bad") : i == 0 ? "Text" : "Dim",
-                                                              Mono: i >= 2, Tip: i == 7 && !r.Ok ? r.Reason : null)).ToList();
+            int last = texts.Length - 1;
+            var cells = texts.Select((t, i) => new Table.Cell(t, BenchWidths[i], i == last ? (r.Ok ? "Ok" : "Bad") : i <= 1 ? "Text" : "Dim",
+                                                              Mono: i >= 1, Tip: i == 0 ? $"Placa: {r.Adapter}" : i == last && !r.Ok ? r.Reason : null)).ToList();
             BenchRows.Children.Add(Table.Row(false, cells));
         }
-        var legend = new TextBlock { Text = "▲ mais rápido   ◆ mais eficiente (FPS por watt)", FontSize = 11, Margin = new Thickness(12, 6, 12, 0) };
+        var legend = new TextBlock
+        {
+            Text = "▲ maior pontuação   ≈ empate técnico (diferença menor que a margem)   ◆ mais eficiente (pontos gráficos por watt)   " +
+                   "margem: metade da diferença entre ida e volta",
+            FontSize = 11, Margin = new Thickness(12, 6, 12, 0), TextWrapping = TextWrapping.Wrap,
+        };
         legend.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
         BenchRows.Children.Add(legend);
+    }
+
+    /// <summary>Uma barra por loop, da altura dos pontos em relação ao melhor loop; a linha marca 97%.</summary>
+    private void RenderStress(int planned)
+    {
+        StressBox.Visibility = Visibility.Visible;
+        StressBars.Children.Clear();
+        StressBars.Columns = Math.Max(planned, 1);
+        int best = _stressLoops.Count > 0 ? _stressLoops.Max(l => l.Score) : 0;
+        const double height = 110;
+        StressLine.Margin = new Thickness(0, height * (1 - StressResult.PassPct / 100), 0, 0);
+        for (int i = 0; i < planned; i++)
+        {
+            var bar = new Border { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(2, 0, 2, 0) };
+            bar.SetResourceReference(Border.CornerRadiusProperty, "BtnRadius");
+            if (i < _stressLoops.Count && best > 0)
+            {
+                var l = _stressLoops[i];
+                double pct = 100.0 * l.Score / best;
+                bar.Height = Math.Max(2, height * l.Score / best);
+                bar.SetResourceReference(Border.BackgroundProperty, pct >= StressResult.PassPct ? "Accent" : "Bad");
+                bar.ToolTip = $"Loop {l.Number}: {l.Score} pontos ({pct:0.0}% do melhor)\nGT1 {l.Gt1Fps:0.0} FPS, GT2 {l.Gt2Fps:0.0} FPS\n" +
+                              $"{l.GpuMhz} MHz, {l.GpuW:0.0} W, {l.GpuTemp} °C";
+            }
+            else
+            {
+                bar.Height = 2;
+                bar.SetResourceReference(Border.BackgroundProperty, "Faint");
+            }
+            StressBars.Children.Add(bar);
+        }
+        StressLegend.Text = $"Cada barra é um loop de {Benchmark3D.StressLoopSeconds:0} s (passe o mouse para ver os números). " +
+                            $"A linha marca {StressResult.PassPct:0}% do melhor loop; barra vermelha = abaixo dela.";
     }
 }

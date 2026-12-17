@@ -28,11 +28,20 @@ instância única, para não brigarem pelo hardware).
   ASUS, com conferência da GPU) decide o modo do Equilibrado, e a CPU é
   validada em carga no perfil Desempenho. O botão "Só a curva da CPU" refaz
   só essa parte (uns 3 a 8 min).
-- Pontuação 3D (aba 04): cena própria em Direct3D 11 (1920x1080, fora da tela,
-  ray marching + milhares de cubos texturizados com oito luzes), medida em cada
-  perfil: FPS, 1% mais lentos, consumo de CPU e GPU e FPS por watt. A cada 2 s
-  um quadro fixo é conferido pixel a pixel (artefato = clock instável). A mesma
-  cena confirma o resultado da otimização da GPU antes de gravar os perfis.
+- Pontuação 3D (aba 04), no estilo do 3DMark Time Spy: cena própria em
+  Direct3D 11 a 2560x1440, fora da tela, com até 3 quadros na fila (como num
+  jogo). Por perfil: aquecimento que não conta, teste gráfico 1 (geometria:
+  131 mil cubos, 16 luzes), teste gráfico 2 (sombreamento: ray marching com
+  sombras, oclusão e reflexo) e teste de CPU. Pontos gráficos = 40 x média
+  harmônica do FPS dos dois testes; final = média harmônica ponderada (85%
+  gráficos, 15% CPU). A ordem alterna perfil do PerfilCerto e de fábrica; a
+  completa faz ida e volta e mostra a margem de erro, e diferença menor que a
+  margem (ou 2%) é empate técnico. Mostra também pontos por watt, clock e uso
+  da GPU, e grava o monitoramento segundo a segundo no relatório.
+  Teste de estresse: 20 loops de 15 s no perfil ativo; passa com o pior loop a
+  97% ou mais do melhor, como o do 3DMark. A cada 2 s um quadro fixo é
+  conferido pixel a pixel (artefato = clock instável). A mesma cena confirma o
+  resultado da otimização da GPU antes de gravar os perfis.
 - Diagnóstico (aba 05): 26 verificações em uns 15 s, com 8 s de carga na CPU.
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o

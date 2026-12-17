@@ -391,15 +391,21 @@ public static class Optimizer
                 progress(new OptimizeProgress("render3d", $"Confirmação 3D: núcleo +{core}, memória +{mem} MHz, {seconds} s"));
                 log($"Confirmação 3D (Direct3D 11) com núcleo +{core}, memória +{mem} por {seconds} s...");
                 backend.Apply(core, mem);
-                var r = r3d.Run(seconds, () => (nvml.Temperature() ?? 0, nvml.PowerW() ?? 0, nvml.ClockMhz() ?? 0), backend.TempStop, stop);
+                // Metade no sombreamento (o que mais esquenta e pega clock instável), metade na geometria.
+                var shading = r3d.Run(Render3DScene.Sombreamento, seconds / 2.0, () => GpuReading.Read(nvml), backend.TempStop, stop);
+                var geometry = shading.Ok && !stop()
+                    ? r3d.Run(Render3DScene.Geometria, seconds / 2.0, () => GpuReading.Read(nvml), backend.TempStop, stop) : null;
+                var r = geometry is { Ok: false } ? geometry : shading;
+                int temp = Math.Max(shading.MaxGpuTemp, geometry?.MaxGpuTemp ?? 0), checks = shading.Checks + (geometry?.Checks ?? 0);
                 rounds.Add(new JsonObject
                 {
-                    ["core"] = core, ["mem"] = mem, ["ok"] = r.Ok, ["motivo"] = r.Reason, ["fps"] = r.AvgFps, ["fps_1pct"] = r.LowFps,
-                    ["temp"] = r.MaxGpuTemp, ["gpu_w"] = r.AvgGpuW, ["conferencias"] = r.Checks,
+                    ["core"] = core, ["mem"] = mem, ["ok"] = r.Ok, ["motivo"] = r.Reason, ["fps_gt2"] = shading.AvgFps,
+                    ["fps_gt1"] = geometry?.AvgFps, ["fps_1pct"] = Math.Min(shading.LowFps, geometry?.LowFps ?? shading.LowFps),
+                    ["temp"] = temp, ["gpu_w"] = shading.AvgGpuW, ["gpu_mhz"] = shading.AvgCoreMhz, ["conferencias"] = checks,
                 });
                 report.Save();
-                log($"  {r.AvgFps:0} FPS (1% mais lentos: {r.LowFps:0}), {r.MaxGpuTemp} °C, {r.AvgGpuW:0} W, {r.Checks} conferências" +
-                    (r.Ok ? ": aprovado." : $": {r.Detail}"));
+                log($"  sombreamento {shading.AvgFps:0} FPS, geometria {geometry?.AvgFps ?? 0:0} FPS, {temp} °C, {shading.AvgGpuW:0} W, " +
+                    $"{checks} conferências" + (r.Ok ? ": aprovado." : $": {r.Detail}"));
                 if (r.Ok || r.Reason == "temperatura" || stop()) break;
                 if (r.Reason == "driver")
                 {
@@ -710,7 +716,9 @@ public sealed class OptimizationReport
         {
             sb.AppendLine().AppendLine("Confirmação 3D (Direct3D 11):");
             foreach (var c in c3.OfType<JsonObject>())
-                sb.AppendLine($"  núcleo +{c["core"]}, memória +{c["mem"]}: {c["fps"]} FPS (1% mais lentos {c["fps_1pct"]}), " +
+                sb.AppendLine($"  núcleo +{c["core"]}, memória +{c["mem"]}: " +
+                              (c["fps"] is not null ? $"{c["fps"]} FPS" : $"sombreamento {c["fps_gt2"]} FPS, geometria {c["fps_gt1"] ?? "-"} FPS") +
+                              $" (1% mais lentos {c["fps_1pct"]}), " +
                               $"{c["temp"]} °C, {c["conferencias"]} conferências: " +
                               ((bool?)c["ok"] == true ? "aprovado" : $"FALHOU ({c["motivo"]})"));
         }

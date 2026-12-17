@@ -469,10 +469,11 @@ public sealed class Diagnostics
         r3d.MakeReference();
         var nvml = r3d.IsNvidia ? _nvml : null;
         int stop = Limits.EffectiveGpuTempStop(nvml?.SlowdownTemperature());
-        var r = r3d.Run(3, () => nvml is null ? (0, 0, 0) : (nvml.Temperature() ?? 0, nvml.PowerW() ?? 0, nvml.ClockMhz() ?? 0), stop);
-        if (!r.Ok) return (Check.Falha, $"Teste 3D falhou ({r.Reason}): {r.Detail}");
-        return (Check.Ok, $"{r3d.AdapterName}{(r3d.IsNvidia ? "" : " (a placa dedicada está desligada)")}: {r.AvgFps:0} FPS em " +
-                          $"{Render3D.Width}x{Render3D.Height}, {r.Checks} conferências de quadro sem artefato");
+        var r1 = r3d.Run(Render3DScene.Geometria, 2, () => GpuReading.Read(nvml), stop, skipSeconds: 0.5);
+        var r2 = r1.Ok ? r3d.Run(Render3DScene.Sombreamento, 2, () => GpuReading.Read(nvml), stop, skipSeconds: 0.5) : r1;
+        if (!r2.Ok) return (Check.Falha, $"Teste 3D falhou ({r2.Reason}): {r2.Detail}");
+        return (Check.Ok, $"{r3d.AdapterName}{(r3d.IsNvidia ? "" : " (a placa dedicada está desligada)")}: {r1.AvgFps:0} FPS na geometria e " +
+                          $"{r2.AvgFps:0} no sombreamento em {r3d.Width}x{r3d.Height}, {r1.Checks + r2.Checks} conferências de quadro sem artefato");
     }
 
     /// <summary>Quedas do driver de vídeo (evento 4101 do Display) nos últimos ms; null = log ilegível.</summary>

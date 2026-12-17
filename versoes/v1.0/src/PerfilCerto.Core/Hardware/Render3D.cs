@@ -14,6 +14,31 @@ using MapFlags = Vortice.Direct3D11.MapFlags;
 
 namespace PerfilCerto.Hardware;
 
+/// <summary>Os dois testes gráficos, no estilo do 3DMark: um puxa geometria, o outro cálculo de pixel.</summary>
+public enum Render3DScene
+{
+    /// <summary>Teste gráfico 1: 131 mil cubos (1,6 milhão de triângulos) com 16 luzes e textura.</summary>
+    Geometria = 1,
+    /// <summary>Teste gráfico 2: túnel por ray marching com sombras suaves, oclusão de ambiente e reflexo.</summary>
+    Sombreamento = 2,
+}
+
+/// <summary>Uma leitura da placa NVIDIA (zeros quando não há NVIDIA).</summary>
+public readonly record struct GpuReading(int Temp, double PowerW, int CoreMhz, int UtilPct)
+{
+    public static GpuReading Read(Nvml? nvml) => nvml is null ? default
+        : new(nvml.Temperature() ?? 0, nvml.PowerW() ?? 0, nvml.ClockMhz() ?? 0, nvml.UtilizationPct() ?? 0);
+}
+
+/// <summary>Um segundo do teste: FPS daquele segundo e as leituras da placa.</summary>
+public sealed record Render3DSecond(
+    [property: System.Text.Json.Serialization.JsonPropertyName("s")] double Second,
+    [property: System.Text.Json.Serialization.JsonPropertyName("fps")] double Fps,
+    [property: System.Text.Json.Serialization.JsonPropertyName("gpu_c")] int Temp,
+    [property: System.Text.Json.Serialization.JsonPropertyName("gpu_w")] double PowerW,
+    [property: System.Text.Json.Serialization.JsonPropertyName("mhz")] int CoreMhz,
+    [property: System.Text.Json.Serialization.JsonPropertyName("uso")] int UtilPct);
+
 /// <summary>Resultado de uma rodada do teste 3D.</summary>
 public sealed class Render3DResult
 {
@@ -21,6 +46,7 @@ public sealed class Render3DResult
     /// <summary>"", "artefato", "driver" ou "temperatura".</summary>
     public string Reason { get; set; } = "";
     public string Adapter { get; set; } = "";
+    public Render3DScene Scene { get; set; }
     public int Frames { get; set; }
     public double AvgFps { get; set; }
     /// <summary>FPS dos 1% quadros mais lentos (o que se sente como engasgo).</summary>
@@ -29,26 +55,36 @@ public sealed class Render3DResult
     public int Artifacts { get; set; }
     public int MaxGpuTemp { get; set; }
     public int MaxCoreMhz { get; set; }
+    public int AvgCoreMhz { get; set; }
+    public int AvgUtilPct { get; set; }
     public double AvgGpuW { get; set; }
+    public List<Render3DSecond> Seconds { get; } = new();
     public string Detail { get; set; } = "";
 }
 
 /// <summary>
 /// Teste 3D próprio em Direct3D 11, desenhando fora da tela (não abre janela nem disputa a tela
-/// com nada). Mede FPS médio e dos 1% quadros mais lentos e, a cada 2 s, desenha de novo um quadro
-/// fixo e compara com o desenhado no clock de fábrica: qualquer pixel diferente é um artefato,
-/// sinal de clock instável que o teste de cálculo (CUDA) não pega, porque esta parte da placa
-/// (rasterizador, texturas, escrita de pixels) é a que os jogos usam.
+/// com nada), com dois testes gráficos no estilo do 3DMark (geometria e sombreamento) em 2560x1440.
+/// Até três quadros ficam na fila da placa, como num jogo: assim o FPS mede a placa, não o tempo
+/// de ida e volta entre CPU e placa. A cada 2 s um quadro fixo é desenhado de novo e comparado com
+/// o desenhado no clock de fábrica: qualquer pixel diferente é um artefato, sinal de clock instável
+/// que o teste de cálculo (CUDA) não pega, porque esta parte da placa (rasterizador, texturas,
+/// escrita de pixels) é a que os jogos usam.
 /// </summary>
 public sealed class Render3D : IDisposable
 {
-    public const uint Width = 1920, Height = 1080;
-    private const uint Grid = 32, Layers = 24, Steps = 96;
+    public const uint DefaultWidth = 2560, DefaultHeight = 1440;
+    private const int InFlight = 3;
     private const float FixedTime = 3.7f;
+
+    /// <summary>Carga de cada teste: passos do ray marching, cubos, luzes, sombra, oclusão e reflexo.</summary>
+    private static (float Steps, uint Grid, uint Layers, float Lights, float Shadow, float Ao, float Refl) Load(Render3DScene scene) =>
+        scene == Render3DScene.Geometria ? (48f, 64u, 32u, 16f, 16f, 0f, 0f) : (256f, 16u, 8u, 4f, 64f, 6f, 96f);
 
     private readonly ID3D11Device _device;
     private readonly ID3D11DeviceContext _ctx;
-    private readonly ID3D11Texture2D _target, _depth, _staging, _fence, _fenceStaging, _albedo;
+    private readonly ID3D11Texture2D _target, _depth, _staging, _fence, _albedo;
+    private readonly ID3D11Texture2D[] _fenceRing = new ID3D11Texture2D[InFlight];
     private readonly ID3D11RenderTargetView _rtv, _fenceRtv;
     private readonly ID3D11DepthStencilView _dsv;
     private readonly ID3D11ShaderResourceView _albedoView;
@@ -57,15 +93,20 @@ public sealed class Render3D : IDisposable
     private readonly ID3D11Buffer _frame;
     private readonly ID3D11VertexShader _vsFull, _vsCube;
     private readonly ID3D11PixelShader _psFull, _psCube;
+    private readonly Dictionary<Render3DScene, string> _reference = new();
+    public uint Width { get; }
+    public uint Height { get; }
     public string AdapterName { get; }
     public bool IsNvidia { get; }
-    public string? Reference { get; private set; }
+    public bool HasReference => _reference.Count == 2;
 
-    private Render3D(IDXGIAdapter1? adapter, string name, bool nvidia)
+    private Render3D(IDXGIAdapter1? adapter, DriverType driver, string name, bool nvidia, uint width, uint height)
     {
         AdapterName = name;
         IsNvidia = nvidia;
-        D3D11.D3D11CreateDevice(adapter, adapter is null ? DriverType.Hardware : DriverType.Unknown, DeviceCreationFlags.None,
+        Width = width;
+        Height = height;
+        D3D11.D3D11CreateDevice(adapter, driver, DeviceCreationFlags.None,
                                 new[] { FeatureLevel.Level_11_0 }, out ID3D11Device device, out ID3D11DeviceContext context).CheckError();
         _device = device;
         _ctx = context;
@@ -77,7 +118,7 @@ public sealed class Render3D : IDisposable
         _staging = _device.CreateTexture2D(Staging(Width, Height));
         _fence = _device.CreateTexture2D(Tex(1, 1, Format.B8G8R8A8_UNorm, BindFlags.RenderTarget));
         _fenceRtv = _device.CreateRenderTargetView(_fence);
-        _fenceStaging = _device.CreateTexture2D(Staging(1, 1));
+        for (int i = 0; i < InFlight; i++) _fenceRing[i] = _device.CreateTexture2D(Staging(1, 1));
 
         // Textura de 1024x1024 gerada aqui (ruído fixo): pesa nas unidades de textura.
         const int size = 1024;
@@ -102,7 +143,7 @@ public sealed class Render3D : IDisposable
         _albedoView = _device.CreateShaderResourceView(_albedo);
         _sampler = _device.CreateSamplerState(SamplerDescription.LinearWrap);
         _raster = _device.CreateRasterizerState(RasterizerDescription.CullNone);
-        _frame = _device.CreateBuffer(new BufferDescription(16, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+        _frame = _device.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
 
         _vsFull = _device.CreateVertexShader(Compile("VSFull", "vs_5_0").Span);
         _psFull = _device.CreatePixelShader(Compile("PSFull", "ps_5_0").Span);
@@ -126,7 +167,7 @@ public sealed class Render3D : IDisposable
     };
 
     /// <summary>Abre na placa NVIDIA; sem ela (modo Eco), na placa que estiver ligada.</summary>
-    public static Render3D? TryOpen(out string error)
+    public static Render3D? TryOpen(out string error, uint width = DefaultWidth, uint height = DefaultHeight)
     {
         error = "";
         try
@@ -149,7 +190,7 @@ public sealed class Render3D : IDisposable
             }
             if (chosen is not null) fallback?.Dispose();
             string name = use.Description1.Description.Trim();
-            var r = new Render3D(use, name, chosen is not null);
+            var r = new Render3D(use, DriverType.Unknown, name, chosen is not null, width, height);
             use.Dispose();
             return r;
         }
@@ -160,17 +201,23 @@ public sealed class Render3D : IDisposable
         }
     }
 
-    private void SetFrame(float time)
+    /// <summary>A placa de vídeo feita em software do Windows (WARP): para os testes automáticos, sem placa.</summary>
+    public static Render3D OpenSoftware(uint width, uint height) =>
+        new(null, DriverType.Warp, "Microsoft WARP (software)", false, width, height);
+
+    private void SetFrame(Render3DScene scene, float time)
     {
+        var l = Load(scene);
         var mapped = _ctx.Map(_frame, 0, MapMode.WriteDiscard, MapFlags.None);
-        Marshal.Copy(new[] { time, (float)Width / Height, (float)Steps, (float)Grid }, 0, mapped.DataPointer, 4);
+        Marshal.Copy(new[] { time, (float)Width / Height, l.Steps, l.Grid, l.Shadow, l.Lights, l.Ao, l.Refl }, 0, mapped.DataPointer, 8);
         _ctx.Unmap(_frame, 0);
     }
 
-    /// <summary>Desenha um quadro e espera a placa terminar.</summary>
-    private void Draw(float time)
+    /// <summary>Manda um quadro para a placa (não espera terminar).</summary>
+    private void Submit(Render3DScene scene, float time)
     {
-        SetFrame(time);
+        var l = Load(scene);
+        SetFrame(scene, time);
         _ctx.OMSetRenderTargets(_rtv, _dsv);
         _ctx.RSSetViewport(0, 0, Width, Height);
         _ctx.RSSetState(_raster);
@@ -182,22 +229,36 @@ public sealed class Render3D : IDisposable
         _ctx.PSSetShaderResource(0, _albedoView);
         _ctx.PSSetSampler(0, _sampler);
 
+        // Cubos primeiro (de perto para longe: o teste de profundidade descarta o que fica atrás), fundo depois.
         _ctx.VSSetShader(_vsCube);
         _ctx.PSSetShader(_psCube);
-        _ctx.DrawInstanced(36, Grid * Grid * Layers, 0, 0);
+        _ctx.DrawInstanced(36, l.Grid * l.Grid * l.Layers, 0, 0);
         _ctx.VSSetShader(_vsFull);
         _ctx.PSSetShader(_psFull);
         _ctx.Draw(3, 0);
-
-        // A placa executa em ordem: quando a cópia do pixel-cerca chega, o quadro acabou.
-        _ctx.OMSetRenderTargets(_fenceRtv);
-        _ctx.ClearRenderTargetView(_fenceRtv, new Color4(time, 0, 0, 1));
-        _ctx.CopyResource(_fenceStaging, _fence);
-        _ctx.Map(_fenceStaging, 0, MapMode.Read, MapFlags.None);
-        _ctx.Unmap(_fenceStaging, 0);
     }
 
-    /// <summary>A imagem atual (BGRA, Width x Height).</summary>
+    /// <summary>
+    /// Marca o fim do quadro: a placa executa em ordem, então quando a cópia do pixel-cerca para a
+    /// posição <paramref name="slot"/> chega, o quadro acabou. Antes de reusar a posição, espera o
+    /// quadro de três atrás: no máximo três quadros na fila.
+    /// </summary>
+    private void Fence(int slot, float time, bool waitOld)
+    {
+        if (waitOld) WaitSlot(slot);
+        _ctx.OMSetRenderTargets(_fenceRtv);
+        _ctx.ClearRenderTargetView(_fenceRtv, new Color4(time, 0, 0, 1));
+        _ctx.CopyResource(_fenceRing[slot], _fence);
+        _ctx.Flush();
+    }
+
+    private void WaitSlot(int slot)
+    {
+        _ctx.Map(_fenceRing[slot], 0, MapMode.Read, MapFlags.None);
+        _ctx.Unmap(_fenceRing[slot], 0);
+    }
+
+    /// <summary>A imagem atual (BGRA, Width x Height). Espera a placa terminar tudo o que está na fila.</summary>
     public byte[] ReadPixels()
     {
         _ctx.CopyResource(_staging, _target);
@@ -216,49 +277,79 @@ public sealed class Render3D : IDisposable
         }
     }
 
-    private string FixedFrameHash()
+    private string FixedFrameHash(Render3DScene scene)
     {
-        Draw(FixedTime);
+        Submit(scene, FixedTime);
         return Convert.ToHexString(SHA256.HashData(ReadPixels()));
     }
 
-    /// <summary>O quadro fixo no clock atual (chame no clock de fábrica), duas vezes: as duas têm que bater.</summary>
+    /// <summary>
+    /// O quadro fixo de cada teste no clock atual (chame no clock de fábrica), duas vezes: as duas
+    /// têm que bater.
+    /// </summary>
     public void MakeReference()
     {
-        string a = FixedFrameHash(), b = FixedFrameHash();
-        if (a != b) throw new InvalidOperationException("A placa desenhou o mesmo quadro de dois jeitos mesmo no clock de fábrica.");
-        Reference = a;
+        foreach (var scene in new[] { Render3DScene.Geometria, Render3DScene.Sombreamento })
+        {
+            string a = FixedFrameHash(scene), b = FixedFrameHash(scene);
+            if (a != b) throw new InvalidOperationException("A placa desenhou o mesmo quadro de dois jeitos mesmo no clock de fábrica.");
+            _reference[scene] = a;
+        }
     }
 
-    /// <summary>Roda o teste. sample() devolve (temperatura, consumo, clock) da placa NVIDIA, ou zeros.</summary>
-    public Render3DResult Run(double seconds, Func<(int Temp, double PowerW, int CoreMhz)> sample, int tempStopC,
-                              Func<bool>? stop = null, Action<byte[]>? preview = null)
+    /// <summary>
+    /// Roda um teste gráfico. O primeiro <paramref name="skipSeconds"/> fica fora da conta (a fila
+    /// enchendo e o clock subindo), como o 3DMark faz com o primeiro segundo. sample() lê a placa
+    /// NVIDIA uma vez por segundo.
+    /// </summary>
+    public Render3DResult Run(Render3DScene scene, double seconds, Func<GpuReading> sample, int tempStopC,
+                              Func<bool>? stop = null, Action<byte[]>? preview = null, double skipSeconds = 1.0)
     {
-        if (Reference is null) throw new InvalidOperationException("Chame MakeReference() antes de Run().");
-        var r = new Render3DResult { Adapter = AdapterName };
+        if (!HasReference) throw new InvalidOperationException("Chame MakeReference() antes de Run().");
+        var r = new Render3DResult { Adapter = AdapterName, Scene = scene };
         var frameMs = new List<double>();
         var powers = new List<double>();
+        var clocks = new List<int>();
+        var utils = new List<int>();
         var clock = Stopwatch.StartNew();
-        double lastCheck = 0, lastSample = -1, lastPreview = -10;
+        double lastCheck = 0, lastSample = 0, lastPreview = -10, last = 0;
+        int refill = InFlight;                   // quadros até a fila encher (no começo e depois de cada parada)
+        int secondFrames = 0;
+        double secondMs = 0;
+        long frame = 0;
         try
         {
             while (clock.Elapsed.TotalSeconds < seconds && stop?.Invoke() != true)
             {
-                double t0 = clock.Elapsed.TotalMilliseconds;
-                Draw((float)(clock.Elapsed.TotalSeconds % 600));
-                frameMs.Add(clock.Elapsed.TotalMilliseconds - t0);
+                float time = (float)(clock.Elapsed.TotalSeconds % 600);
+                Submit(scene, time);
+                Fence((int)(frame % InFlight), time, waitOld: frame >= InFlight);
+                frame++;
 
                 double now = clock.Elapsed.TotalSeconds;
+                double dt = (now - last) * 1000;
+                last = now;
+                if (refill > 0) refill--;
+                else if (now >= skipSeconds)
+                {
+                    frameMs.Add(dt);
+                    secondFrames++;
+                    secondMs += dt;
+                }
+
+                bool stalled = false;                // ler a imagem esvazia a fila: os próximos quadros não contam
                 if (preview is not null && now - lastPreview >= 1.0)
                 {
                     lastPreview = now;
                     preview(ReadPixels());
+                    stalled = true;
                 }
                 if (now - lastCheck >= 2.0)
                 {
                     lastCheck = now;
+                    stalled = true;
                     r.Checks++;
-                    if (FixedFrameHash() != Reference)
+                    if (FixedFrameHash(scene) != _reference[scene])
                     {
                         r.Artifacts++;
                         r.Ok = false;
@@ -270,17 +361,31 @@ public sealed class Render3D : IDisposable
                 if (now - lastSample >= 1.0)
                 {
                     lastSample = now;
-                    var (temp, power, core) = sample();
-                    if (now > 3) powers.Add(power);
-                    r.MaxGpuTemp = Math.Max(r.MaxGpuTemp, temp);
-                    r.MaxCoreMhz = Math.Max(r.MaxCoreMhz, core);
-                    if (temp >= tempStopC)
+                    var g = sample();
+                    r.MaxGpuTemp = Math.Max(r.MaxGpuTemp, g.Temp);
+                    r.MaxCoreMhz = Math.Max(r.MaxCoreMhz, g.CoreMhz);
+                    if (now >= skipSeconds)
+                    {
+                        if (g.PowerW > 0) powers.Add(g.PowerW);
+                        if (g.CoreMhz > 0) clocks.Add(g.CoreMhz);
+                        if (g.UtilPct > 0) utils.Add(g.UtilPct);
+                        r.Seconds.Add(new Render3DSecond(Math.Round(now, 1),
+                            secondMs > 0 ? Math.Round(secondFrames * 1000 / secondMs, 1) : 0, g.Temp, Math.Round(g.PowerW, 1), g.CoreMhz, g.UtilPct));
+                    }
+                    secondFrames = 0;
+                    secondMs = 0;
+                    if (g.Temp >= tempStopC)
                     {
                         r.Ok = false;
                         r.Reason = "temperatura";
-                        r.Detail = $"A placa chegou a {temp} °C (limite {tempStopC} °C).";
+                        r.Detail = $"A placa chegou a {g.Temp} °C (limite {tempStopC} °C).";
                         break;
                     }
+                }
+                if (stalled)
+                {
+                    refill = InFlight;
+                    last = clock.Elapsed.TotalSeconds;
                 }
             }
         }
@@ -300,6 +405,8 @@ public sealed class Render3D : IDisposable
             r.LowFps = Math.Round(1000.0 / sorted.Take(n).Average(), 1);
         }
         r.AvgGpuW = powers.Count > 0 ? Math.Round(powers.Average(), 1) : 0;
+        r.AvgCoreMhz = clocks.Count > 0 ? (int)clocks.Average() : 0;
+        r.AvgUtilPct = utils.Count > 0 ? (int)utils.Average() : 0;
         return r;
     }
 
@@ -308,8 +415,11 @@ public sealed class Render3D : IDisposable
         foreach (IDisposable d in new IDisposable[]
                  {
                      _psCube, _vsCube, _psFull, _vsFull, _frame, _raster, _sampler, _albedoView, _albedo,
-                     _fenceRtv, _fence, _fenceStaging, _staging, _dsv, _depth, _rtv, _target, _ctx, _device,
+                     _fenceRtv, _fence, _staging, _dsv, _depth, _rtv, _target,
                  })
             d.Dispose();
+        foreach (var f in _fenceRing) f.Dispose();
+        _ctx.Dispose();
+        _device.Dispose();
     }
 }
