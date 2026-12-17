@@ -21,6 +21,8 @@ public enum Render3DScene
     Geometria = 1,
     /// <summary>Teste gráfico 2: túnel por ray marching com sombras suaves, oclusão de ambiente e reflexo.</summary>
     Sombreamento = 2,
+    /// <summary>Tarefa leve: o túnel simples e poucos cubos, a 60 FPS travados (como vídeo ou interface).</summary>
+    Leve = 3,
 }
 
 /// <summary>Uma leitura da placa NVIDIA (zeros quando não há NVIDIA).</summary>
@@ -79,7 +81,12 @@ public sealed class Render3D : IDisposable
 
     /// <summary>Carga de cada teste: passos do ray marching, cubos, luzes, sombra, oclusão e reflexo.</summary>
     private static (float Steps, uint Grid, uint Layers, float Lights, float Shadow, float Ao, float Refl) Load(Render3DScene scene) =>
-        scene == Render3DScene.Geometria ? (48f, 64u, 32u, 16f, 16f, 0f, 0f) : (256f, 16u, 8u, 4f, 64f, 6f, 96f);
+        scene switch
+        {
+            Render3DScene.Geometria => (48f, 64u, 32u, 16f, 16f, 0f, 0f),
+            Render3DScene.Sombreamento => (256f, 16u, 8u, 4f, 64f, 6f, 96f),
+            _ => (16f, 8u, 2u, 2f, 0f, 0f, 0f),
+        };
 
     private readonly ID3D11Device _device;
     private readonly ID3D11DeviceContext _ctx;
@@ -167,7 +174,11 @@ public sealed class Render3D : IDisposable
     };
 
     /// <summary>Abre na placa NVIDIA; sem ela (modo Eco), na placa que estiver ligada.</summary>
-    public static Render3D? TryOpen(out string error, uint width = DefaultWidth, uint height = DefaultHeight)
+    /// <summary>
+    /// Abre na placa NVIDIA (ou na que houver). Com integrated, prefere a integrada: é onde o Windows
+    /// desenha a área de trabalho, o navegador e o vídeo, com a dedicada parada (Optimus).
+    /// </summary>
+    public static Render3D? TryOpen(out string error, uint width = DefaultWidth, uint height = DefaultHeight, bool integrated = false)
     {
         error = "";
         try
@@ -178,7 +189,7 @@ public sealed class Render3D : IDisposable
             {
                 var desc = adapter.Description1;
                 bool software = (desc.Flags & AdapterFlags.Software) != 0;
-                if (!software && desc.VendorId == 0x10DE && chosen is null) chosen = adapter;
+                if (!software && (desc.VendorId == 0x10DE) != integrated && chosen is null) chosen = adapter;
                 else if (!software && fallback is null) fallback = adapter;
                 else adapter.Dispose();
             }
@@ -190,7 +201,7 @@ public sealed class Render3D : IDisposable
             }
             if (chosen is not null) fallback?.Dispose();
             string name = use.Description1.Description.Trim();
-            var r = new Render3D(use, DriverType.Unknown, name, chosen is not null, width, height);
+            var r = new Render3D(use, DriverType.Unknown, name, use.Description1.VendorId == 0x10DE, width, height);
             use.Dispose();
             return r;
         }
@@ -199,6 +210,22 @@ public sealed class Render3D : IDisposable
             error = ex.Message;
             return null;
         }
+    }
+
+    /// <summary>Se o Windows enxerga uma placa NVIDIA agora (desligada no modo Eco, ela some da lista).</summary>
+    public static bool NvidiaPresent()
+    {
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            for (uint i = 0; factory.EnumAdapters1(i, out IDXGIAdapter1 adapter).Success; i++)
+            {
+                using (adapter)
+                    if (adapter.Description1.VendorId == 0x10DE) return true;
+            }
+        }
+        catch (SharpGenException) { }
+        return false;
     }
 
     /// <summary>A placa de vídeo feita em software do Windows (WARP): para os testes automáticos, sem placa.</summary>
@@ -410,6 +437,40 @@ public sealed class Render3D : IDisposable
         return r;
     }
 
+    /// <summary>
+    /// Desenha em ritmo fixo (por exemplo 60 FPS), esperando cada quadro terminar: mede quantos
+    /// quadros ficaram prontos dentro do tempo de um quadro. É a carga leve e constante de vídeo,
+    /// interface e navegador, para comparar quanto cada perfil gasta fazendo o mesmo trabalho.
+    /// </summary>
+    public (int Frames, double OnTimePct, double AvgMs) RunPaced(Render3DScene scene, double seconds, double fps,
+                                                                Func<bool>? stop = null, double skipSeconds = 2)
+    {
+        double budget = 1000.0 / fps;
+        int frames = 0, onTime = 0;
+        double sum = 0, next = 0;
+        var clock = Stopwatch.StartNew();
+        using var timer = PreciseTimer.Create();
+        while (clock.Elapsed.TotalSeconds < seconds && stop?.Invoke() != true)
+        {
+            double start = clock.Elapsed.TotalMilliseconds;
+            float time = (float)(start / 1000 % 600);
+            Submit(scene, time);
+            Fence(0, time, waitOld: false);
+            WaitSlot(0);
+            double end = clock.Elapsed.TotalMilliseconds, took = end - start;
+            if (start / 1000 >= skipSeconds)
+            {
+                frames++;
+                sum += took;
+                if (took <= budget) onTime++;
+            }
+            next += budget;
+            if (next < end) next = end;              // atrasou: não tenta compensar desenhando correndo
+            timer.Wait(next - clock.Elapsed.TotalMilliseconds);
+        }
+        return (frames, frames > 0 ? Math.Round(100.0 * onTime / frames, 1) : 0, frames > 0 ? Math.Round(sum / frames, 2) : 0);
+    }
+
     public void Dispose()
     {
         foreach (IDisposable d in new IDisposable[]
@@ -421,5 +482,42 @@ public sealed class Render3D : IDisposable
         foreach (var f in _fenceRing) f.Dispose();
         _ctx.Dispose();
         _device.Dispose();
+    }
+}
+
+/// <summary>Espera de alta resolução do Windows (o Thread.Sleep comum só acorda a cada ~15 ms).</summary>
+internal sealed class PreciseTimer : IDisposable
+{
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWaitableTimerExW(IntPtr attributes, string? name, uint flags, uint access);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWaitableTimer(IntPtr timer, ref long dueTime, int period, IntPtr completion, IntPtr arg,
+                                                [MarshalAs(UnmanagedType.Bool)] bool resume);
+    [DllImport("kernel32.dll")]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    private const uint HighResolution = 0x2, AllAccess = 0x1F0003;
+    private IntPtr _handle;
+
+    public static PreciseTimer Create() => new() { _handle = CreateWaitableTimerExW(IntPtr.Zero, null, HighResolution, AllAccess) };
+
+    public void Wait(double ms)
+    {
+        if (ms <= 0) return;
+        long due = -(long)(ms * 10_000);              // negativo = relativo, em unidades de 100 ns
+        if (_handle != IntPtr.Zero && SetWaitableTimer(_handle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false))
+            WaitForSingleObject(_handle, 1000);
+        else
+            System.Threading.Thread.Sleep((int)Math.Ceiling(ms));
+    }
+
+    public void Dispose()
+    {
+        if (_handle != IntPtr.Zero) CloseHandle(_handle);
+        _handle = IntPtr.Zero;
     }
 }

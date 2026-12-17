@@ -37,6 +37,12 @@ public sealed class BenchResult
     [JsonPropertyName("passadas")] public int Passes { get; set; } = 1;
     /// <summary>Diferença entre a ida e a volta, em % dos pontos (null com uma passada só).</summary>
     [JsonPropertyName("margem_pct")] public double? MarginPct { get; set; }
+    /// <summary>Tarefa leve (60 FPS travados a 1280x720 + uma conta curta da CPU a cada meio segundo): consumo total.</summary>
+    [JsonPropertyName("leve_w")] public double? LightW { get; set; }
+    /// <summary>% dos quadros da tarefa leve prontos dentro de 1/60 s.</summary>
+    [JsonPropertyName("leve_no_tempo_pct")] public double? LightOnTimePct { get; set; }
+    /// <summary>Tempo de resposta: quanto a CPU leva para uma conta curta (mediana), em ms. Menor é melhor.</summary>
+    [JsonPropertyName("resposta_ms")] public double? ResponseMs { get; set; }
     /// <summary>Temperaturas no começo da medição, depois da espera para esfriar.</summary>
     [JsonPropertyName("inicio_gpu_c")] public int? StartGpuC { get; set; }
     [JsonPropertyName("inicio_cpu_c")] public int? StartCpuC { get; set; }
@@ -58,12 +64,12 @@ public sealed class BenchResult
 /// Durações de cada fase, em segundos. Settle: espera fixa depois da troca (modo da ASUS, ventoinhas
 /// e placa assentarem); CoolMax: o máximo de espera para esfriar antes de medir.
 /// </summary>
-public sealed record BenchTimes(double Warmup, double Graphics, double Cpu, int Passes, double Settle, double CoolMax)
+public sealed record BenchTimes(double Light, double Warmup, double Graphics, double Cpu, int Passes, double Settle, double CoolMax)
 {
-    public static readonly BenchTimes Fast = new(8, 12, 8, 1, 10, 60);
-    public static readonly BenchTimes Full = new(12, 20, 10, 2, 10, 120);
+    public static readonly BenchTimes Fast = new(12, 8, 12, 8, 1, 10, 60);
+    public static readonly BenchTimes Full = new(15, 12, 20, 10, 2, 10, 120);
     /// <summary>Segundos por perfil (estimativa): troca, espera, metade do máximo para esfriar e os testes.</summary>
-    public double PerProfile => Passes * (2 + Settle + CoolMax / 2 + Warmup + 2 * Graphics + Cpu);
+    public double PerProfile => Passes * (3 + Settle + CoolMax / 2 + Light + Warmup + 2 * Graphics + Cpu);
 }
 
 /// <summary>Um loop do teste de estresse.</summary>
@@ -180,12 +186,67 @@ public static class Benchmark3D
         return plan;
     }
 
+    /// <summary>Rodadas da conta curta da CPU no tempo de resposta (uns 10 ms num núcleo rápido).</summary>
+    public const int ResponseRounds = 3_000_000;
+
+    /// <summary>
+    /// A tarefa leve, medida com o notebook ainda frio: 60 FPS travados a 1280x720 na placa integrada
+    /// (onde o Windows desenha vídeo, navegador e interface; a dedicada, se ligada, fica parada e o
+    /// consumo dela conta) e, ao mesmo tempo, uma conta curta da CPU a cada meio segundo (como um clique ou
+    /// uma página abrindo), cujo tempo é o "tempo de resposta". Mede o consumo total fazendo isso.
+    /// </summary>
+    private static void Light(BenchResult result, AsusAcpi? asus, Nvml? nvml, double seconds, Func<bool> stop)
+    {
+        using var r3d = Render3D.TryOpen(out _, 1280, 720, integrated: true);
+        if (r3d is null) return;
+        var responses = new List<double>();
+        var gpuW = new List<double>();
+        using var done = new CancellationTokenSource();
+        var cpuJob = Task.Run(() =>
+        {
+            ulong seed = 1;
+            var sw = new System.Diagnostics.Stopwatch();
+            while (!done.IsCancellationRequested)
+            {
+                sw.Restart();
+                seed = CpuLoad.Work(seed, ResponseRounds) | 1;
+                lock (responses) responses.Add(sw.Elapsed.TotalMilliseconds);
+                done.Token.WaitHandle.WaitOne(500);
+            }
+        });
+        var gpuReader = Task.Run(() =>
+        {
+            while (!done.IsCancellationRequested && nvml is not null)
+            {
+                if (nvml.PowerW() is double w && w > 0) lock (gpuW) gpuW.Add(w);
+                done.Token.WaitHandle.WaitOne(1000);
+            }
+        });
+        using var cpu = new CpuSampler(asus, 3000);
+        var paced = r3d.RunPaced(Render3DScene.Leve, seconds, 60, stop);
+        cpu.Stop();
+        done.Cancel();
+        Task.WaitAll(cpuJob, gpuReader);
+        result.LightOnTimePct = paced.OnTimePct;
+        double? g = gpuW.Count > 2 ? gpuW.Skip(2).Average() : null;
+        result.LightW = cpu.AvgWatts is double c ? Math.Round(c + (g ?? 0), 1) : null;
+        if (responses.Count > 4)
+        {
+            var sorted = responses.Skip(2).OrderBy(x => x).ToList();   // as duas primeiras: o clock ainda subindo
+            result.ResponseMs = Math.Round(sorted[sorted.Count / 2], 1);
+        }
+    }
+
     /// <summary>Mede o perfil atual. Com a placa dedicada desligada (Eco), mede a integrada.</summary>
     public static BenchResult Measure(AsusAcpi? asus, GpuHolder gpu, BenchTimes times, Func<bool> stop, Action<string> phase,
                                       Action<byte[]>? preview)
     {
         var result = new BenchResult();
         using var noEco = PowerThrottling.Off();
+        phase($"tarefa leve: 60 FPS e respostas da CPU ({times.Light:0} s)");
+        try { Light(result, asus, Render3D.NvidiaPresent() ? gpu.Get() : null, times.Light, stop); }
+        catch (Exception ex) when (ex is InvalidOperationException or SharpGen.Runtime.SharpGenException) { }
+        if (stop()) return Fail(result, "cancelado");
         var r3d = Render3D.TryOpen(out string error);
         if (r3d is null)
         {
@@ -293,6 +354,8 @@ public static class Benchmark3D
             GpuTemp = runs.Max(r => r.GpuTemp), CpuTemp = runs.Max(r => r.CpuTemp),
             GpuMhz = AvgI(runs.Select(r => r.GpuMhz)), GpuUtil = AvgI(runs.Select(r => r.GpuUtil)), Monitor = f.Monitor,
             StartGpuC = runs.Max(r => r.StartGpuC), StartCpuC = runs.Max(r => r.StartCpuC), GpuStopC = f.GpuStopC,
+            LightW = AvgD(runs.Select(r => r.LightW)), LightOnTimePct = AvgD(runs.Select(r => r.LightOnTimePct)),
+            ResponseMs = AvgD(runs.Select(r => r.ResponseMs)),
         };
         c.GraphicsScore = GraphicsPoints(c.Gt1Fps, c.Gt2Fps);
         c.Score = TotalPoints(c.GraphicsScore, c.CpuScore);
@@ -349,6 +412,16 @@ public static class Benchmark3D
         data["melhor_pontuacao"] = best.Fastest?.Label;
         data["empate_tecnico"] = best.Tie;
         data["melhor_eficiencia"] = best.Efficient?.Label;
+        var goals = ProfileGoals.Evaluate(results);
+        data["notas_objetivo"] = new JsonArray(goals.Select(g => (JsonNode)new JsonObject
+        {
+            ["perfil"] = g.Result.Label, ["objetivo"] = g.Goal, ["nota"] = g.Grade, ["minimo_ok"] = g.Gate, ["minimo"] = g.GateText,
+            ["veredito"] = g.Verdict,
+            ["criterios"] = new JsonArray(g.Criteria.Select(c => (JsonNode)new JsonObject
+            {
+                ["nome"] = c.Name, ["peso"] = c.Weight, ["valor"] = Math.Round(c.Value, 3), ["medido"] = c.Detail,
+            }).ToArray()),
+        }).ToArray());
         data["resultados"] = JsonSerializer.SerializeToNode(results);
         return Write(data, started, Text(version, started, fast, results));
     }
@@ -377,7 +450,8 @@ public static class Benchmark3D
         var t = fast ? BenchTimes.Fast : BenchTimes.Full;
         var sb = new StringBuilder();
         sb.AppendLine($"Pontuação 3D do PerfilCerto {version} - {started:yyyy-MM-dd HH:mm}");
-        sb.AppendLine($"Cena própria em Direct3D 11, {Res()}, fora da tela, até 3 quadros na fila. Por perfil: aquecimento de " +
+        sb.AppendLine($"Cena própria em Direct3D 11, {Res()}, fora da tela, até 3 quadros na fila. Por perfil: tarefa leve de " +
+                      $"{t.Light:0} s (60 FPS travados a 1280x720 na placa integrada + uma conta curta da CPU a cada 0,5 s), aquecimento de " +
                       $"{t.Warmup:0} s (não conta), teste gráfico 1 (geometria) e 2 (sombreamento) de {t.Graphics:0} s cada " +
                       $"(o 1º segundo não conta) e teste de CPU de {t.Cpu:0} s. Antes de cada medição: {t.Settle:0} s para o perfil " +
                       $"assentar e espera até GPU {CoolGpuC} °C e CPU {CoolCpuC} °C (no máximo {t.CoolMax:0} s).");
@@ -403,6 +477,27 @@ public static class Benchmark3D
         sb.AppendLine();
         foreach (var r in results.Where(r => r.Adapter.Length > 0).GroupBy(r => r.Adapter))
             sb.AppendLine($"  Placa {r.Key}: {string.Join(", ", r.Select(x => x.Label))}");
+
+        var goals = ProfileGoals.Evaluate(results);
+        if (goals.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Notas por objetivo (0 a 100). Cada perfil é julgado pelo que promete; cada critério compara com o melhor");
+            sb.AppendLine("valor da rodada (o melhor vale 100%). Sem o mínimo do objetivo, o perfil não atinge o objetivo.");
+            sb.AppendLine("  Economia: mínimo = 60 FPS na tarefa leve (95% dos quadros no tempo) e resposta da CPU até 3x a do mais rápido;");
+            sb.AppendLine("            consumo na tarefa leve 60%, consumo em carga 20%, tempo de resposta 20%.");
+            sb.AppendLine("  Equilibrado: mínimo = 85% da maior pontuação; eficiência 45%, pontuação 35%, consumo na tarefa leve 10%,");
+            sb.AppendLine("            temperatura da placa 10%.");
+            sb.AppendLine("  Desempenho: mínimo = nenhuma passada parada pelo calor; pontuação 65%, 1% mais lentos 20%, folga de temperatura 15%.");
+            sb.AppendLine("  Nota: 85 ou mais = atingiu; 65 a 84 = parcial; abaixo de 65 = abaixo.");
+            sb.AppendLine(ProfileGoals.Summary(goals));
+            foreach (var g in goals)
+            {
+                sb.AppendLine($"  {g.Result.Label,-25} nota {g.Grade,3}  {g.Verdict,-11} mínimo: {g.GateText}");
+                foreach (var c in g.Criteria)
+                    sb.AppendLine($"      {c.Name,-30} peso {c.Weight * 100,3:0}%  {c.Value * 100,5:0}%  ({c.Detail})");
+            }
+        }
         return sb.ToString();
     }
 

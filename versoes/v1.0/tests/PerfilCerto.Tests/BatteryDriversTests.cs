@@ -253,6 +253,78 @@ public sealed class Benchmark3DTests
     }
 }
 
+public sealed class ProfileGoalsTests
+{
+    private static BenchResult B(string profile, string source, int score, double totalW, double lightW, double response,
+                                 double onTime = 100, double low = 100, int temp = 70) =>
+        new()
+        {
+            Profile = profile, Source = source, Label = profile + "/" + source, Ok = true, Score = score, GraphicsScore = score,
+            CpuW = totalW / 2, GpuW = totalW / 2, LightW = lightW, ResponseMs = response, LightOnTimePct = onTime, LowFps = low,
+            GpuTemp = temp, GpuStopC = 91,
+        };
+
+    [Fact]
+    public void EconomyIsJudgedByConsumptionWithAMinimumOfResponsiveness()
+    {
+        var list = new List<BenchResult>
+        {
+            B("economia", "perfilcerto", 1200, 14, 6, 20),       // integrada: gasta pouco, resposta 2x
+            B("economia", "fabrica", 12000, 70, 15, 12),
+            B("desempenho", "perfilcerto", 15000, 100, 20, 10),
+        };
+        var goals = ProfileGoals.Evaluate(list);
+        var own = goals.Single(g => g.Result.Label == "economia/perfilcerto");
+        var factory = goals.Single(g => g.Result.Label == "economia/fabrica");
+        Assert.True(own.Gate);
+        Assert.True(own.Grade > factory.Grade);                 // a pontuação 3D baixa não pesa contra o Economia
+        Assert.Equal("ATINGIU", own.Verdict);                   // 0,6*1 + 0,2*1 + 0,2*0,5 = 90
+
+        list[0].ResponseMs = 35;                                // 3,5x o mais rápido: lento demais até para coisas simples
+        Assert.False(ProfileGoals.Evaluate(list).Single(g => g.Result.Label == "economia/perfilcerto").Gate);
+        list[0].ResponseMs = 20;
+        list[0].LightOnTimePct = 80;                            // não segurou 60 FPS
+        var slow = ProfileGoals.Evaluate(list).Single(g => g.Result.Label == "economia/perfilcerto");
+        Assert.Equal("NÃO ATINGIU", slow.Verdict);
+        Assert.Contains("60 FPS", slow.GateText);
+    }
+
+    [Fact]
+    public void BalancedNeedsMostOfThePerformanceAndRewardsEfficiency()
+    {
+        var list = new List<BenchResult>
+        {
+            B("equilibrado", "perfilcerto", 13000, 75, 10, 11, temp: 75),
+            B("equilibrado", "fabrica", 12000, 95, 12, 11, temp: 87),
+            B("desempenho", "perfilcerto", 15000, 100, 20, 10),
+            B("economia", "perfilcerto", 1200, 14, 6, 20),
+        };
+        var goals = ProfileGoals.Evaluate(list);
+        var own = goals.Single(g => g.Result.Label == "equilibrado/perfilcerto");
+        var factory = goals.Single(g => g.Result.Label == "equilibrado/fabrica");
+        Assert.True(own.Gate);                                  // 86,7% de 15000
+        Assert.False(factory.Gate);                             // 80%
+        Assert.True(own.Grade > factory.Grade);
+        Assert.Contains("Equilibrado: equilibrado/perfilcerto", ProfileGoals.Summary(goals));
+    }
+
+    [Fact]
+    public void PerformanceIsJudgedByScoreSmoothnessAndHeadroom()
+    {
+        var list = new List<BenchResult>
+        {
+            B("desempenho", "perfilcerto", 15500, 100, 20, 10, low: 290, temp: 80),
+            B("desempenho", "fabrica", 15000, 100, 20, 10, low: 289, temp: 84),
+        };
+        var goals = ProfileGoals.Evaluate(list);
+        Assert.Equal(100 * 0.65 + 100 * 0.2 + 100 * 0.15 * (91 - 80) / 16.0, goals[0].Grade, 0);
+        Assert.True(goals[0].Grade > goals[1].Grade);
+        list[0].Reason = "só uma passada valeu; a outra parou pelo calor";
+        Assert.False(ProfileGoals.Evaluate(list)[0].Gate);
+        Assert.Empty(ProfileGoals.Evaluate(new List<BenchResult> { new() { Profile = "manual", Ok = true, Score = 1 } }));
+    }
+}
+
 /// <summary>
 /// O teste 3D de verdade, na placa de vídeo em software do Windows (WARP), em tamanho pequeno:
 /// compila os shaders, desenha os dois testes gráficos, confere os quadros e mede.
@@ -274,6 +346,9 @@ public sealed class Render3DTests
             Assert.True(r.Checks >= 1);
             Assert.Equal(0, r.Artifacts);
         }
+        var paced = r3d.RunPaced(Render3DScene.Leve, 2, 10, skipSeconds: 0.5);  // 10 FPS: o WARP dá conta
+        Assert.True(paced.Frames > 5, $"{paced.Frames} quadros no ritmo");
+        Assert.True(paced.Frames < 25);                       // o ritmo segura: não desenha correndo
         var pixels = r3d.ReadPixels();
         Assert.Equal(320 * 180 * 4, pixels.Length);
         Assert.Contains(pixels, b => b != 0);                  // a imagem não saiu preta

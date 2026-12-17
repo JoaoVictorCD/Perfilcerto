@@ -174,6 +174,7 @@ public partial class MainWindow
     {
         BenchRows.Children.Clear();
         BenchResultsBox.Visibility = _benchResults.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        GoalsBox.Visibility = Visibility.Collapsed;
         if (_benchResults.Count == 0) return;
         var (fastest, efficient, tie) = Benchmark3D.Best(_benchResults);
         string[] header = { "PERFIL", "PONTOS", "GRÁF.", "CPU", "GT1 FPS", "GT2 FPS", "1% LENTOS", "CPU + GPU", "PTS/W", "GPU MHZ", "USO", "GPU °C", "MARGEM", "RESULTADO" };
@@ -195,6 +196,7 @@ public partial class MainWindow
                                                               Mono: i >= 1, Tip: i == 0 ? Tip(r) : i == last && r.Reason.Length > 0 ? r.Reason : null)).ToList();
             BenchRows.Children.Add(Table.Row(false, cells));
         }
+        RenderGoals();
         var legend = new TextBlock
         {
             Text = "▲ maior pontuação   ≈ empate técnico (diferença menor que a margem)   ◆ mais eficiente (pontos gráficos por watt)   " +
@@ -205,8 +207,51 @@ public partial class MainWindow
         BenchRows.Children.Add(legend);
     }
 
+    private static readonly double[] GoalWidths = { 1.7, 0.6, 0.9, 4.2 };
+
+    /// <summary>Uma seção por perfil (objetivo), com a nota do PerfilCerto e a do de fábrica.</summary>
+    private void RenderGoals()
+    {
+        GoalRows.Children.Clear();
+        var goals = ProfileGoals.Evaluate(_benchResults);
+        GoalsBox.Visibility = goals.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (goals.Count == 0) return;
+        GoalRows.Children.Add(Table.Row(true, new[] { "PERFIL", "NOTA", "RESULTADO", "MÍNIMO DO OBJETIVO E CRITÉRIOS" }
+            .Select((t, i) => new Table.Cell(t, GoalWidths[i])).ToList()));
+        foreach (var name in ProfileNames.Main)
+        {
+            var group = goals.Where(g => g.Result.Profile == name).ToList();
+            if (group.Count == 0) continue;
+            var head = new TextBlock
+            {
+                Text = $"{ProfileNames.Display(name).ToUpperInvariant()} · {ProfileGoals.GoalText(name)}", FontSize = 11,
+                Margin = new Thickness(12, 10, 12, 2), FontWeight = FontWeights.SemiBold,
+            };
+            head.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            GoalRows.Children.Add(head);
+            foreach (var g in group)
+            {
+                string brush = g.Verdict switch { "ATINGIU" => "Ok", "PARCIAL" => "Warn", _ => "Bad" };
+                string criteria = string.Join("  ·  ", g.Criteria.Select(c => $"{c.Name} {c.Detail} ({c.Value * 100:0}%)"));
+                string tip = $"Mínimo: {g.GateText}\n" + string.Join("\n", g.Criteria.Select(c =>
+                    $"{c.Name} (peso {c.Weight * 100:0}%): {c.Detail}, vale {c.Value * 100:0}% do melhor da rodada"));
+                GoalRows.Children.Add(Table.Row(false, new List<Table.Cell>
+                {
+                    new(g.Result.Label, GoalWidths[0], "Text", Mono: false),
+                    new($"{g.Grade}", GoalWidths[1], brush, Bold: true, Tip: tip),
+                    new(g.Verdict, GoalWidths[2], brush, Tip: tip),
+                    new($"{(g.Gate ? "✓" : "✗")} {g.GateText}\n{criteria}", GoalWidths[3], "Dim", Mono: false, Wrap: true, Tip: tip),
+                }));
+            }
+        }
+        var line = new TextBlock { Text = ProfileGoals.Summary(goals), FontSize = 11, Margin = new Thickness(12, 8, 12, 0), TextWrapping = TextWrapping.Wrap };
+        line.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+        GoalRows.Children.Add(line);
+    }
+
     private static string Tip(BenchResult r) =>
-        $"Placa: {r.Adapter}\nComeçou com GPU {r.StartGpuC?.ToString() ?? "-"} °C e CPU {r.StartCpuC?.ToString() ?? "-"} °C" +
+        $"Placa: {r.Adapter}\nTarefa leve: {r.LightW?.ToString("0.0") ?? "-"} W, {r.LightOnTimePct?.ToString("0.#") ?? "-"}% dos quadros no tempo, " +
+        $"resposta da CPU {r.ResponseMs?.ToString("0.0") ?? "-"} ms\nComeçou com GPU {r.StartGpuC?.ToString() ?? "-"} °C e CPU {r.StartCpuC?.ToString() ?? "-"} °C" +
         (r.GpuStopC is int stop ? $"\nO teste para se a placa chegar a {stop} °C" : "");
 
     /// <summary>Uma barra por loop, da altura dos pontos em relação ao melhor loop; a linha marca 97%.</summary>

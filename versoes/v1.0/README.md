@@ -42,6 +42,20 @@ instância única, para não brigarem pelo hardware).
   máximo 1 min na rápida e 2 min na completa). Para pelo calor só 2 °C antes
   do limite de desaceleração da NVIDIA (entre 87 e 95 °C); uma passada parada
   pelo calor fica de fora, com aviso.
+  Antes dos testes pesados, com o notebook frio, cada perfil roda a tarefa
+  leve: 60 FPS travados a 1280x720 na placa integrada e uma conta curta da CPU
+  a cada 0,5 s (consumo, quadros no tempo e tempo de resposta).
+  Notas por objetivo (0 a 100), cada perfil pelo que promete, e o de fábrica
+  com o mesmo nome pelos mesmos critérios (cada critério comparado com o
+  melhor valor da rodada):
+  - Economia: mínimo = 60 FPS na tarefa leve (95% dos quadros) e resposta da
+    CPU até 3x a do mais rápido; consumo na tarefa leve 60%, consumo em carga
+    20%, tempo de resposta 20%.
+  - Equilibrado: mínimo = 85% da maior pontuação; eficiência 45%, pontuação
+    35%, consumo na tarefa leve 10%, temperatura da placa 10%.
+  - Desempenho: mínimo = nenhuma passada parada pelo calor; pontuação 65%,
+    1% mais lentos 20%, folga de temperatura 15%.
+  85 ou mais = atingiu, 65 a 84 = parcial, abaixo de 65 = abaixo.
   Teste de estresse: 20 loops de 15 s no perfil ativo; passa com o pior loop a
   97% ou mais do melhor, como o do 3DMark. A cada 2 s um quadro fixo é
   conferido pixel a pixel (artefato = clock instável). A mesma cena confirma o
