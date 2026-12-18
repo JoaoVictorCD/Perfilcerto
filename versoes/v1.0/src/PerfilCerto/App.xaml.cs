@@ -175,6 +175,12 @@ public partial class App : Application
         Window?.RefreshUpdate();
     }
 
+    /// <summary>
+    /// Baixando ou instalando uma atualização: nenhum teste começa enquanto isso (em 18/12 um
+    /// diagnóstico começou durante o download e foi cortado no meio quando o programa reabriu).
+    /// </summary>
+    public bool Updating { get; private set; }
+
     /// <summary>Baixa, confere o SHA-256, troca o .exe e reabre na versão nova.</summary>
     public async Task<string?> InstallUpdate(IProgress<double> progress)
     {
@@ -183,6 +189,8 @@ public partial class App : Application
         if (Updater.CurrentExe() is null) return "Só dá para atualizar o PerfilCerto-v1.exe publicado.";
         if (Profiles.Switching) return "Espere a troca de perfil terminar.";
         if (Optimizing || Diagnosing || Benchmarking) return "Espere a otimização, o diagnóstico ou a pontuação terminar.";
+        if (Updating) return null;
+        Updating = true;
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
@@ -220,6 +228,10 @@ public partial class App : Application
             Log.Error("Atualização falhou", ex);
             return $"A atualização falhou: {Updater.Explain(ex)}";
         }
+        finally
+        {
+            Updating = false;
+        }
     }
 
     public bool Diagnosing { get; private set; }
@@ -227,7 +239,7 @@ public partial class App : Application
     /// <summary>Diagnóstico em segundo plano. onCheck chega na thread da janela.</summary>
     public async Task<DiagnosticReport?> RunDiagnostic(Action<Check> onCheck)
     {
-        if (Diagnosing || Optimizing || Benchmarking) return null;
+        if (Diagnosing || Optimizing || Benchmarking || Updating) return null;
         Diagnosing = true;
         try
         {
@@ -304,7 +316,7 @@ public partial class App : Application
     public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress,
                                                          bool cpuCurveOnly = false)
     {
-        if (Optimizing || Diagnosing || Benchmarking || Profiles.Switching) return null;
+        if (Optimizing || Diagnosing || Benchmarking || Updating || Profiles.Switching) return null;
         Optimizing = true;
         _optCts = new CancellationTokenSource();
         var token = _optCts.Token;
@@ -349,7 +361,7 @@ public partial class App : Application
     public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<List<BenchResult>> onUpdate,
                                             Action<byte[]> preview)
     {
-        if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return null;
+        if (Benchmarking || Optimizing || Diagnosing || Updating || Profiles.Switching) return null;
         Benchmarking = true;
         _benchCts = new CancellationTokenSource();
         var token = _benchCts.Token;
@@ -411,7 +423,7 @@ public partial class App : Application
     /// <summary>Teste de estresse no perfil que estiver ativo (não troca de perfil).</summary>
     public async Task<(string? Folder, Stress3DResult? Result)> RunStress(Action<StressLoop> onLoop, Action<byte[]> preview)
     {
-        if (Benchmarking || Optimizing || Diagnosing || Profiles.Switching) return (null, null);
+        if (Benchmarking || Optimizing || Diagnosing || Updating || Profiles.Switching) return (null, null);
         Benchmarking = true;
         _benchCts = new CancellationTokenSource();
         var token = _benchCts.Token;

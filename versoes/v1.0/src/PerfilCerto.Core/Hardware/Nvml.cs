@@ -125,7 +125,14 @@ public sealed class Nvml : IDisposable
 
     public int? Temperature() => Locked(() => Native.nvmlDeviceGetTemperature(_dev, 0, out uint t) == 0 ? (int)t : (int?)null);
 
-    public double? PowerW() => Locked(() => Native.nvmlDeviceGetPowerUsage(_dev, out uint mw) == 0 ? mw / 1000.0 : (double?)null);
+    /// <summary>
+    /// Consumo da placa. Uma leitura absurda (acima de 400 W; já veio 3864 W com a placa acordando)
+    /// é descartada: senão ela estica a escala do gráfico e estraga médias.
+    /// </summary>
+    public double? PowerW() => Locked(() => Native.nvmlDeviceGetPowerUsage(_dev, out uint mw) == 0 && mw <= MaxSanePowerMw
+        ? mw / 1000.0 : (double?)null);
+
+    private const uint MaxSanePowerMw = 400_000;
 
     public int? ClockMhz(int type = ClockGraphics) =>
         Locked(() => Native.nvmlDeviceGetClockInfo(_dev, type, out uint mhz) == 0 ? (int)mhz : (int?)null);
