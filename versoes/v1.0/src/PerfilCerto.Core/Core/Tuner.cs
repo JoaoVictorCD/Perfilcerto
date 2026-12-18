@@ -299,6 +299,7 @@ public sealed class Tuner
                 {
                     bestBand = b2;
                     _cp.Data["best_band"] = b2;
+                    if (phase == "mem") _cp.Data["best_band_mem"] = value;
                 }
             }
             else
@@ -375,6 +376,13 @@ public sealed class Tuner
         if (Result.Status == "ok")
             (memGood, memFailed) = Search("mem", Limits.MemCoarseMhz, Limits.MemFineMhz, Limits.MemOffsetCapMhz, memRng, coreFinal);
         int memFinal = WithMargin(memGood, memFailed, Limits.MemFineMhz);
+        // Acima do ponto de maior banda, a memória já começa a corrigir erros (a banda para de subir
+        // ou cai um pouco, ainda sem reprovar): mais MHz ali só aumenta o risco, sem ganho.
+        if (memFinal > 0 && _cp.GetInt("best_band_mem") is int peak && peak < memFinal)
+        {
+            _log($"A banda da memória foi máxima em +{peak} MHz e não subiu acima disso: usando +{peak} em vez de +{memFinal}.");
+            memFinal = peak;
+        }
 
         // 4. Confirmação: se falhar, recua memória e núcleo alternadamente
         if (Result.Status == "ok" && (coreFinal > 0 || memFinal > 0))

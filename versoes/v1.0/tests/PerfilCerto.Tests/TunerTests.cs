@@ -11,7 +11,7 @@ namespace PerfilCerto.Tests;
 internal sealed class FakeGpu : ITuneBackend
 {
     public int CoreOk = 120, MemOk = 300, CoreMax = 1000, MemMax = 3000;
-    public int? BandDropFrom, CrashAtCore;
+    public int? BandDropFrom, CrashAtCore, BandPeakAt;
     public bool Hot, Broken;
     public int ConfirmFlaky;
     public int Core, Mem, Recovers, StressCalls;
@@ -32,6 +32,7 @@ internal sealed class FakeGpu : ITuneBackend
         if (Broken) return new Outcome(false, "erro-calculo", 300, 70);
         if (Hot) return new Outcome(false, "temperatura", 300, 90);
         double band = 300 + Mem * 0.05;
+        if (BandPeakAt is int pk && Mem > pk) band = 300 + pk * 0.05 - (Mem - pk) * 0.004;   // a correção de erros começa
         if (BandDropFrom is int d && Mem >= d) band = 250;
         if (seconds >= 200 && ConfirmFlaky > 0)
         {
@@ -85,6 +86,15 @@ public sealed class TunerTests : IDisposable
         Assert.Equal(650, r.MemLimit);
         Assert.Equal(600, r.MemFinal);
         Assert.Equal(WithMarginCheck(135, true, 15), r.CoreFinal);
+    }
+
+    [Fact]
+    public void MemoryStopsWhereBandwidthPeaked()
+    {
+        // como no notebook: banda máxima em +600, um pouco menor em +650 e +675, +700 reprova
+        var r = Run(new FakeGpu { CoreOk = 120, MemOk = 10_000, BandPeakAt = 600, BandDropFrom = 700 });
+        Assert.Equal(675, r.MemLimit);
+        Assert.Equal(600, r.MemFinal);                   // e não 625: acima de 600 não houve ganho
     }
 
     private static int WithMarginCheck(int good, bool failed, int fine) => Tuner.WithMargin(good, failed, fine);

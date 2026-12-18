@@ -24,7 +24,8 @@ instância única, para não brigarem pelo hardware).
   30 MHz até +300 e memória de 100 em 100 até +1000; na primeira falha, refina
   entre o último aprovado e o reprovado com passos que caem pela metade até o
   passo fino (núcleo 15 MHz, o menor degrau das NVIDIA; memória 50 e 25 MHz).
-  Margem de 2 passos finos (1 se parou no teto sem falhar), confirmação longa
+  Margem de 2 passos finos (1 se parou no teto sem falhar), e a memória nunca
+  passa do ponto de maior banda (acima dele ela já corrige erros), confirmação longa
   (recuando um passo fino por vez se falhar) e varredura de eficiência em 7 limites de clock para o Economia e o
   Equilibrado. Retoma de onde parou depois de um travamento (`checkpoint.json`
   compartilhado). Depois, a curva da CPU (modo Equilibrado x Silencioso da
