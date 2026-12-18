@@ -504,9 +504,9 @@ public static class Benchmark3D
     /// <summary>A pontuação mais recente (do formato atual), para mostrar ao abrir a aba.</summary>
     public static (string Folder, string When, bool Fast, List<BenchResult> Results)? LoadLast()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst())
+        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t == "pontuacao_3d"))
         {
-            if ((string?)d["tipo"] != "pontuacao_3d" || (int?)d["formato"] != Format || d["resultados"] is not JsonArray arr) continue;
+            if ((int?)d["formato"] != Format || d["resultados"] is not JsonArray arr) continue;
             try
             {
                 var list = arr.OfType<JsonObject>().Select(o => o.Deserialize<BenchResult>()!).ToList();
@@ -613,9 +613,9 @@ public static class Benchmark3D
     /// <summary>O teste de estresse mais recente.</summary>
     public static (string Folder, string When, Stress3DResult Result)? LoadLastStress()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst())
+        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t == "estresse_3d"))
         {
-            if ((string?)d["tipo"] != "estresse_3d" || d["loops"] is not JsonArray arr) continue;
+            if (d["loops"] is not JsonArray arr) continue;
             try
             {
                 var r = new Stress3DResult

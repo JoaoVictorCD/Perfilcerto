@@ -100,6 +100,7 @@ public partial class App : Application
             cfgBattery.Save();
         }
         Battery.Apply(_asus, "ao abrir");
+        _ = Task.Run(Files.WarmReportIndex);                    // as abas acham o último relatório sem ler todos
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         var batteryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };

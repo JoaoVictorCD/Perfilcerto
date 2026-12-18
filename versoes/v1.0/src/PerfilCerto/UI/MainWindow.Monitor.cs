@@ -51,6 +51,9 @@ public partial class MainWindow
     /// <summary>Número grande e unidade pequena (antes "3535 MHz" invadia a coluna do lado).</summary>
     private static void Show(TextBlock tb, double? v, string unit, string format = "0")
     {
+        string key = Num(v, format) + "|" + unit;
+        if (tb.Tag as string == key) return;                    // nada mudou: não mexe no texto (evita refazer o layout)
+        tb.Tag = key;
         tb.Inlines.Clear();
         tb.Inlines.Add(new Run(Num(v, format)));
         if (v is not null)
@@ -63,6 +66,8 @@ public partial class MainWindow
 
     private static void ShowText(TextBlock tb, string text)
     {
+        if (tb.Tag as string == "=" + text) return;
+        tb.Tag = "=" + text;
         tb.Inlines.Clear();
         tb.Inlines.Add(new Run(text));
     }
@@ -96,27 +101,51 @@ public partial class MainWindow
         Footer.Text = $"leitura a cada 1 s · {r.Time:HH:mm:ss}";
     }
 
-    private void DrawChart(Canvas c, Func<Reading, double?> temp, Func<Reading, double?> util)
+    // Os gráficos são montados uma vez (e de novo só se o tamanho mudar); a cada segundo só os
+    // pontos das linhas são trocados. Antes, todo segundo eles eram apagados e recriados.
+    private readonly Dictionary<Canvas, (Size Size, Polyline[] Lines)> _charts = new();
+
+    private Polyline[] ChartLines(Canvas c, params string[] brushes)
     {
+        var size = new Size(c.ActualWidth, c.ActualHeight);
+        if (_charts.TryGetValue(c, out var chart) && chart.Size == size) return chart.Lines;
         c.Children.Clear();
-        double w = c.ActualWidth, h = c.ActualHeight;
-        if (w <= 0 || h <= 0) return;
         for (int i = 1; i < 4; i++)
-            c.Children.Add(new Line { X1 = 0, X2 = w, Y1 = h * i / 4, Y2 = h * i / 4, Stroke = (Brush)FindResource("Line"), StrokeThickness = 1 });
-        c.Children.Add(Poly(util, (Brush)FindResource("Dim"), w, h));
-        c.Children.Add(Poly(temp, (Brush)FindResource("Accent"), w, h));
+        {
+            var line = new Line { X1 = 0, X2 = size.Width, Y1 = size.Height * i / 4, Y2 = size.Height * i / 4, StrokeThickness = 1 };
+            line.SetResourceReference(Shape.StrokeProperty, "Line");
+            c.Children.Add(line);
+        }
+        var lines = brushes.Select(b =>
+        {
+            var p = new Polyline { StrokeThickness = 1.5 };
+            p.SetResourceReference(Shape.StrokeProperty, b);
+            c.Children.Add(p);
+            return p;
+        }).ToArray();
+        _charts[c] = (size, lines);
+        return lines;
     }
 
-    private Polyline Poly(Func<Reading, double?> f, Brush brush, double w, double h)
+    private static PointCollection Points<T>(List<T> data, Func<T, double?> f, double scale, double w, double h)
     {
-        var p = new Polyline { Stroke = brush, StrokeThickness = 1.5 };
-        for (int i = 0; i < _history.Count; i++)
+        var pts = new PointCollection(data.Count);
+        for (int i = 0; i < data.Count; i++)
         {
-            if (f(_history[i]) is not double v) continue;
-            double x = w - (_history.Count - 1 - i) * (w / 119.0);
-            p.Points.Add(new Point(x, h - Math.Clamp(v, 0, 100) / 100 * h));
+            if (f(data[i]) is not double v) continue;
+            pts.Add(new Point(w - (data.Count - 1 - i) * (w / 119.0), h - Math.Clamp(v / scale, 0, 1) * h));
         }
-        return p;
+        pts.Freeze();
+        return pts;
+    }
+
+    private void DrawChart(Canvas c, Func<Reading, double?> temp, Func<Reading, double?> util)
+    {
+        double w = c.ActualWidth, h = c.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var lines = ChartLines(c, "Dim", "Accent");
+        lines[0].Points = Points(_history, util, 100, w, h);
+        lines[1].Points = Points(_history, temp, 100, w, h);
     }
 
     // -- energia, bateria e perfil ----------------------------------------------
@@ -147,32 +176,27 @@ public partial class MainWindow
         DrawPowerChart();
     }
 
+    private TextBlock? _powerScale;
+
     private void DrawPowerChart()
     {
         var c = PowerChart;
-        c.Children.Clear();
         double w = c.ActualWidth, h = c.ActualHeight;
         if (w <= 0 || h <= 0) return;
         double max = 20;
         foreach (var (chips, system) in _power) max = Math.Max(max, Math.Max(chips ?? 0, system ?? 0));
         max = Math.Ceiling(max / 20) * 20;                     // escala em degraus de 20 W
-        for (int i = 1; i < 4; i++)
-            c.Children.Add(new Line { X1 = 0, X2 = w, Y1 = h * i / 4, Y2 = h * i / 4, Stroke = (Brush)FindResource("Line"), StrokeThickness = 1 });
-        c.Children.Add(PowerLine(p => p.System, "Dim", max, w, h));
-        c.Children.Add(PowerLine(p => p.Chips, "Ok", max, w, h));
-        c.Children.Add(new TextBlock { Text = $"{max:0} W", FontSize = 10, Foreground = (Brush)FindResource("Faint"), Margin = new Thickness(4, 2, 0, 0) });
-    }
-
-    private Polyline PowerLine(Func<(double? Chips, double? System), double?> f, string brush, double max, double w, double h)
-    {
-        var p = new Polyline { Stroke = (Brush)FindResource(brush), StrokeThickness = 1.5 };
-        for (int i = 0; i < _power.Count; i++)
+        var lines = ChartLines(c, "Dim", "Ok");
+        if (_powerScale is null || !c.Children.Contains(_powerScale))
         {
-            if (f(_power[i]) is not double v) continue;
-            double x = w - (_power.Count - 1 - i) * (w / 119.0);
-            p.Points.Add(new Point(x, h - Math.Clamp(v / max, 0, 1) * h));
+            _powerScale = new TextBlock { FontSize = 10, Margin = new Thickness(4, 2, 0, 0) };
+            _powerScale.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+            c.Children.Add(_powerScale);
         }
-        return p;
+        string scale = $"{max:0} W";
+        if (_powerScale.Text != scale) _powerScale.Text = scale;
+        lines[0].Points = Points(_power, p => p.System, max, w, h);
+        lines[1].Points = Points(_power, p => p.Chips, max, w, h);
     }
 
     private void ShowBatteryAndState()

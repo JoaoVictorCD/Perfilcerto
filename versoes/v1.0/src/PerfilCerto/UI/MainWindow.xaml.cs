@@ -27,6 +27,10 @@ public partial class MainWindow : Window
 {
     private readonly App _app;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    // Vigia de travadas: um relógio de 100 ms; se ele atrasa muito, a janela ficou parada e isso vai para o registro.
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly Stopwatch _watchClock = new();
+    private DateTime _hitchLogged = DateTime.MinValue;
     private readonly List<Reading> _history = new();
     private bool _reallyClose, _sampling;
     private DateTime _switchStart;
@@ -50,10 +54,21 @@ public partial class MainWindow : Window
         Icon = AppIcon.ForWindow();
         VersionText.Text = $"// v{App.Version} · C#";
         _timer.Tick += async (_, _) => await Tick();
+        _watch.Tick += (_, _) => Watch();
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) { _timer.Start(); _ = Tick(); }
-            else _timer.Stop();
+            if (IsVisible)
+            {
+                _timer.Start();
+                _watchClock.Restart();
+                _watch.Start();
+                _ = Tick();
+            }
+            else
+            {
+                _timer.Stop();
+                _watch.Stop();
+            }
         };
         StateChanged += (_, _) =>
         {
@@ -96,6 +111,19 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void Watch()
+    {
+        double gap = _watchClock.Elapsed.TotalMilliseconds;
+        _watchClock.Restart();
+        if (gap < 400 || DateTime.UtcNow - _hitchLogged < TimeSpan.FromSeconds(10)) return;
+        _hitchLogged = DateTime.UtcNow;
+        Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
+    }
+
+    private string CurrentPage() =>
+        new[] { NavMonitor, NavProfiles, NavOpt, NavBench, NavDiag, NavBattery, NavDrivers, NavSettings, NavAbout }
+            .FirstOrDefault(n => n.IsChecked == true)?.Content?.ToString()?.Trim() ?? "?";
+
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageMonitor is null) return;   // ainda montando a janela
@@ -115,7 +143,13 @@ public partial class MainWindow : Window
         {
             bool open = nav.IsChecked == true;
             page.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            if (open) onOpen?.Invoke();
+            if (open && onOpen is not null)
+            {
+                var clock = Stopwatch.StartNew();
+                onOpen();
+                if (clock.ElapsedMilliseconds > 150)
+                    Log.Info($"Abrir a aba {nav.Content?.ToString()?.Trim()} levou {clock.ElapsedMilliseconds} ms");
+            }
         }
     }
 }

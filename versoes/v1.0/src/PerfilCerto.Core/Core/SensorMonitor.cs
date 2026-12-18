@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PerfilCerto.Hardware;
 
 namespace PerfilCerto.Core;
@@ -25,20 +26,36 @@ public sealed class SensorMonitor : IDisposable
         _gpu = gpu;
     }
 
+    // As ventoinhas mudam devagar: ler a cada 3 s poupa chamadas à BIOS da ASUS (cada uma passa pelo ACPI).
+    private (int? Cpu, int? Gpu) _fans;
+    private DateTime _fansAt = DateTime.MinValue;
+    private readonly Dictionary<string, DateTime> _slowLogged = new();
+
     public Reading Sample()
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var (util, mhz, watts) = _cpu.Sample();
-        int? cpuTemp = null, fanCpu = null, fanGpu = null;
+        Slow("CPU (contadores do Windows)", clock);
+        int? cpuTemp = null;
         if (_asus is not null)
         {
             try
             {
+                clock.Restart();
                 cpuTemp = _asus.CpuTemp();
-                (fanCpu, fanGpu) = _asus.FansRpm();
+                Slow("temperatura da CPU (BIOS da ASUS)", clock);
+                if (DateTime.UtcNow - _fansAt > TimeSpan.FromSeconds(3))
+                {
+                    clock.Restart();
+                    _fans = _asus.FansRpm();
+                    _fansAt = DateTime.UtcNow;
+                    Slow("ventoinhas (BIOS da ASUS)", clock);
+                }
             }
             catch (Exception) { }
         }
         bool gpuOff = _gpu.Parked;
+        clock.Restart();
         var nv = gpuOff ? null : _gpu.Get();
         int? gT = null, gU = null, gM = null;
         double? gW = null;
@@ -55,8 +72,19 @@ public sealed class SensorMonitor : IDisposable
             }
             catch (Exception) { }
         }
-        return new Reading(DateTime.Now, cpuTemp, util, mhz, watts, gT, gU, gM, gW, gpuOff, fanCpu, fanGpu,
+        Slow("placa NVIDIA (NVML)", clock);
+        return new Reading(DateTime.Now, cpuTemp, util, mhz, watts, gT, gU, gM, gW, gpuOff, _fans.Cpu, _fans.Gpu,
                            CpuSensors.Ram(), vram);
+    }
+
+    /// <summary>Anota no registro uma leitura que demorou (no máximo uma vez por minuto para cada uma).</summary>
+    private void Slow(string what, System.Diagnostics.Stopwatch clock)
+    {
+        double ms = clock.Elapsed.TotalMilliseconds;
+        if (ms < 100) return;
+        if (_slowLogged.TryGetValue(what, out var at) && DateTime.UtcNow - at < TimeSpan.FromMinutes(1)) return;
+        _slowLogged[what] = DateTime.UtcNow;
+        Log.Info($"Leitura lenta: {what} levou {ms:0} ms");
     }
 
     public void Dispose() => _cpu.Dispose();

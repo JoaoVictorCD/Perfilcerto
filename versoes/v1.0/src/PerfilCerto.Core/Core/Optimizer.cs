@@ -572,9 +572,8 @@ public static class Optimizer
     /// <summary>A otimização mais recente (desta versão ou da Python).</summary>
     public static LastRun? LoadLast()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst())
+        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t is null or "otimizacao" or "curva_cpu"))
         {
-            if ((string?)d["tipo"] is not (null or "otimizacao" or "curva_cpu")) continue;
             string when = DateTime.TryParse((string?)d["inicio"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
                 ? t.ToString("dd/MM/yyyy HH:mm") : (string?)d["inicio"] ?? "";
             return new LastRun(dir, when, (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");

@@ -580,9 +580,9 @@ public sealed class Diagnostics
     /// <summary>O diagnóstico mais recente (desta versão ou da Python).</summary>
     public static DiagnosticReport? LoadLast()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst())
+        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t == "diagnostico"))
         {
-            if ((string?)d["tipo"] != "diagnostico" || d["verificacoes"] is not JsonArray arr) continue;
+            if (d["verificacoes"] is not JsonArray arr) continue;
             try
             {
                 var caps = new Dictionary<string, bool>();
