@@ -102,6 +102,9 @@ public partial class MainWindow
                                    (c.Nome == "Planos de energia" ? " (agora a CPU fica 8 s em carga total)" : "");
             });
             if (r is not null) ShowDiagnostic(r);
+            else DiagSummary.Text = _app.Updating
+                ? "Uma atualização está sendo baixada ou instalada: rode o diagnóstico depois que o programa reabrir."
+                : "Não deu para começar: espere a pontuação ou a otimização terminar.";
         }
         catch (Exception ex)
         {
