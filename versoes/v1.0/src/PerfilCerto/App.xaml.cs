@@ -112,6 +112,13 @@ public partial class App : Application
         };
         batteryTimer.Start();
 
+        // Curvas de ventoinha próprias do Equilibrado nos perfis já gravados (uma vez).
+        try
+        {
+            if (Fans.AddBalancedCurves(Config.Load())) Log.Info("Curvas de ventoinha próprias adicionadas ao Equilibrado");
+        }
+        catch (Exception ex) { Log.Error("Erro ao adicionar as curvas do Equilibrado", ex); }
+
         // O driver da NVIDIA zera os offsets ao reiniciar: reaplica o último perfil.
         string? active = Config.Load().ActiveProfile;
         if (active is not null)
@@ -134,6 +141,11 @@ public partial class App : Application
         if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
         string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
         Task.Run(() => Battery.Apply(_asus, reason));
+        Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
+            Profiles.ReapplyFans(reason);
+        });
         Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
     }
 

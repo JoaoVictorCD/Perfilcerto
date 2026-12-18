@@ -141,6 +141,41 @@ public sealed class ProfileService
         }
     }
 
+    /// <summary>
+    /// Grava de novo as curvas de ventoinha do perfil ativo (sem trocar de modo). A BIOS pode voltar
+    /// às de fábrica ao acordar ou ao ligar/desligar a tomada.
+    /// </summary>
+    public void ReapplyFans(string reason)
+    {
+        lock (_switchGate)
+        {
+            try
+            {
+                var cfg = Config.Load();
+                if (Asus is null || cfg.ActiveProfile is not string name || !cfg.GetBool("curva_ventoinha_aplicada")) return;
+                var prof = Resolve(name, cfg);
+                var factory = cfg.FactoryCurves;
+                if (prof is null || factory is null) return;
+                foreach (var (fan, curve) in new[] { ("cpu", prof.FanCpu), ("gpu", prof.FanGpu) })
+                {
+                    if (curve is null) continue;
+                    var (pts, _) = Fans.Validate(curve, Fans.FloorFor(factory, fan));
+                    SetFanLogged(fan, pts);
+                }
+                Log.Info($"Curvas de ventoinha de {name} gravadas de novo ({reason})");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Erro ao regravar as curvas de ventoinha", ex);
+            }
+        }
+    }
+
+    private void SetFanLogged(string fan, List<int[]> pts)
+    {
+        if (!Asus!.SetFanCurve(fan, pts)) Log.Info($"  aviso: a BIOS recusou a curva da ventoinha da {fan.ToUpperInvariant()}");
+    }
+
     /// <summary>Plano de energia, modo da ASUS (com as curvas de ventoinha) e GPU.</summary>
     private List<string> ApplyProfile(Profile prof, Nvml? nvml, Capabilities caps, Config cfg,
                                       bool skipGpu = false, bool skipAsus = false)

@@ -32,6 +32,12 @@ instância única, para não brigarem pelo hardware).
   ASUS, com conferência da GPU) decide o modo do Equilibrado, e a CPU é
   validada em carga no perfil Desempenho. O botão "Só a curva da CPU" refaz
   só essa parte (uns 3 a 8 min).
+- Curvas de ventoinha próprias no Equilibrado (feitas a partir do teste de
+  estresse: no Silencioso de fábrica a placa chegava a 87 °C e perdia 14% de
+  desempenho): até ~70 °C ficam no nível do Silencioso; de 73 a 85 °C sobem
+  mais forte (placa: 52% em 73 °C, 82% em 81 °C, 95% em 85 °C), sempre acima
+  da curva de fábrica do Silencioso e abaixo da do Turbo. Regravadas ao acordar
+  e ao ligar ou desligar a tomada (a BIOS pode voltar às de fábrica).
 - Pontuação 3D (aba 04), no estilo do 3DMark Time Spy: cena própria em
   Direct3D 11 a 2560x1440, fora da tela, com até 3 quadros na fila (como num
   jogo). Por perfil: aquecimento que não conta, teste gráfico 1 (geometria:

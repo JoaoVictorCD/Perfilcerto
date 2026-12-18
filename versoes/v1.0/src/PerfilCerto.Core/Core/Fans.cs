@@ -106,6 +106,45 @@ public static class Fans
         return result;
     }
 
+    /// <summary>
+    /// Curvas do Equilibrado, feitas para este notebook a partir do teste de estresse de 18/12: no
+    /// Silencioso de fábrica a placa chegou a 87 °C em uns 4 minutos de jogo, e nesse ponto o limite
+    /// de consumo dela caiu de 55 para 42 W (14% menos desempenho, sem voltar). Até ~70 °C (uso
+    /// normal) estas curvas ficam no nível do Silencioso; de 73 a 85 °C sobem mais forte, para a
+    /// placa se estabilizar por volta de 80 °C, longe dos 87. Ficam sempre acima da curva de fábrica
+    /// do Silencioso (Validate confere) e abaixo da do Turbo.
+    /// </summary>
+    public static List<int[]> BalancedGpu() => new()
+    {
+        new[] { 55, 5 }, new[] { 62, 15 }, new[] { 68, 36 }, new[] { 73, 52 },
+        new[] { 77, 68 }, new[] { 81, 82 }, new[] { 85, 95 }, new[] { 90, 100 },
+    };
+
+    public static List<int[]> BalancedCpu() => new()
+    {
+        new[] { 58, 5 }, new[] { 65, 27 }, new[] { 72, 45 }, new[] { 78, 62 },
+        new[] { 83, 76 }, new[] { 88, 90 }, new[] { 93, 98 }, new[] { 97, 100 },
+    };
+
+    /// <summary>
+    /// Põe as curvas do Equilibrado nos perfis já gravados (uma vez; a otimização também põe).
+    /// Retorna true se mudou algo.
+    /// </summary>
+    public static bool AddBalancedCurves(Config cfg)
+    {
+        if (cfg.GetBool("curva_equilibrado_v1") || !cfg.HasProfiles) return false;
+        var profiles = cfg.Profiles;
+        if (profiles.TryGetValue(ProfileNames.Equilibrado, out var p) && p.FanCpu is null && p.FanGpu is null)
+        {
+            p.FanCpu = BalancedCpu();
+            p.FanGpu = BalancedGpu();
+            cfg.SetProfiles(profiles);
+        }
+        cfg.SetBool("curva_equilibrado_v1", true);
+        cfg.Save();
+        return true;
+    }
+
     public static List<int[]>? FloorFor(Dictionary<int, Dictionary<string, List<int[]>>>? factory, string fan) =>
         factory is not null && factory.TryGetValue(AsusModes.Silent, out var m) && m.TryGetValue(fan, out var c) ? c : null;
 }

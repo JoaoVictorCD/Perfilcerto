@@ -189,6 +189,11 @@ public static class Optimizer
             p.CoreOffset = core;
             p.MemOffset = mem;
             p.GpuClockCapMhz = caps[name];
+            if (name == ProfileNames.Equilibrado && p.FanCpu is null && p.FanGpu is null)
+            {
+                p.FanCpu = Fans.BalancedCpu();
+                p.FanGpu = Fans.BalancedGpu();
+            }
             result[name] = p;
         }
         return result;
