@@ -32,8 +32,11 @@ public static class ProfileGoals
 {
     /// <summary>Economia: quadros da tarefa leve que precisam sair no tempo (60 FPS).</summary>
     public const double LightOnTimeMinPct = 95;
-    /// <summary>Economia: o tempo de resposta pode ser no máximo este múltiplo do perfil mais rápido.</summary>
-    public const double ResponseMaxRatio = 3.0;
+    /// <summary>
+    /// Economia: a conta curta (uns 7 ms no perfil mais rápido) tem que terminar em até dois quadros
+    /// de 60 Hz. Assim um clique ainda responde quase na hora, mesmo com o turbo desligado.
+    /// </summary>
+    public const double ResponseMaxMs = 33.3;
     /// <summary>Equilibrado: pontos mínimos, em % do perfil de maior pontuação.</summary>
     public const double BalancedMinScorePct = 85;
     /// <summary>Temperatura da placa que ainda vale nota cheia; até o limite de parada cai a zero.</summary>
@@ -77,13 +80,12 @@ public static class ProfileGoals
         {
             case ProfileNames.Economia:
             {
-                double? ratio = r.ResponseMs is double ms && bestResponse is double b && b > 0 ? ms / b : null;
                 bool smooth = r.LightOnTimePct is not double p || p >= LightOnTimeMinPct;
-                bool responsive = ratio is not double q || q <= ResponseMaxRatio;
+                bool responsive = r.ResponseMs is not double ms || ms <= ResponseMaxMs;
                 gate = smooth && responsive;
                 gateText = !smooth ? $"a tarefa leve não segurou 60 FPS ({r.LightOnTimePct:0.#}% dos quadros no tempo, mínimo {LightOnTimeMinPct:0}%)"
-                    : !responsive ? $"a resposta da CPU ficou {ratio:0.0}x mais lenta que a do perfil mais rápido (máximo {ResponseMaxRatio:0.0}x)"
-                    : "fluido para tarefas simples: 60 FPS na tarefa leve e resposta da CPU aceitável";
+                    : !responsive ? $"a resposta da CPU levou {r.ResponseMs:0.0} ms (máximo {ResponseMaxMs:0.#} ms, dois quadros a 60 Hz)"
+                    : $"fluido para tarefas simples: 60 FPS na tarefa leve e resposta da CPU em {r.ResponseMs:0.0} ms (máximo {ResponseMaxMs:0.#})";
                 Add(c, "Consumo na tarefa leve", 0.6, Lower(r.LightW, bestLightW), r.LightW is double lw ? $"{lw.ToString("0.0", inv)} W" : null);
                 Add(c, "Consumo em carga", 0.2, Lower(r.TotalW, bestTotalW), r.TotalW is double tw ? $"{tw.ToString("0.0", inv)} W" : null);
                 Add(c, "Tempo de resposta", 0.2, Lower(r.ResponseMs, bestResponse), r.ResponseMs is double rm ? $"{rm.ToString("0.0", inv)} ms" : null);

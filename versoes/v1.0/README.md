@@ -19,10 +19,13 @@ instância única, para não brigarem pelo hardware).
   da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
-- Otimização da GPU (aba 03): o mesmo algoritmo e o mesmo teste CUDA (kernels PTX
-  idênticos) da versão Python: clock de fábrica, núcleo de 15 em 15 MHz até
-  +300, memória de 100 em 100 até +1000, 2 passos de margem, confirmação longa
-  e varredura de eficiência em 7 limites de clock para o Economia e o
+- Otimização da GPU (aba 03): o mesmo teste CUDA (kernels PTX idênticos) da
+  versão Python, com busca em duas etapas: clock de fábrica, núcleo de 30 em
+  30 MHz até +300 e memória de 100 em 100 até +1000; na primeira falha, refina
+  entre o último aprovado e o reprovado com passos que caem pela metade até o
+  passo fino (núcleo 15 MHz, o menor degrau das NVIDIA; memória 50 e 25 MHz).
+  Margem de 2 passos finos (1 se parou no teto sem falhar), confirmação longa
+  (recuando um passo fino por vez se falhar) e varredura de eficiência em 7 limites de clock para o Economia e o
   Equilibrado. Retoma de onde parou depois de um travamento (`checkpoint.json`
   compartilhado). Depois, a curva da CPU (modo Equilibrado x Silencioso da
   ASUS, com conferência da GPU) decide o modo do Equilibrado, e a CPU é
@@ -49,7 +52,7 @@ instância única, para não brigarem pelo hardware).
   com o mesmo nome pelos mesmos critérios (cada critério comparado com o
   melhor valor da rodada):
   - Economia: mínimo = 60 FPS na tarefa leve (95% dos quadros) e resposta da
-    CPU até 3x a do mais rápido; consumo na tarefa leve 60%, consumo em carga
+    CPU em até 33 ms (dois quadros a 60 Hz); consumo na tarefa leve 60%, consumo em carga
     20%, tempo de resposta 20%.
   - Equilibrado: mínimo = 85% da maior pontuação; eficiência 45%, pontuação
     35%, consumo na tarefa leve 10%, temperatura da placa 10%.

@@ -484,7 +484,7 @@ public static class Benchmark3D
             sb.AppendLine();
             sb.AppendLine("Notas por objetivo (0 a 100). Cada perfil é julgado pelo que promete; cada critério compara com o melhor");
             sb.AppendLine("valor da rodada (o melhor vale 100%). Sem o mínimo do objetivo, o perfil não atinge o objetivo.");
-            sb.AppendLine("  Economia: mínimo = 60 FPS na tarefa leve (95% dos quadros no tempo) e resposta da CPU até 3x a do mais rápido;");
+            sb.AppendLine("  Economia: mínimo = 60 FPS na tarefa leve (95% dos quadros no tempo) e resposta da CPU em até 33 ms (2 quadros a 60 Hz);");
             sb.AppendLine("            consumo na tarefa leve 60%, consumo em carga 20%, tempo de resposta 20%.");
             sb.AppendLine("  Equilibrado: mínimo = 85% da maior pontuação; eficiência 45%, pontuação 35%, consumo na tarefa leve 10%,");
             sb.AppendLine("            temperatura da placa 10%.");

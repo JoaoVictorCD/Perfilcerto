@@ -413,9 +413,9 @@ public static class Optimizer
                     r3d = null;
                     backend.Recover();
                 }
-                if (turn == "core" && core > 0) core = Math.Max(0, core - Limits.CoreStepMhz);
-                else if (mem > 0) mem = Math.Max(0, mem - Limits.MemStepMhz);
-                else core = Math.Max(0, core - Limits.CoreStepMhz);
+                if (turn == "core" && core > 0) core = Math.Max(0, core - Limits.CoreFineMhz);
+                else if (mem > 0) mem = Math.Max(0, mem - Limits.MemFineMhz);
+                else core = Math.Max(0, core - Limits.CoreFineMhz);
                 turn = turn == "core" ? "mem" : "core";
                 if (core == 0 && mem == 0) break;
                 log($"  Recuando para núcleo +{core}, memória +{mem}.");

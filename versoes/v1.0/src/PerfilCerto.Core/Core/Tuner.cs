@@ -16,10 +16,17 @@ namespace PerfilCerto.Core;
 public static class Limits
 {
     public const int CoreOffsetCapMhz = 300;
-    public const int CoreStepMhz = 15;
+    /// <summary>Passo largo do núcleo até a primeira falha; depois o passo cai pela metade até o fino.</summary>
+    public const int CoreCoarseMhz = 30;
+    /// <summary>Passo fino do núcleo: 15 MHz é o menor degrau de clock das placas NVIDIA.</summary>
+    public const int CoreFineMhz = 15;
     public const int MemOffsetCapMhz = 1000;
-    public const int MemStepMhz = 100;
+    public const int MemCoarseMhz = 100;
+    public const int MemFineMhz = 25;
+    /// <summary>Margem, em passos finos, abaixo do maior valor aprovado quando a busca achou uma falha.</summary>
     public const int MarginSteps = 2;
+    /// <summary>Margem, em passos finos, quando a busca parou no teto sem nenhuma falha.</summary>
+    public const int CapMarginSteps = 1;
     public const int GpuTempStopC = 87;
     public const double MemBandwidthDropPct = 1.5;
     public static readonly double[] SweepFractions = { 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4 };
@@ -143,9 +150,11 @@ public sealed class Checkpoint
 }
 
 /// <summary>
-/// O algoritmo de ajuste (port de tuner.py): baseline no clock de fábrica, sobe o núcleo
-/// em passos até falhar, depois a memória, recua 2 passos de margem e confirma num teste
-/// longo (se falhar, recua memória e núcleo alternadamente).
+/// O algoritmo de ajuste: baseline no clock de fábrica, sobe o núcleo em passos largos até a
+/// primeira falha e então refina entre o último aprovado e o reprovado com passos que caem pela
+/// metade até o passo fino (núcleo 30 → 15 MHz; memória 100 → 50 → 25 MHz). Depois faz o mesmo na
+/// memória, deixa uma margem de 2 passos finos (1 se parou no teto sem falhar) e confirma num teste
+/// longo (se falhar, recua memória e núcleo alternadamente, um passo fino por vez).
 /// </summary>
 public sealed class Tuner
 {
@@ -217,22 +226,46 @@ public sealed class Tuner
         return values.Count > 0 ? values.Min() : null;
     }
 
-    private int Search(string phase, int step, int cap, OffsetRange rng, int fixedCore)
+    /// <summary>
+    /// Busca o maior offset aprovado. Sobe em passos largos; ao reprovar, testa o meio entre o último
+    /// aprovado e o reprovado (arredondado ao passo fino), até os dois ficarem a um passo fino de
+    /// distância. Retorna o maior aprovado e se uma falha foi achada (senão parou no teto).
+    /// Tudo fica no checkpoint: se o PC travar, o valor em teste conta como reprovado e a busca segue.
+    /// </summary>
+    private (int Good, bool Failed) Search(string phase, int coarse, int fine, int cap, OffsetRange rng, int fixedCore)
     {
-        if (_cp.GetInt($"{phase}_done") is int done) return done;
+        if (_cp.GetInt($"{phase}_done") is int done) return (done, _cp.GetInt($"{phase}_fail_at") is not null);
         int lastGood = _cp.GetInt($"{phase}_last_good") ?? 0;
-        int? crashAt = CrashedAt(phase);
+        int? failAt = _cp.GetInt($"{phase}_fail_at");
+        if (CrashedAt(phase) is int crash && (failAt is null || crash < failAt))
+        {
+            failAt = crash;
+            _log($"+{crash} travou o PC antes: refinando abaixo dele.");
+        }
+        int step = _cp.GetInt($"{phase}_step") ?? coarse;
         double? bestBand = _cp.GetDouble("best_band");
         int upper = Limits.ClampOffset(cap, rng.Minimum, rng.Maximum, cap);
-        for (int value = lastGood + step; value <= upper; value += step)
+        while (true)
         {
-            if (crashAt is int c && value >= c)
+            int value;
+            if (failAt is int f)
             {
-                _log($"Parando em +{lastGood}: +{c} travou o PC antes.");
-                break;
+                if (f - lastGood <= fine) break;                          // resolução fina alcançada
+                step = Math.Max(fine, (f - lastGood) / 2 / fine * fine);
+                value = lastGood + step;
+            }
+            else
+            {
+                value = lastGood + step;
+                if (value > upper)
+                {
+                    if (step <= fine) break;                              // no teto
+                    step = Math.Max(fine, step / 2 / fine * fine);        // chega mais perto do teto com passos menores
+                    continue;
+                }
             }
             var (core, mem) = phase == "core" ? (value, 0) : (fixedCore, value);
-            _log($"Testando {(phase == "core" ? "núcleo" : "memória")} +{value} MHz...");
+            _log($"Testando {(phase == "core" ? "núcleo" : "memória")} +{value} MHz" + (failAt is null ? "..." : $" (refinando, passo de {step} MHz)..."));
             var o = Test(phase, core, mem, _stepSeconds);
             if (o.Ok && phase == "mem" && o.BandwidthGbps is double band && bestBand is double best && best > 0)
             {
@@ -258,25 +291,35 @@ public sealed class Tuner
                 Result.Status = "temperatura";
                 break;
             }
-            if (!o.Ok)
+            if (o.Ok)
             {
-                _log($"  Reprovado ({o.Reason}).");
-                break;
+                _log("  Aprovado.");
+                lastGood = value;
+                if (o.BandwidthGbps is double b2 && (bestBand is null || b2 > bestBand))
+                {
+                    bestBand = b2;
+                    _cp.Data["best_band"] = b2;
+                }
             }
-            _log("  Aprovado.");
-            lastGood = value;
-            if (o.BandwidthGbps is double b2 && (bestBand is null || b2 > bestBand))
+            else
             {
-                bestBand = b2;
-                _cp.Data["best_band"] = b2;
+                _log($"  Reprovado ({o.Reason})." + (value - lastGood > fine ? " Refinando com passos menores." : ""));
+                failAt = value;
             }
             _cp.Data[$"{phase}_last_good"] = lastGood;
+            _cp.Data[$"{phase}_fail_at"] = failAt;
+            _cp.Data[$"{phase}_step"] = step;
             _cp.Save();
         }
         _cp.Data[$"{phase}_done"] = lastGood;
+        _cp.Data[$"{phase}_fail_at"] = failAt;
         _cp.Save();
-        return lastGood;
+        return (lastGood, failAt is not null);
     }
+
+    /// <summary>A margem: 2 passos finos abaixo do aprovado se houve falha; 1 se parou no teto.</summary>
+    public static int WithMargin(int good, bool failed, int fine) =>
+        Math.Max(0, good - (failed ? Limits.MarginSteps : Limits.CapMarginSteps) * fine);
 
     public TuneResult Run()
     {
@@ -323,14 +366,15 @@ public sealed class Tuner
         }
 
         // 2. Núcleo
-        int coreGood = Search("core", Limits.CoreStepMhz, Limits.CoreOffsetCapMhz, coreRng, 0);
-        int coreFinal = Math.Max(0, coreGood - Limits.MarginSteps * Limits.CoreStepMhz);
+        var (coreGood, coreFailed) = Search("core", Limits.CoreCoarseMhz, Limits.CoreFineMhz, Limits.CoreOffsetCapMhz, coreRng, 0);
+        int coreFinal = WithMargin(coreGood, coreFailed, Limits.CoreFineMhz);
 
         // 3. Memória
         int memGood = 0;
+        bool memFailed = false;
         if (Result.Status == "ok")
-            memGood = Search("mem", Limits.MemStepMhz, Limits.MemOffsetCapMhz, memRng, coreFinal);
-        int memFinal = Math.Max(0, memGood - Limits.MarginSteps * Limits.MemStepMhz);
+            (memGood, memFailed) = Search("mem", Limits.MemCoarseMhz, Limits.MemFineMhz, Limits.MemOffsetCapMhz, memRng, coreFinal);
+        int memFinal = WithMargin(memGood, memFailed, Limits.MemFineMhz);
 
         // 4. Confirmação: se falhar, recua memória e núcleo alternadamente
         if (Result.Status == "ok" && (coreFinal > 0 || memFinal > 0))
@@ -347,9 +391,9 @@ public sealed class Tuner
                     break;
                 }
                 if (coreFinal == 0 && memFinal == 0) break;
-                if (turn == "mem" && memFinal > 0) memFinal = Math.Max(0, memFinal - Limits.MemStepMhz);
-                else if (coreFinal > 0) coreFinal = Math.Max(0, coreFinal - Limits.CoreStepMhz);
-                else memFinal = Math.Max(0, memFinal - Limits.MemStepMhz);
+                if (turn == "mem" && memFinal > 0) memFinal = Math.Max(0, memFinal - Limits.MemFineMhz);
+                else if (coreFinal > 0) coreFinal = Math.Max(0, coreFinal - Limits.CoreFineMhz);
+                else memFinal = Math.Max(0, memFinal - Limits.MemFineMhz);
                 turn = turn == "mem" ? "core" : "mem";
                 _log($"  Recuando para núcleo +{coreFinal}, memória +{memFinal}.");
             }

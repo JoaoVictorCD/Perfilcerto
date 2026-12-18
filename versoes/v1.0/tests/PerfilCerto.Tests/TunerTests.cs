@@ -65,12 +65,29 @@ public sealed class TunerTests : IDisposable
         var r = Run(gpu);
         Assert.Equal("ok", r.Status);
         Assert.Equal(120, r.CoreLimit);
-        Assert.Equal(90, r.CoreFinal);
+        Assert.Equal(90, r.CoreFinal);                   // 2 passos finos de 15
         Assert.Equal(300, r.MemLimit);
-        Assert.Equal(100, r.MemFinal);
+        Assert.Equal(250, r.MemFinal);                   // 2 passos finos de 25 (antes: 2 de 100)
         Assert.Equal((0, 0), gpu.Applied[^1]);
         Assert.True(gpu.Recovers >= 1);
     }
+
+    [Fact]
+    public void CoarseThenRefinesWithHalvingSteps()
+    {
+        var gpu = new FakeGpu { CoreOk = 140, MemOk = 660 };
+        var r = Run(gpu);
+        var core = r.Steps.Where(s => s.Phase == "core").Select(s => s.Core).ToList();
+        Assert.Equal(new[] { 30, 60, 90, 120, 150, 135 }, core);             // 30 em 30; falhou em 150; meio: 135
+        Assert.Equal(135, r.CoreLimit);
+        var mem = r.Steps.Where(s => s.Phase == "mem").Select(s => s.Mem).ToList();
+        Assert.Equal(new[] { 100, 200, 300, 400, 500, 600, 700, 650, 675 }, mem);   // 700 falhou: 650 (50), 675 (25)
+        Assert.Equal(650, r.MemLimit);
+        Assert.Equal(600, r.MemFinal);
+        Assert.Equal(WithMarginCheck(135, true, 15), r.CoreFinal);
+    }
+
+    private static int WithMarginCheck(int good, bool failed, int fine) => Tuner.WithMargin(good, failed, fine);
 
     [Fact]
     public void NeverExceedsCaps()
@@ -78,7 +95,9 @@ public sealed class TunerTests : IDisposable
         var gpu = new FakeGpu { CoreOk = 10_000, MemOk = 10_000 };
         var r = Run(gpu);
         Assert.Equal(300, r.CoreLimit);
+        Assert.Equal(285, r.CoreFinal);                  // parou no teto sem falhar: 1 passo fino
         Assert.Equal(1000, r.MemLimit);
+        Assert.Equal(975, r.MemFinal);
         Assert.All(gpu.Applied, a => Assert.True(a.Item1 <= 300 && a.Item2 <= 1000));
     }
 
@@ -113,7 +132,7 @@ public sealed class TunerTests : IDisposable
     public void BandwidthDropCountsAsFailure()
     {
         var r = Run(new FakeGpu { CoreOk = 60, MemOk = 10_000, BandDropFrom = 400 });
-        Assert.Equal(300, r.MemLimit);
+        Assert.Equal(375, r.MemLimit);                   // 400 caiu a banda; o refino aprova 350 e 375
     }
 
     [Fact]
@@ -121,19 +140,19 @@ public sealed class TunerTests : IDisposable
     {
         var r = Run(new FakeGpu { CoreOk = 120, MemOk = 300, ConfirmFlaky = 2 });
         Assert.Equal("ok", r.Status);
-        Assert.Equal(0, r.MemFinal);
-        Assert.Equal(75, r.CoreFinal);
+        Assert.Equal(225, r.MemFinal);                   // recua um passo fino por vez: memória 250 → 225,
+        Assert.Equal(75, r.CoreFinal);                   // núcleo 90 → 75
     }
 
     [Fact]
     public void ResumesAfterPcCrash()
     {
-        Assert.Throws<PcCrashed>(() => Run(new FakeGpu { CoreOk = 10_000, MemOk = 300, CrashAtCore = 105 }));
+        Assert.Throws<PcCrashed>(() => Run(new FakeGpu { CoreOk = 10_000, MemOk = 300, CrashAtCore = 120 }));
         var gpu2 = new FakeGpu { CoreOk = 10_000, MemOk = 300 };     // "reiniciou o PC": mesmo checkpoint
         var r = Run(gpu2);
-        Assert.Equal(90, r.CoreLimit);
-        Assert.Equal(60, r.CoreFinal);
-        Assert.DoesNotContain(105, gpu2.Applied.Select(a => a.Item1));
+        Assert.Equal(105, r.CoreLimit);                  // 120 travou: o refino testa só 105, abaixo dele
+        Assert.Equal(75, r.CoreFinal);
+        Assert.DoesNotContain(120, gpu2.Applied.Select(a => a.Item1));
         Assert.Equal(300, r.MemLimit);
     }
 
