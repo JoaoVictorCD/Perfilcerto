@@ -133,6 +133,11 @@ public partial class App : Application
     {
         string? active = await Task.Run(() =>
         {
+            if (TestedModel.Level == Access.AsusBasics && Config.Load() is var c && c.Source != Config.SourceFactory)
+            {
+                c.Source = Config.SourceFactory;                 // só os perfis de fábrica valem aqui
+                c.Save();
+            }
             Battery.Apply(_asus, "ao abrir");
             try
             {
@@ -142,6 +147,7 @@ public partial class App : Application
             return Config.Load().ActiveProfile;
         });
         Window?.RefreshBattery();
+        Window?.RefreshProfiles();
         if (active is not null) await SwitchProfile(active);
     }
 
@@ -205,6 +211,7 @@ public partial class App : Application
 
     public void SetSource(string source)
     {
+        if (source != Config.SourceFactory && !TestedModel.WritesAllowed) return;
         var cfg = Config.Load();
         cfg.Source = source;
         cfg.Save();

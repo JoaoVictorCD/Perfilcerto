@@ -118,13 +118,18 @@ public partial class MainWindow : Window
     private void ApplyModelLock()
     {
         if (TestedModel.WritesAllowed) return;
+        bool asus = TestedModel.AsusBasicsAllowed;
         ModelBanner.Visibility = Visibility.Visible;
+        ModelBannerTitle.Text = asus ? "ASUS NÃO TESTADO: SÓ PERFIS DE FÁBRICA E LIMITE DE CARGA" : "MODELO NÃO TESTADO: SÓ LEITURA";
         ModelBannerText.Text = TestedModel.BlockedText;
-        foreach (var c in new Control[]
-                 {
-                     BtnOpt, BtnCpuCurve, BtnBench, BtnFullOnce, BtnDriversUpdateAll, BtnDriversAll, Charge60, Charge80, Charge100,
-                     SrcOwn, SrcFactory,
-                 })
+        if (asus)
+        {
+            ModelBanner.SetResourceReference(Border.BorderBrushProperty, "Warn");
+            ModelBannerTitle.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+        }
+        var locked = new List<Control> { BtnOpt, BtnCpuCurve, BtnBench, BtnDriversUpdateAll, BtnDriversAll, SrcOwn };
+        if (!asus) locked.AddRange(new Control[] { BtnFullOnce, Charge60, Charge80, Charge100, SrcFactory });
+        foreach (var c in locked)
         {
             c.IsEnabled = false;
             c.ToolTip = "Desligado: modelo de notebook não testado.";

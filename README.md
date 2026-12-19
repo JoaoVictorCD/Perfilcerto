@@ -4,9 +4,9 @@
 > **Testado só no ASUS TUF Gaming F16 (FX608JHR)**: i5-14450HX, RTX 5050 Laptop, BIOS FX608JHR.312.
 > O programa grava na BIOS da ASUS (modo, ventoinhas, modo Eco, limite de carga) e mexe nos clocks
 > da placa de vídeo. Em outro modelo, os mesmos comandos podem significar outra coisa. Por isso a
-> versão 1.0, em **qualquer outro notebook, fica só lendo sensores e rodando o diagnóstico**, sem
-> gravar nada. As versões antigas em Python (pastas `v0.x`) não têm essa trava: não use em outro
-> modelo.
+> versão 1.0, **em outro notebook ASUS, libera só os perfis de fábrica e o limite de carga**
+> (comandos padrão da ASUS) e, **em outras marcas, só lê sensores e roda o diagnóstico**. As versões
+> antigas em Python (pastas `v0.x`) não têm essa trava: não use em outro modelo.
 >
 > Versão de teste (alpha). Software livre (GPL-3.0), **sem garantia: use por sua conta e risco**.
 

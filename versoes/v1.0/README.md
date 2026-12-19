@@ -1,10 +1,11 @@
 # PerfilCerto 1.0 (prévia em C#)
 
 > [!WARNING]
-> **Testado só no ASUS TUF Gaming F16 (FX608JHR).** Em qualquer outro notebook o PerfilCerto fica
-> só lendo sensores e rodando o diagnóstico: não troca perfis e não grava nada na BIOS, nas
-> ventoinhas, na bateria nem nos clocks da placa (aviso vermelho no topo da janela). Versão de teste,
-> sem garantia: use por sua conta e risco.
+> **Testado só no ASUS TUF Gaming F16 (FX608JHR).** Em outro notebook ASUS ficam liberados só os
+> perfis de fábrica da ASUS (modo da ASUS + plano Equilibrado do Windows) e o limite de carga da
+> bateria. Em outras marcas o PerfilCerto só lê sensores e roda o diagnóstico. Ventoinhas, modo Eco,
+> clocks da placa, otimização e pontuação só no modelo testado (aviso no topo da janela). Versão de
+> teste, sem garantia: use por sua conta e risco.
 
 Versão nativa do Windows: janela WPF, ícone na bandeja e um `.exe` só,
 sem Python e sem navegador. Usa a **mesma pasta de dados** da versão Python

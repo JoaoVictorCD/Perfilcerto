@@ -61,7 +61,9 @@ public sealed class ProfileService
     /// <summary>Aplica um perfil. Uma troca de cada vez (janela e bandeja).</summary>
     public SwitchResult Apply(string name, bool allowEco = true)
     {
-        if (!TestedModel.WritesAllowed) return new SwitchResult(name, 0, new List<string> { TestedModel.BlockedText });
+        var source = Config.Load().Source;
+        if (!TestedModel.CanApply(name, source)) return new SwitchResult(name, 0, new List<string> { TestedModel.BlockedText });
+        if (!TestedModel.WritesAllowed) return ApplyFactoryOnly(name);
         lock (_switchGate)
         {
             Switching = true;
@@ -124,6 +126,50 @@ public sealed class ProfileService
                         warnings.AddRange(ApplyProfile(prof, Gpu.Get(), caps, cfg));
                 }
                 cfg = Config.Load();            // ApplyProfile pode ter gravado marcas
+                cfg.ActiveProfile = name;
+                cfg.Save();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Erro ao aplicar {name}", ex);
+                warnings.Add($"Erro ao aplicar o perfil: {ex.Message}");
+            }
+            finally
+            {
+                Switching = false;
+            }
+            Log.Info($"Troca para {name}: {sw.Elapsed.TotalSeconds:0.00} s");
+            foreach (var w in warnings) Log.Info($"  aviso: {w}");
+            return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings);
+        }
+    }
+
+    /// <summary>
+    /// Num ASUS que não é o modelo testado: só o perfil de fábrica (plano Equilibrado do Windows e modo
+    /// da ASUS). Não mexe no modo Eco, nas ventoinhas nem na placa de vídeo.
+    /// </summary>
+    private SwitchResult ApplyFactoryOnly(string name)
+    {
+        lock (_switchGate)
+        {
+            Switching = true;
+            var sw = Stopwatch.StartNew();
+            var warnings = new List<string>();
+            try
+            {
+                var cfg = Config.Load();
+                Log.Info($"Trocando para {name} (fábrica, ASUS não testado)");
+                var prof = FactoryProfile(name);
+                if (!PowerPlans.Activate(prof.SchemeGuid)) warnings.Add("O Windows não ativou o plano Equilibrado.");
+                if (Asus is not null && prof.AsusMode is int mode)
+                {
+                    try
+                    {
+                        if (!Asus.SetMode(mode)) warnings.Add("A BIOS da ASUS recusou a troca de modo (este modelo pode não ter esse comando).");
+                    }
+                    catch (Exception ex) { warnings.Add($"Não foi possível trocar o modo da ASUS ({ex.Message})."); }
+                }
+                cfg = Config.Load();
                 cfg.ActiveProfile = name;
                 cfg.Save();
             }

@@ -26,9 +26,10 @@ public partial class MainWindow
     {
         AboutText.Text =
             $"PerfilCerto {App.Version}: versão nativa em C# (WPF), com ícone na bandeja. Versão de teste (alpha).\n\n" +
-            $"TESTADO SÓ NO {TestedModel.Name.ToUpperInvariant()}. Em qualquer outro notebook o programa fica só lendo " +
-            "sensores e rodando o diagnóstico: não grava nada na BIOS, nas ventoinhas, na bateria nem nos clocks da placa." +
-            (TestedModel.WritesAllowed ? "" : " Este notebook é outro modelo: o modo só leitura está ligado.") + "\n\n" +
+            $"TESTADO SÓ NO {TestedModel.Name.ToUpperInvariant()}. Em outros ASUS ficam liberados só os perfis de fábrica e o " +
+            "limite de carga; em outras marcas o programa só lê sensores e roda o diagnóstico. Ventoinhas, modo Eco e " +
+            "clocks da placa só no modelo testado." +
+            (TestedModel.WritesAllowed ? "" : $" Este notebook é outro modelo: {TestedModel.BlockedText}") + "\n\n" +
             "Monitor, troca de perfil (do PerfilCerto e de fábrica), modo Eco, otimização da GPU e curva da CPU, pontuação 3D " +
             "e teste de estresse, diagnóstico, limite de carga da bateria e drivers da ASUS. Tudo fala direto com o Windows, " +
             "a BIOS e o driver, sem abrir nenhum programa.\n\n" +

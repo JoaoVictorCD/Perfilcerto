@@ -125,7 +125,7 @@ public partial class MainWindow
             Style = (Style)FindResource("Btn"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(12),
-            IsEnabled = p is not null && !on && !busy && TestedModel.WritesAllowed,
+            IsEnabled = p is not null && !on && !busy && TestedModel.CanApply(name, cfg.Source),
         };
         button.Click += (_, _) => _app.SwitchProfile(name);
         DockPanel.SetDock(button, Dock.Bottom);

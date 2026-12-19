@@ -322,4 +322,15 @@ public sealed class TestedModelTests
         Assert.False(TestedModel.IsTested(null, null));                           // sem como saber: só leitura
         Assert.Contains("FX608JHR", TestedModel.BlockedText);
     }
+
+    [Fact]
+    public void OtherAsusGetsOnlyFactoryProfilesAndOtherBrandsOnlyRead()
+    {
+        Assert.Equal(Access.Full, TestedModel.LevelFor("FX608JHR.312", null, "ASUSTeK COMPUTER INC."));
+        Assert.Equal(Access.AsusBasics, TestedModel.LevelFor("FA507NV.310", "ASUS TUF Gaming A15", "ASUSTeK COMPUTER INC."));
+        Assert.Equal(Access.ReadOnly, TestedModel.LevelFor("1.20.0", "Legion 5", "LENOVO"));
+        Assert.Equal(Access.ReadOnly, TestedModel.LevelFor(null, null, null));
+        Assert.Contains("perfis de fábrica", TestedModel.AsusBasicsText);
+        Assert.Contains("não é da ASUS", TestedModel.ReadOnlyText);
+    }
 }
