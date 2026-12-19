@@ -127,6 +127,10 @@ public sealed class AgentServer
                         });
                     }
                     catch (NvmlException ex) { reply = AgentProtocol.Fail(ex.Message, ex.Code); }
+                    catch (Win32Exception ex) when (op is AgentProtocol.Acpi)
+                    {
+                        reply = AgentProtocol.Fail(ex.Message);     // a BIOS não tem esse dispositivo: resposta normal, não erro
+                    }
                     catch (Exception ex) when (ex is not (OutOfMemoryException or IOException))
                     {
                         Log.Error($"Agente: pedido '{op}' falhou", ex);
