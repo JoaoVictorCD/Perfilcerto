@@ -227,7 +227,20 @@ public partial class App : Application
 
     public void ShowMainWindow()
     {
-        Window ??= new MainWindow(this);
+        try
+        {
+            Window ??= new MainWindow(this);
+        }
+        catch (Exception ex)            // a janela não montou: o programa segue na bandeja (dá para atualizar por lá)
+        {
+            Log.Error("A janela não abriu", ex);
+            Window = null;
+            MessageBox.Show($"A janela do PerfilCerto não abriu ({ex.GetType().Name}: {ex.Message}).\n\n" +
+                            "Ele continua no ícone perto do relógio: pelo menu dele dá para trocar de perfil e instalar uma " +
+                            "versão nova quando houver. O erro ficou no perfilcerto.log.", "PerfilCerto",
+                            MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
         Window.Show();
         if (Window.WindowState == WindowState.Minimized)
             Window.WindowState = WindowState.Normal;

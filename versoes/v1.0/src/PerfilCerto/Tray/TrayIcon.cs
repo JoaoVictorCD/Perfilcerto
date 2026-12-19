@@ -58,6 +58,18 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(own);
         menu.Items.Add(fab);
         menu.Items.Add(new ToolStripSeparator());
+        // Também pela bandeja: se um dia a janela não abrir, ainda dá para instalar a correção.
+        if (_app.AvailableUpdate is { } update)
+        {
+            var install = new ToolStripMenuItem($"Instalar a versão {update.Version}") { Enabled = !_app.TestRunning && !switching };
+            install.Click += async (_, _) =>
+            {
+                Notify("PerfilCerto", $"Baixando a versão {update.Version}...");
+                string? error = await _app.InstallUpdate(new Progress<double>(_ => { }));
+                if (error is not null) Notify("PerfilCerto - atualização", error);
+            };
+            menu.Items.Add(install);
+        }
         var open = new ToolStripMenuItem("Abrir PerfilCerto");
         open.Click += (_, _) => _app.ShowMainWindow();
         var exit = new ToolStripMenuItem("Sair");
