@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         ApplyAppearance(Appearance.Load());
     }
 
-    /// <summary>Tema, destaque, espaçamento e tamanho do texto, na hora (sem reabrir a janela).</summary>
+    /// <summary>Visual, espaçamento e tamanho do texto, na hora (sem reabrir a janela).</summary>
     public void ApplyAppearance(Appearance a)
     {
         a.Apply(Application.Current.Resources);

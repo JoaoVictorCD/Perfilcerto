@@ -421,44 +421,30 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                                        <RowDefinition /><RowDefinition /><RowDefinition />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Style="{StaticResource Label}" Text="Tema" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="0" Style="{StaticResource Label}" Text="Visual" VerticalAlignment="Center" />
                                     <Border Style="{StaticResource SegGroup}" Grid.Row="0" Grid.Column="1"  Margin="0,0,0,8">
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="ThemeDark" Style="{StaticResource Seg}" GroupName="theme" Content="ESCURO" Click="Appearance_Click" />
-                                            <RadioButton x:Name="ThemeLight" Style="{StaticResource Seg}" GroupName="theme" Content="CLARO" Click="Appearance_Click" />
-                                        </StackPanel>
+                                        <StackPanel x:Name="VisualChoices" Orientation="Horizontal" />
                                     </Border>
-                                    <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Cor de destaque" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Espaçamento" VerticalAlignment="Center" />
                                     <Border Style="{StaticResource SegGroup}" Grid.Row="1" Grid.Column="1"  Margin="0,0,0,8">
-                                        <StackPanel x:Name="AccentChoices" Orientation="Horizontal" />
-                                    </Border>
-                                    <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Espaçamento" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="2" Grid.Column="1"  Margin="0,0,0,8">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton x:Name="DensityNormal" Style="{StaticResource Seg}" GroupName="density" Content="NORMAL" Click="Appearance_Click" />
                                             <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="COMPACTO" Click="Appearance_Click" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Grid.Row="3" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="3" Grid.Column="1"  Margin="0,0,0,8">
+                                    <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource SegGroup}" Grid.Row="2" Grid.Column="1">
                                         <StackPanel Orientation="Horizontal">
                                             <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="NORMAL" Click="Appearance_Click" />
                                             <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="MAIOR" Click="Appearance_Click" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Cantos" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="4" Grid.Column="1">
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="CornersSquare" Style="{StaticResource Seg}" GroupName="corners" Content="RETOS" Click="Appearance_Click" />
-                                            <RadioButton x:Name="CornersRound" Style="{StaticResource Seg}" GroupName="corners" Content="ARREDONDADOS" Click="Appearance_Click" />
-                                        </StackPanel>
-                                    </Border>
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <TextBlock Style="{StaticResource Note}" Text="As mudanças valem na hora e ficam guardadas no config.json." />
+                        <TextBlock Style="{StaticResource Note}" Text="Grafite: escuro, ciano e cantos suaves. Terminal: preto, verde e tudo em fonte de terminal. Papel: claro, azul e cantos redondos. As mudanças valem na hora e ficam guardadas no config.json." />
                     </StackPanel>
 
                     <!-- 09 Sobre -->

@@ -27,34 +27,29 @@ public partial class MainWindow
     private void ShowAppearance(Appearance a)
     {
         _appearanceUpdating = true;
-        ThemeDark.IsChecked = !a.IsLight;
-        ThemeLight.IsChecked = a.IsLight;
         DensityNormal.IsChecked = !a.Compact;
         DensityCompact.IsChecked = a.Compact;
         TextNormal.IsChecked = !a.LargeText;
         TextLarge.IsChecked = a.LargeText;
-        CornersSquare.IsChecked = !a.Rounded;
-        CornersRound.IsChecked = a.Rounded;
-        if (AccentChoices.Children.Count == 0)
-            foreach (var (key, name, _, _) in Appearance.Accents)
+        if (VisualChoices.Children.Count == 0)
+            foreach (var look in Appearance.Looks)
             {
-                var rb = new RadioButton { Content = name.ToUpperInvariant(), Tag = key, GroupName = "accent", Style = (Style)FindResource("Seg") };
+                var rb = new RadioButton { Content = look.Name.ToUpperInvariant(), Tag = look.Key, GroupName = "visual", Style = (Style)FindResource("Seg") };
                 rb.Click += Appearance_Click;
-                AccentChoices.Children.Add(rb);
+                VisualChoices.Children.Add(rb);
             }
-        foreach (RadioButton rb in AccentChoices.Children) rb.IsChecked = (string)rb.Tag == a.Accent;
+        foreach (RadioButton rb in VisualChoices.Children) rb.IsChecked = (string)rb.Tag == a.Current.Key;
         _appearanceUpdating = false;
     }
 
     private void Appearance_Click(object sender, RoutedEventArgs e)
     {
         if (_appearanceUpdating) return;
-        string accent = AccentChoices.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as string
-                        ?? Appearance.Default.Accent;
-        var a = new Appearance(ThemeLight.IsChecked == true ? Appearance.Light : Appearance.Dark, accent,
-                               DensityCompact.IsChecked == true, TextLarge.IsChecked == true, CornersRound.IsChecked == true);
+        string visual = VisualChoices.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as string
+                        ?? Appearance.Default.Visual;
+        var a = new Appearance(visual, DensityCompact.IsChecked == true, TextLarge.IsChecked == true);
         a.Save();
         ApplyAppearance(a);
-        Log.Info($"Aparência: tema {a.Theme}, destaque {a.Accent}, {(a.Compact ? "compacto" : "normal")}, texto {(a.LargeText ? "maior" : "normal")}, cantos {(a.Rounded ? "arredondados" : "retos")}");
+        Log.Info($"Aparência: visual {a.Current.Name}, {(a.Compact ? "compacto" : "normal")}, texto {(a.LargeText ? "maior" : "normal")}");
     }
 }

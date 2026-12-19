@@ -91,9 +91,10 @@ instância única, para não brigarem pelo hardware).
   utilitários por último) com os instaladores oficiais da ASUS, esperando cada
   um terminar; pacotes só com .inf vão pelo pnputil. A BIOS fica de fora e é
   baixada à mão. Só links https da asus.com.
-- Ajustes (aba 08): aparência na hora, sem reabrir: tema escuro ou claro,
-  cinco cores de destaque, espaçamento compacto, texto maior e cantos retos ou
-  arredondados.
+- Ajustes (aba 08): aparência na hora, sem reabrir. Três visuais prontos
+  (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
+  terminal e cantos retos; Papel: claro, azul, cantos redondos), espaçamento
+  compacto e texto maior.
 - Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
   bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,

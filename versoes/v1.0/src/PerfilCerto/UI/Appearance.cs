@@ -10,49 +10,62 @@ using PerfilCerto.Core;
 namespace PerfilCerto.App.UI;
 
 /// <summary>
-/// Personalização visual (aba Sobre): tema escuro ou claro, cor de destaque, espaçamento e
-/// tamanho do texto. Guardada em config.json, chave "aparencia". Sem animações: a troca é
-/// imediata, porque tudo na janela usa DynamicResource.
+/// Personalização visual (aba Ajustes): um de três visuais prontos, espaçamento e tamanho do
+/// texto. Cada visual define de uma vez cores, cantos e fontes. Guardada em config.json, chave
+/// "aparencia". Sem animações: a troca é imediata, porque tudo na janela usa DynamicResource.
 /// </summary>
-public sealed record Appearance(string Theme, string Accent, bool Compact, bool LargeText, bool Rounded = false)
+public sealed record Appearance(string Visual, bool Compact, bool LargeText)
 {
-    public const string Dark = "escuro", Light = "claro";
-    public static readonly Appearance Default = new(Dark, "caqui", false, false);
-
-    /// <summary>Cores de destaque: (nome, no tema escuro, no tema claro).</summary>
-    public static readonly (string Key, string Name, string OnDark, string OnLight)[] Accents =
+    /// <summary>Um visual pronto: paleta completa, cantos (painel, botão, aba) e fontes.</summary>
+    public sealed record Look(string Key, string Name, bool Light, IReadOnlyDictionary<string, string> Colors,
+                              double PanelRadius, double BtnRadius, string Sans, string Mono)
     {
-        ("caqui", "Cáqui", "#C8B45A", "#7D6E1E"),
-        ("ambar", "Âmbar", "#E0A040", "#A2620E"),
-        ("ciano", "Ciano", "#5AB8C8", "#1C7584"),
-        ("verde", "Verde", "#8DB35A", "#4C7426"),
-        ("branco", "Branco", "#E4E7DC", "#262B22"),
+        /// <summary>Com cantos retos a aba ativa ganha a barra lateral; arredondada, só o fundo.</summary>
+        public bool Rounded => PanelRadius > 0;
+    }
+
+    private const string WindowsMono = "Cascadia Mono, Consolas";
+
+    public static readonly Look[] Looks =
+    {
+        new("grafite", "Grafite", false, new Dictionary<string, string>
+        {
+            ["Bg"] = "#0F110D", ["Panel"] = "#151812", ["Panel2"] = "#12150F", ["Line"] = "#2A2E24", ["Line2"] = "#3A4032",
+            ["Text"] = "#E8E5D6", ["Dim"] = "#A7A895", ["Faint"] = "#8F907F", ["Disabled"] = "#5F6355", ["Accent"] = "#5AB8CB",
+            ["OnAccent"] = "#0F110D", ["Ok"] = "#9CC46A", ["Warn"] = "#D9973A", ["Bad"] = "#DE6D4A", ["Hover"] = "#1E221A",
+            ["NavOn"] = "#1B2019",
+        }, 10, 6, "Bahnschrift, Segoe UI", WindowsMono),
+        new("terminal", "Terminal", false, new Dictionary<string, string>
+        {
+            ["Bg"] = "#070907", ["Panel"] = "#0C100C", ["Panel2"] = "#0A0D0A", ["Line"] = "#1F2A1F", ["Line2"] = "#2E3D2E",
+            ["Text"] = "#C8F0C0", ["Dim"] = "#8FB98A", ["Faint"] = "#6C8F67", ["Disabled"] = "#4A5F47", ["Accent"] = "#59E07A",
+            ["OnAccent"] = "#041006", ["Ok"] = "#59E07A", ["Warn"] = "#E0B040", ["Bad"] = "#E0604A", ["Hover"] = "#121A12",
+            ["NavOn"] = "#0F1A10",
+        }, 0, 0, WindowsMono, WindowsMono),
+        new("papel", "Papel", true, new Dictionary<string, string>
+        {
+            ["Bg"] = "#F3F1EA", ["Panel"] = "#FBFAF6", ["Panel2"] = "#ECE9E0", ["Line"] = "#DDD8CA", ["Line2"] = "#C4BEAD",
+            ["Text"] = "#1D1F1B", ["Dim"] = "#55584D", ["Faint"] = "#5F6257", ["Disabled"] = "#A3A395", ["Accent"] = "#2F5BD3",
+            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#286A32", ["Warn"] = "#8A520E", ["Bad"] = "#B03A22", ["Hover"] = "#EBE8DE",
+            ["NavOn"] = "#E8E6DD",
+        }, 14, 8, "Segoe UI Variable Text, Segoe UI", WindowsMono),
     };
 
-    private static readonly Dictionary<string, string> DarkPalette = new()
-    {
-        ["Bg"] = "#0D100C", ["Panel"] = "#141912", ["Panel2"] = "#10140E", ["Line"] = "#273022", ["Line2"] = "#394531",
-        ["Text"] = "#D5DBC9", ["Dim"] = "#848E7A", ["Faint"] = "#7E8774", ["Disabled"] = "#5B6453", ["Ok"] = "#8DB35A", ["Warn"] = "#D9973A",
-        ["Bad"] = "#C9533B", ["Hover"] = "#1E2418", ["NavOn"] = "#181E15", ["OnAccent"] = "#11140F",
-    };
+    public static readonly Appearance Default = new("grafite", false, false);
 
-    private static readonly Dictionary<string, string> LightPalette = new()
-    {
-        ["Bg"] = "#ECEEE6", ["Panel"] = "#F7F8F3", ["Panel2"] = "#E4E7DD", ["Line"] = "#D2D7C7", ["Line2"] = "#B5BCA7",
-        ["Text"] = "#1C2118", ["Dim"] = "#566050", ["Faint"] = "#6B7362", ["Disabled"] = "#9AA28F", ["Ok"] = "#4C7426", ["Warn"] = "#9E5F12",
-        ["Bad"] = "#A2381F", ["Hover"] = "#DFE3D5", ["NavOn"] = "#E2E6D8", ["OnAccent"] = "#FFFFFF",
-    };
+    /// <summary>O visual escolhido; um nome desconhecido cai no primeiro.</summary>
+    public Look Current => Array.Find(Looks, l => l.Key == Visual) ?? Looks[0];
 
     public static Appearance Load()
     {
         try
         {
             if (Config.Load().Root["aparencia"] is not JsonObject o) return Default;
-            return new Appearance((string?)o["tema"] == Light ? Light : Dark,
-                                  (string?)o["destaque"] ?? Default.Accent,
+            // Configuração antiga (tema + cor de destaque): o claro vira Papel, o escuro vira Grafite.
+            string visual = (string?)o["visual"] ?? ((string?)o["tema"] == "claro" ? "papel" : Default.Visual);
+            return new Appearance(visual,
                                   o["compacto"]?.GetValue<bool>() ?? false,
-                                  o["texto_grande"]?.GetValue<bool>() ?? false,
-                                  o["cantos_arredondados"]?.GetValue<bool>() ?? false);
+                                  o["texto_grande"]?.GetValue<bool>() ?? false);
         }
         catch (InvalidOperationException) { return Default; }
     }
@@ -62,36 +75,33 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
         var cfg = Config.Load();
         cfg.Root["aparencia"] = new JsonObject
         {
-            ["tema"] = Theme, ["destaque"] = Accent, ["compacto"] = Compact, ["texto_grande"] = LargeText,
-            ["cantos_arredondados"] = Rounded,
+            ["visual"] = Current.Key, ["compacto"] = Compact, ["texto_grande"] = LargeText,
         };
         cfg.Save();
     }
 
-    public bool IsLight => Theme == Light;
+    public bool IsLight => Current.Light;
 
     /// <summary>Troca os recursos do aplicativo: a janela aberta muda na hora.</summary>
     public void Apply(ResourceDictionary res)
     {
-        foreach (var (key, hex) in IsLight ? LightPalette : DarkPalette)
+        var look = Current;
+        foreach (var (key, hex) in look.Colors)
             res[key] = Brush(hex);
-        var accent = Array.Find(Accents, a => a.Key == Accent);
-        if (accent.Key is null) accent = Accents[0];
-        string accentHex = IsLight ? accent.OnLight : accent.OnDark;
-        res["Accent"] = Brush(accentHex);
         // Fundo da opção escolhida num grupo: a cor de destaque bem diluída no painel.
-        res["AccentSoft"] = Brush(Blend(accentHex, (IsLight ? LightPalette : DarkPalette)["Panel"], IsLight ? 0.22 : 0.28));
+        res["AccentSoft"] = Brush(Blend(look.Colors["Accent"], look.Colors["Panel"], look.Light ? 0.14 : 0.24));
+        res["Sans"] = new FontFamily(look.Sans);
+        res["Mono"] = new FontFamily(look.Mono);
         res["PanelMargin"] = Compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 0, 14);
         res["HeadMargin"] = Compact ? new Thickness(10, 6, 10, 6) : new Thickness(12, 9, 12, 9);
         res["BtnPadding"] = Compact ? new Thickness(12, 5, 12, 5) : new Thickness(16, 8, 16, 8);
         res["NavPadding"] = Compact ? new Thickness(12, 7, 12, 7) : new Thickness(14, 11, 14, 11);
         res["SegPadding"] = Compact ? new Thickness(10, 5, 10, 5) : new Thickness(14, 8, 14, 8);
-        // Cantos: painéis arredondados, botões e seletores em pílula, abas com fundo em vez da barra lateral.
-        res["PanelRadius"] = new CornerRadius(Rounded ? 10 : 0);
-        res["BtnRadius"] = new CornerRadius(Rounded ? 6 : 0);
-        res["NavRadius"] = new CornerRadius(Rounded ? 6 : 0);
-        res["NavBar"] = Rounded ? new Thickness(0) : new Thickness(3, 0, 0, 0);
-        res["NavMargin"] = Rounded ? new Thickness(10, 1, 10, 1) : new Thickness(0);
+        res["PanelRadius"] = new CornerRadius(look.PanelRadius);
+        res["BtnRadius"] = new CornerRadius(look.BtnRadius);
+        res["NavRadius"] = new CornerRadius(look.BtnRadius);
+        res["NavBar"] = look.Rounded ? new Thickness(0) : new Thickness(3, 0, 0, 0);
+        res["NavMargin"] = look.Rounded ? new Thickness(10, 1, 10, 1) : new Thickness(0);
         res["SegMargin"] = new Thickness(0);
     }
 
@@ -105,7 +115,7 @@ public sealed record Appearance(string Theme, string Accent, bool Compact, bool 
         if (hwnd == IntPtr.Zero) return;
         int dark = IsLight ? 0 : 1;
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));          // DWMWA_USE_IMMERSIVE_DARK_MODE
-        var bg = ((SolidColorBrush)Brush(IsLight ? LightPalette["Bg"] : DarkPalette["Bg"])).Color;
+        var bg = ((SolidColorBrush)Brush(Current.Colors["Bg"])).Color;
         int caption = bg.R | (bg.G << 8) | (bg.B << 16);                   // COLORREF (BGR)
         DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));       // DWMWA_CAPTION_COLOR (Windows 11)
     }
