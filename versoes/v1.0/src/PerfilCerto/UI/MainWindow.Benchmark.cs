@@ -169,39 +169,43 @@ public partial class MainWindow
         BenchPreview.Source = bmp;
     }
 
-    private static readonly double[] BenchWidths = { 1.7, 0.8, 0.7, 0.7, 0.7, 0.7, 0.8, 0.8, 0.7, 0.8, 0.6, 0.6, 0.7, 0.9 };
+    private static readonly double[] BenchWidths = { 2.0, 0.9, 0.8, 0.8, 0.9, 0.8, 0.9 };
 
     private void RenderBench()
     {
         BenchRows.Children.Clear();
         BenchResultsBox.Visibility = _benchResults.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         GoalsBox.Visibility = Visibility.Collapsed;
+        ShowBenchHighlights();
         if (_benchResults.Count == 0) return;
         var (fastest, efficient, tie) = BenchScore.Best(_benchResults);
-        string[] header = { "PERFIL", "PONTOS", "GRÁF.", "CPU", "GT1 FPS", "GT2 FPS", "1% LENTOS", "CPU + GPU", "PTS/W", "GPU MHZ", "USO", "GPU °C", "MARGEM", "RESULTADO" };
+        // 7 colunas (antes eram 14 e cortavam): o resto fica no detalhe ao passar o mouse na linha.
+        string[] header = { "PERFIL", "PONTOS", "GT1 FPS", "GT2 FPS", "CPU + PLACA", "PTS/W", "RESULTADO" };
         BenchRows.Children.Add(Table.Row(true, header.Select((t, i) => new Table.Cell(t, BenchWidths[i])).ToList()));
         foreach (var r in _benchResults)
         {
             bool integrated = r.Adapter.Length > 0 && !r.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
             string[] texts =
             {
-                r.Label + (integrated ? " · integrada" : "") + (r == fastest ? (tie ? "  ≈" : "  ▲") : "") + (r == efficient ? "  ◆" : ""),
-                r.Ok ? $"{r.Score}" : "—", r.Ok ? $"{r.GraphicsScore}" : "—", r.Ok ? $"{r.CpuScore}" : "—",
-                $"{r.Gt1Fps:0.0}", $"{r.Gt2Fps:0.0}", $"{r.LowFps:0.0}",
+                ProfileNames.Display(r.Profile) + (r.Source == Config.SourceFactory ? " · fábrica" : integrated ? " · integrada" : "")
+                    + (r == fastest ? (tie ? "  ≈" : "  ▲") : "") + (r == efficient ? "  ◆" : ""),
+                r.Ok ? $"{r.Score:N0}" : "—",
+                $"{r.Gt1Fps:0.0}", $"{r.Gt2Fps:0.0}",
                 r.TotalW is double t ? $"{t:0.0} W" : "—", r.PointsPerWatt is double e ? $"{e:0.0}" : "—",
-                r.GpuMhz is int m ? $"{m}" : "—", r.GpuUtil is int u ? $"{u}%" : "—", r.GpuTemp is int gt ? $"{gt}" : "—",
-                r.MarginPct is double mg ? $"±{mg / 2:0.0}%" : "—", r.Ok ? (r.Reason.Length > 0 ? "OK *" : "OK") : "FALHOU",
+                r.Ok ? (r.Reason.Length > 0 ? "OK *" : "OK") : "FALHOU",
             };
             int last = texts.Length - 1;
+            string tip = Tip(r);
             var cells = texts.Select((t, i) => new Table.Cell(t, BenchWidths[i], i == last ? (r.Ok ? "Ok" : "Bad") : i <= 1 ? "Text" : "Dim",
-                                                              Mono: i >= 1, Tip: i == 0 ? Tip(r) : i == last && r.Reason.Length > 0 ? r.Reason : null)).ToList();
+                                                              Mono: i >= 1, Bold: i <= 1,
+                                                              Tip: i == last && r.Reason.Length > 0 ? r.Reason + "\n\n" + tip : tip)).ToList();
             BenchRows.Children.Add(Table.Row(false, cells));
         }
         RenderGoals();
         var legend = new TextBlock
         {
-            Text = "▲ maior pontuação   ≈ empate técnico (diferença menor que a margem)   ◆ mais eficiente (pontos gráficos por watt)   " +
-                   "margem: metade da diferença entre ida e volta   * aviso (passe o mouse)",
+            Text = "▲ maior pontuação   ≈ empate técnico   ◆ mais eficiente (pontos gráficos por watt)   * aviso.   " +
+                   "Passe o mouse numa linha para ver clock, uso e temperatura da placa, a tarefa leve e a margem entre ida e volta.",
             FontSize = 11, Margin = new Thickness(12, 6, 12, 0), TextWrapping = TextWrapping.Wrap,
         };
         legend.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
@@ -251,9 +255,47 @@ public partial class MainWindow
     }
 
     private static string Tip(BenchResult r) =>
-        $"Placa: {r.Adapter}\nTarefa leve: {r.LightW?.ToString("0.0") ?? "-"} W, {r.LightOnTimePct?.ToString("0.#") ?? "-"}% dos quadros no tempo, " +
-        $"resposta da CPU {r.ResponseMs?.ToString("0.0") ?? "-"} ms\nComeçou com GPU {r.StartGpuC?.ToString() ?? "-"} °C e CPU {r.StartCpuC?.ToString() ?? "-"} °C" +
-        (r.GpuStopC is int stop ? $"\nO teste para se a placa chegar a {stop} °C" : "");
+        $"{r.Label} · placa {r.Adapter}\n" +
+        $"Pontos gráficos {r.GraphicsScore:N0} · CPU {r.CpuScore:N0} · 1% mais lentos {r.LowFps:0.0} FPS\n" +
+        $"Placa: {(r.GpuMhz is int m ? $"{m} MHz" : "-")}, uso {(r.GpuUtil is int u ? $"{u}%" : "-")}, até {(r.GpuTemp is int gt ? $"{gt} °C" : "-")}" +
+        (r.GpuStopC is int stop ? $" (para em {stop} °C)" : "") + "\n" +
+        $"Tarefa leve: {r.LightW?.ToString("0.0") ?? "-"} W, {r.LightOnTimePct?.ToString("0.#") ?? "-"}% dos quadros no tempo, " +
+        $"resposta da CPU {r.ResponseMs?.ToString("0.0") ?? "-"} ms\n" +
+        $"Começou com GPU {r.StartGpuC?.ToString() ?? "-"} °C e CPU {r.StartCpuC?.ToString() ?? "-"} °C" +
+        (r.MarginPct is double mg ? $" · margem ±{mg / 2:0.0}% entre ida e volta" : "");
+
+    /// <summary>Os três destaques acima da tabela: maior pontuação, mais eficiente e a última rodada.</summary>
+    private void ShowBenchHighlights()
+    {
+        BenchHighlights.Children.Clear();
+        var (fastest, efficient, _) = BenchScore.Best(_benchResults);
+        BenchHighlights.Visibility = fastest is null ? Visibility.Collapsed : Visibility.Visible;
+        if (fastest is null) return;
+        AddHighlight("MAIOR PONTUAÇÃO ▲", $"{fastest.Score:N0}", ProfileNames.Label(fastest.Profile, fastest.Source));
+        if (efficient?.PointsPerWatt is double ppw)
+            AddHighlight("MAIS EFICIENTE ◆", $"{ppw:0.0}", "pts/W · " + ProfileNames.Label(efficient.Profile, efficient.Source));
+        AddHighlight("PERFIS MEDIDOS", $"{_benchResults.Count}", _benchResults.All(r => r.Ok) ? "todos ok" : $"{_benchResults.Count(r => !r.Ok)} com problema");
+    }
+
+    private void AddHighlight(string title, string value, string note)
+    {
+        var box = new Border { Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 12, 12), MinWidth = 210 };
+        box.SetResourceReference(Border.BackgroundProperty, "Panel");
+        box.SetResourceReference(Border.CornerRadiusProperty, "PanelRadius");
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("Label") });
+        var line = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
+        var big = new Run(value) { FontSize = 22 };
+        big.SetResourceReference(TextElement.FontFamilyProperty, "Mono");
+        big.SetResourceReference(TextElement.ForegroundProperty, "Text");
+        var small = new Run("  " + note) { FontSize = 12 };
+        small.SetResourceReference(TextElement.ForegroundProperty, "Dim");
+        line.Inlines.Add(big);
+        line.Inlines.Add(small);
+        stack.Children.Add(line);
+        box.Child = stack;
+        BenchHighlights.Children.Add(box);
+    }
 
     /// <summary>Uma barra por loop, da altura dos pontos em relação ao melhor loop; a linha marca 97%.</summary>
     private void RenderStress(int planned)

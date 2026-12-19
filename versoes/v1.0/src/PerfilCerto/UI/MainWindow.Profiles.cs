@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
@@ -39,15 +40,17 @@ public partial class MainWindow
     public void OnSwitched(SwitchResult r)
     {
         _switching = null;
-        ShowStatus($"{ProfileNames.Display(r.Profile)} ativo ({r.Seconds:0.0} s)."
-                   + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""));
+        ShowStatus((r.Warnings.Count > 0 ? "" : "✓ ") + $"{ProfileNames.Display(r.Profile)} ativo · trocado em {r.Seconds:0.0} s."
+                   + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""), r.Warnings.Count > 0);
         RefreshProfiles();
     }
 
-    private void ShowStatus(string text)
+    /// <summary>Linha discreta sob a escolha da fonte: verde quando deu certo, laranja quando veio aviso.</summary>
+    private void ShowStatus(string text, bool warning = false)
     {
         StatusBox.Visibility = Visibility.Visible;
         StatusText.Text = text;
+        StatusText.SetResourceReference(TextBlock.ForegroundProperty, warning ? "Warn" : "Ok");
     }
 
     private void ShowConflicts()
@@ -73,14 +76,38 @@ public partial class MainWindow
         var profiles = cfg.Profiles;
         bool busy = _switching is not null || _app.Profiles.Switching;
         Cards.Children.Clear();
+        // O Manual só vira cartão quando está configurado; senão, uma faixa discreta embaixo.
+        bool manualCard = cfg.Manual is not null;
+        Cards.Columns = manualCard ? 4 : 3;
+        ManualStrip.Visibility = manualCard ? Visibility.Collapsed : Visibility.Visible;
         for (int i = 0; i < ProfileNames.All.Length; i++)
         {
             string name = ProfileNames.All[i];
+            if (name == ProfileNames.Manual && !manualCard) continue;
             Profile? p = name == ProfileNames.Manual ? cfg.Manual
                        : factory ? ProfileService.FactoryProfile(name)
                        : profiles.TryGetValue(name, out var found) ? found : null;
             Cards.Children.Add(Card(name, Codes[i], p, name == active, factory && name != ProfileNames.Manual, busy, cfg));
         }
+        ShowOffsets(factory ? null : profiles);
+    }
+
+    /// <summary>Os offsets da placa são os mesmos nos três perfis: aparecem uma vez, acima dos cartões.</summary>
+    private void ShowOffsets(Dictionary<string, Profile>? profiles)
+    {
+        var main = profiles?.Where(kv => kv.Key != ProfileNames.Manual).Select(kv => kv.Value).ToList();
+        if (main is null || main.Count == 0 || main.Any(p => p.CoreOffset != main[0].CoreOffset || p.MemOffset != main[0].MemOffset))
+        {
+            OffsetsBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        OffsetsBox.Visibility = Visibility.Visible;
+        OffsetsText.Inlines.Clear();
+        OffsetsText.Inlines.Add(new Run("Em todos os perfis   ") { FontWeight = FontWeights.SemiBold });
+        OffsetsText.Inlines.Add(new Run("núcleo da placa "));
+        OffsetsText.Inlines.Add(new Run($"{main[0].CoreOffset:+0;-0;0} MHz") { FontFamily = (FontFamily)FindResource("Mono") });
+        OffsetsText.Inlines.Add(new Run("   ·   memória da placa "));
+        OffsetsText.Inlines.Add(new Run($"{main[0].MemOffset:+0;-0;0} MHz") { FontFamily = (FontFamily)FindResource("Mono") });
     }
 
     private static string Boost(int v) => v switch { 0 => "Desligado", 2 => "Agressivo", 4 => "Eficiente agressivo", 1 => "Ligado", 3 => "Eficiente", _ => v.ToString() };
@@ -100,11 +127,15 @@ public partial class MainWindow
         var dock = new DockPanel();
         card.Child = dock;
         var head = new StackPanel { Margin = new Thickness(12, 10, 12, 10) };
-        head.Children.Add(new TextBlock
+        var top = new DockPanel();
+        top.Children.Add(new TextBlock { Text = code + (factory ? " · FÁBRICA" : ""), Style = (Style)FindResource("Label") });
+        if (on)
         {
-            Text = code + (factory ? " · FÁBRICA" : "") + (on ? " · ATIVO" : ""),
-            Style = (Style)FindResource("Label"),
-        });
+            var badge = new TextBlock { Text = "● ATIVO", FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Right };
+            badge.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+            top.Children.Add(badge);
+        }
+        head.Children.Add(top);
         head.Children.Add(new TextBlock
         {
             Text = ProfileNames.Display(name).ToUpperInvariant(),
@@ -119,26 +150,35 @@ public partial class MainWindow
         DockPanel.SetDock(head, Dock.Top);
         dock.Children.Add(head);
 
-        var button = new Button
+        FrameworkElement action;
+        if (on)
         {
-            Content = on ? "ATIVO" : "ATIVAR",
-            Style = (Style)FindResource("Btn"),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(12),
-            IsEnabled = p is not null && !on && !busy && TestedModel.CanApply(name, cfg.Source),
-        };
-        button.Click += (_, _) => _app.SwitchProfile(name);
-        DockPanel.SetDock(button, Dock.Bottom);
-        dock.Children.Add(button);
+            action = new TextBlock { Text = "Perfil em uso agora", Style = (Style)FindResource("Note"), Margin = new Thickness(14, 12, 12, 16) };
+        }
+        else
+        {
+            var button = new Button
+            {
+                Content = "ATIVAR",
+                Style = (Style)FindResource("BtnPrimary"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(12),
+                IsEnabled = p is not null && !busy && TestedModel.CanApply(name, cfg.Source),
+            };
+            button.Click += (_, _) => _app.SwitchProfile(name);
+            action = button;
+        }
+        DockPanel.SetDock(action, Dock.Bottom);
+        dock.Children.Add(action);
 
-        var rows = new StackPanel();
+        var rows = new UniformGrid { Columns = 2, Margin = new Thickness(12, 2, 12, 0), VerticalAlignment = VerticalAlignment.Top };
         if (p is null)
             rows.Children.Add(new TextBlock
             {
                 Text = name == ProfileNames.Manual
                     ? "Ainda não configurado. Configure na versão Python (aba Perfis > Editar)."
                     : "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
-                Style = (Style)FindResource("Note"), Margin = new Thickness(12, 8, 12, 8),
+                Style = (Style)FindResource("Note"), Margin = new Thickness(0, 8, 0, 8),
             });
         else if (factory)
         {
@@ -150,31 +190,29 @@ public partial class MainWindow
         else
         {
             AddRow(rows, "Turbo da CPU", Boost(p.BoostMode));
-            AddRow(rows, "Preferência de energia", EppText(p.Epp));
-            AddRow(rows, "Clock máx. da CPU", p.CpuFreqCapMhz > 0 ? $"{p.CpuFreqCapMhz} MHz" : "Sem limite");
-            AddRow(rows, "Clock máx. da GPU", p.GpuClockCapMhz > 0 ? $"{p.GpuClockCapMhz} MHz" : "Sem limite");
-            AddRow(rows, "Offsets da GPU", $"{p.CoreOffset:+0;-0;0} / {p.MemOffset:+0;-0;0} MHz");
-            AddRow(rows, name == ProfileNames.Manual ? "Modo base da ASUS" : "Modo da ASUS", AsusModes.Display(p.AsusMode));
+            AddRow(rows, "Energia", EppText(p.Epp));
+            AddRow(rows, "Clock da CPU", p.CpuFreqCapMhz > 0 ? $"até {p.CpuFreqCapMhz} MHz" : "Sem limite");
+            AddRow(rows, "Clock da placa", p.GpuClockCapMhz > 0 ? $"até {p.GpuClockCapMhz} MHz" : "Sem limite");
             if (name == ProfileNames.Manual)
-                AddRow(rows, "Ventoinhas CPU / GPU", $"{(p.FanCpu is null ? "De fábrica" : "Própria")} / {(p.FanGpu is null ? "De fábrica" : "Própria")}");
-            else
-                AddRow(rows, "Placa dedicada", name == ProfileNames.Economia && cfg.EcoGpuInEconomy ? "Desligada (modo Eco)" : "Ligada");
+                AddRow(rows, "Offsets da placa", $"{p.CoreOffset:+0;-0;0} / {p.MemOffset:+0;-0;0}");
+            AddRow(rows, name == ProfileNames.Manual ? "Modo base da ASUS" : "Modo da ASUS", AsusModes.Display(p.AsusMode));
+            if (name != ProfileNames.Manual)
+                AddRow(rows, "Placa dedicada", name == ProfileNames.Economia && cfg.EcoGpuInEconomy ? "Desligada (Eco)" : "Ligada");
+            AddRow(rows, "Ventoinhas", p.FanCpu is null && p.FanGpu is null ? "De fábrica" : "Própria");
         }
         dock.Children.Add(rows);
         return card;
     }
 
+    /// <summary>Um dado do cartão: rótulo pequeno em cima, valor embaixo (duas colunas, sem quebrar linha).</summary>
     private void AddRow(Panel rows, string label, string value)
     {
-        var g = new Grid { Margin = new Thickness(0) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var border = new Border { BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 6, 12, 6), Child = g };
-        var l = new TextBlock { Text = label, Style = (Style)FindResource("Label"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        var v = new TextBlock { Text = value, FontFamily = (FontFamily)FindResource("Mono"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Text") };
-        Grid.SetColumn(v, 1);
-        g.Children.Add(l);
-        g.Children.Add(v);
-        rows.Children.Add(border);
+        var cell = new StackPanel { Margin = new Thickness(0, 0, 8, 12) };
+        cell.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("Label"), TextTrimming = TextTrimming.CharacterEllipsis });
+        var v = new TextBlock { Text = value, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = value };
+        v.SetResourceReference(TextBlock.FontFamilyProperty, "Mono");
+        v.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        cell.Children.Add(v);
+        rows.Children.Add(cell);
     }
 }

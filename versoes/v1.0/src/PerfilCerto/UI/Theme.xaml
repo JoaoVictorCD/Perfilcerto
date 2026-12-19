@@ -9,7 +9,9 @@
     <SolidColorBrush x:Key="Line2" Color="#394531" />
     <SolidColorBrush x:Key="Text" Color="#D5DBC9" />
     <SolidColorBrush x:Key="Dim" Color="#848E7A" />
-    <SolidColorBrush x:Key="Faint" Color="#5B6453" />
+    <SolidColorBrush x:Key="Faint" Color="#7E8774" />
+    <SolidColorBrush x:Key="Disabled" Color="#5B6453" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#2B2F1E" />
     <SolidColorBrush x:Key="Accent" Color="#C8B45A" />
     <SolidColorBrush x:Key="Ok" Color="#8DB35A" />
     <SolidColorBrush x:Key="Warn" Color="#D9973A" />
@@ -30,6 +32,7 @@
     <Thickness x:Key="SegMargin">0</Thickness>
     <FontFamily x:Key="Sans">Bahnschrift, Segoe UI</FontFamily>
     <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
     <Style x:Key="PanelBox" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Panel}" />
@@ -93,13 +96,133 @@
                             <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource Faint}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Disabled}" />
                             <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Line2}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Ação principal da tela: preenchida na cor de destaque (uma por tela) -->
+    <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource Btn}">
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
+                            CornerRadius="{DynamicResource BtnRadius}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="b" Property="Opacity" Value="0.86" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Disabled}" />
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Panel2}" />
+                            <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Line2}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- "Como funciona ▸": abre e fecha o texto longo de uma aba -->
+    <Style x:Key="HowToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Content" Value="Como funciona ▸" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border Background="Transparent" Padding="0,4">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Content" Value="Como funciona ▾" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Text}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Grupo de opções emendadas (as chaves Seg ficam dentro) -->
+    <Style x:Key="SegGroup" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Panel2}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line2}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="3" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="CornerRadius" Value="{DynamicResource BtnRadius}" />
+    </Style>
+
+    <!-- Barra de rolagem fina e escura, no tema -->
+    <Style x:Key="ScrollThumb" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="t" Background="{DynamicResource Line2}" CornerRadius="3" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="t" Property="Background" Value="{DynamicResource Dim}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="MinWidth" Value="10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource ScrollThumb}" Margin="2,2" />
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="10" />
+                <Setter Property="MinHeight" Value="10" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid Background="Transparent">
+                                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                    <Track.Thumb>
+                                        <Thumb Style="{StaticResource ScrollThumb}" Margin="2,2" />
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Abas da esquerda -->
@@ -140,14 +263,20 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="b" Background="{DynamicResource Panel2}" BorderBrush="{DynamicResource Line2}" BorderThickness="1"
-                            Padding="{DynamicResource SegPadding}" Margin="{DynamicResource SegMargin}" CornerRadius="{DynamicResource BtnRadius}">
+                    <Border x:Name="b" Background="Transparent" BorderThickness="0"
+                            Padding="{DynamicResource SegPadding}" CornerRadius="{DynamicResource BtnRadius}">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Disabled}" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}" />
-                            <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

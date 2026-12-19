@@ -86,8 +86,17 @@ public partial class MainWindow
         else
         {
             Show(GpuTemp, r.GpuTemp, "°C");
-            Show(GpuUtil, r.GpuUtil, "%");
-            Show(GpuMhz, r.GpuMhz, "MHz");
+            // Clock 0 com a placa ligada = ela está dormindo (sem uso): "parada" em vez de 0 MHz e 0%.
+            if (r.GpuMhz == 0)
+            {
+                ShowText(GpuUtil, "—");
+                ShowText(GpuMhz, "parada");
+            }
+            else
+            {
+                Show(GpuUtil, r.GpuUtil, "%");
+                Show(GpuMhz, r.GpuMhz, "MHz");
+            }
             Show(GpuW, r.GpuW, "W", "0.0");
             GpuName.Text = "";
         }

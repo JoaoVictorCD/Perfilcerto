@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         _app = app;
         InitializeComponent();
         Icon = AppIcon.ForWindow();
-        VersionText.Text = $"// v{App.Version} · C# · testado só no {TestedModel.Name}";
+        VersionText.Text = $"// v{App.Version} · testado só no {TestedModel.Name}";
         ApplyModelLock();
         _timer.Tick += async (_, _) => await Tick();
         _watch.Tick += (_, _) => Watch();
