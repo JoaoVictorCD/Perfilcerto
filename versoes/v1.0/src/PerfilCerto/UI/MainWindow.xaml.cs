@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Stopwatch _watchClock = new();
     private DateTime _hitchLogged = DateTime.MinValue;
+    private DateTime _shownAt = DateTime.UtcNow;
     private readonly List<Reading> _history = new();
     private bool _reallyClose, _sampling;
     private DateTime _switchStart;
@@ -60,6 +61,7 @@ public partial class MainWindow : Window
             if (IsVisible)
             {
                 _timer.Start();
+                _shownAt = DateTime.UtcNow;
                 _watchClock.Restart();
                 _watch.Start();
                 _ = Tick();
@@ -116,6 +118,7 @@ public partial class MainWindow : Window
         double gap = _watchClock.Elapsed.TotalMilliseconds;
         _watchClock.Restart();
         if (gap < 400 || DateTime.UtcNow - _hitchLogged < TimeSpan.FromSeconds(10)) return;
+        if (DateTime.UtcNow - _shownAt < TimeSpan.FromSeconds(3)) return;   // a janela montando ao abrir não conta
         _hitchLogged = DateTime.UtcNow;
         Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
     }

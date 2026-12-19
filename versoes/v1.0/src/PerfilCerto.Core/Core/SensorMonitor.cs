@@ -77,9 +77,11 @@ public sealed class SensorMonitor : IDisposable
                            CpuSensors.Ram(), vram);
     }
 
-    // Cada leitura da NVIDIA por conta própria: a que demorar (em 18/12 alguma levava ~0,6 s, todo
-    // segundo) passa a ser lida a cada 5 s. Cada chamada lenta prende o driver de vídeo, o que
-    // pode engasgar o que estiver desenhando na tela.
+    // Cada leitura da NVIDIA por conta própria. Com a placa parada, o Windows a deixa dormir, e ler
+    // uso, clock ou consumo a acorda (~0,5 s cada; a temperatura e a memória não). Ler isso todo
+    // segundo deixava a placa sempre acordada (gasto e possíveis engasgos). A leitura que demora
+    // passa a ser feita a cada 20 s, tempo para a placa voltar a dormir; quando a placa está em uso
+    // a leitura é rápida e volta a ser a cada segundo.
     private readonly Paced<int?> _gpuTemp = new("temperatura da placa (NVML)");
     private readonly Paced<int?> _gpuUtil = new("uso da placa (NVML)");
     private readonly Paced<int?> _gpuClock = new("clock da placa (NVML)");
@@ -89,6 +91,7 @@ public sealed class SensorMonitor : IDisposable
     private sealed class Paced<T>(string name)
     {
         private const double SlowMs = 150;
+        private const int SlowEverySeconds = 20;
         private T _value = default!;
         private DateTime _next = DateTime.MinValue;
 
@@ -98,8 +101,8 @@ public sealed class SensorMonitor : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             _value = read();
             bool isSlow = clock.Elapsed.TotalMilliseconds >= SlowMs;
-            _next = DateTime.UtcNow + TimeSpan.FromSeconds(isSlow ? 5 : 0);
-            slow(name + (isSlow ? ", agora lida a cada 5 s" : ""), clock);
+            _next = DateTime.UtcNow + TimeSpan.FromSeconds(isSlow ? SlowEverySeconds : 0);
+            slow(name + (isSlow ? $" (placa dormindo?); próxima em {SlowEverySeconds} s" : ""), clock);
             return _value;
         }
     }
