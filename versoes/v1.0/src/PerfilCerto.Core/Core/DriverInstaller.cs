@@ -66,6 +66,7 @@ public static class DriverInstaller
     /// <summary>Baixa, extrai e instala um driver. Devolve o resumo; lança exceção se falhar.</summary>
     public static async Task<string> InstallAsync(DriverItem d, Action<string> status, CancellationToken ct)
     {
+        if (!TestedModel.WritesAllowed) throw new InvalidOperationException(TestedModel.BlockedText);
         if (d.IsBios) throw new InvalidOperationException("A BIOS é atualizada à mão.");
         if (!DriverUpdates.IsOfficialUrl(d.Url)) throw new InvalidOperationException("Link fora do site da ASUS.");
         string dir = Path.Combine(Paths.DataDir, "drivers", Safe($"{d.Title}_{d.Version}"));

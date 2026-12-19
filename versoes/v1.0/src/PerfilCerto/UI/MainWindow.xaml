@@ -61,6 +61,15 @@
             </Border>
 
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="20,18,20,8">
+              <StackPanel>
+                <!-- Só em notebook que não é o FX608JHR: o PerfilCerto não grava nada -->
+                <Border x:Name="ModelBanner" BorderBrush="{DynamicResource Bad}" BorderThickness="1" Padding="14,10" Margin="0,0,0,14"
+                        CornerRadius="{DynamicResource PanelRadius}" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="MODELO NÃO TESTADO: SÓ LEITURA" FontWeight="SemiBold" Foreground="{DynamicResource Bad}" />
+                        <TextBlock x:Name="ModelBannerText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
                 <Grid>
                     <!-- 01 Monitor -->
                     <StackPanel x:Name="PageMonitor">
@@ -447,6 +456,7 @@
                         </Border>
                     </StackPanel>
                 </Grid>
+              </StackPanel>
             </ScrollViewer>
         </Grid>
 

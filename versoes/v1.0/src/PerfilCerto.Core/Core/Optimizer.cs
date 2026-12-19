@@ -96,6 +96,7 @@ public static class Optimizer
     public static OptimizeOutcome Run(bool fast, AsusAcpi? asus, GpuHolder gpu, string version,
                                       Action<string> log, Action<OptimizeProgress> progress, CancellationToken ct)
     {
+        if (!TestedModel.WritesAllowed) return Blocked();
         var report = new OptimizationReport(version);
         var outcome = new OptimizeOutcome { Folder = report.Folder };
         void L(string m)
@@ -395,6 +396,7 @@ public static class Optimizer
     public static OptimizeOutcome RunCpuCurveOnly(bool fast, AsusAcpi? asus, GpuHolder gpu, string version,
                                                   Action<string> log, Action<OptimizeProgress> progress, CancellationToken ct)
     {
+        if (!TestedModel.WritesAllowed) return Blocked();
         var report = new OptimizationReport(version, "curva_cpu");
         var outcome = new OptimizeOutcome { Folder = report.Folder, ApplyProfile = Config.Load().ActiveProfile ?? ProfileNames.Equilibrado };
         void L(string m)
@@ -465,6 +467,8 @@ public static class Optimizer
         }
         return null;
     }
+
+    private static OptimizeOutcome Blocked() => new() { Result = "modelo", Message = TestedModel.BlockedText };
 
     private static string CapText(int cap) => cap > 0 ? $"{cap} MHz" : "sem limite";
 

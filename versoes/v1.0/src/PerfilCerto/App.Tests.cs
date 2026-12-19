@@ -85,7 +85,7 @@ public partial class App
     public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<List<BenchResult>> onUpdate,
                                             Action<byte[]> preview)
     {
-        if (TestRunning || Profiles.Switching) return null;
+        if (TestRunning || Profiles.Switching || !TestedModel.WritesAllowed) return null;
         Benchmarking = true;
         _benchCts = new CancellationTokenSource();
         var token = _benchCts.Token;

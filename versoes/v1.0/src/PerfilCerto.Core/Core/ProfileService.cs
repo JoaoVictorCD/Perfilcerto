@@ -61,6 +61,7 @@ public sealed class ProfileService
     /// <summary>Aplica um perfil. Uma troca de cada vez (janela e bandeja).</summary>
     public SwitchResult Apply(string name, bool allowEco = true)
     {
+        if (!TestedModel.WritesAllowed) return new SwitchResult(name, 0, new List<string> { TestedModel.BlockedText });
         lock (_switchGate)
         {
             Switching = true;
@@ -147,6 +148,7 @@ public sealed class ProfileService
     /// </summary>
     public void ReapplyFans(string reason)
     {
+        if (!TestedModel.WritesAllowed) return;
         lock (_switchGate)
         {
             try

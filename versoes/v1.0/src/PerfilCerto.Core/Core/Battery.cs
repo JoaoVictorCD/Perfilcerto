@@ -43,7 +43,7 @@ public static class Battery
     /// Sem limite escolhido, não mexe em nada.</summary>
     public static bool Apply(AsusAcpi? asus, string reason)
     {
-        if (asus is null) return false;
+        if (asus is null || !TestedModel.WritesAllowed) return false;
         var cfg = Config.Load();
         if (cfg.ChargeLimit is not int limit) return false;
         int value = cfg.ChargeFullOnce ? 100 : Normalize(limit);
@@ -61,6 +61,7 @@ public static class Battery
     /// <summary>Escolhe um novo limite (60, 80 ou 100), grava e aplica.</summary>
     public static bool SetLimit(AsusAcpi? asus, int pct)
     {
+        if (!TestedModel.WritesAllowed) return false;
         int value = Normalize(pct);
         var cfg = Config.Load();
         cfg.ChargeLimit = value;
@@ -80,6 +81,7 @@ public static class Battery
     /// <summary>Carrega até 100% uma vez; volta ao limite ao chegar em 100% ou ao reiniciar.</summary>
     public static bool FullOnce(AsusAcpi? asus, bool on)
     {
+        if (!TestedModel.WritesAllowed) return false;
         var cfg = Config.Load();
         if (cfg.ChargeLimit is null) cfg.ChargeLimit = 100;
         cfg.ChargeFullOnce = on;

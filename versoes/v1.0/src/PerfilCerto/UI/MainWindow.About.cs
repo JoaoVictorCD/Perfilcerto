@@ -25,13 +25,16 @@ public partial class MainWindow
     private void RefreshAbout()
     {
         AboutText.Text =
-            $"PerfilCerto {App.Version}: versão nativa em C# (WPF), com ícone na bandeja.\n\n" +
-            "Monitor, troca de perfil (do PerfilCerto, de fábrica e Manual), modo Eco, otimização da GPU e curva da CPU, " +
-            "diagnóstico, limite de carga da bateria e drivers da ASUS. Tudo fala direto com o Windows, a BIOS e o driver, " +
-            "sem abrir nenhum programa.\n\n" +
-            "Ainda só na versão Python (0.5.4): pontuação e edição do perfil Manual. " +
+            $"PerfilCerto {App.Version}: versão nativa em C# (WPF), com ícone na bandeja. Versão de teste (alpha).\n\n" +
+            $"TESTADO SÓ NO {TestedModel.Name.ToUpperInvariant()}. Em qualquer outro notebook o programa fica só lendo " +
+            "sensores e rodando o diagnóstico: não grava nada na BIOS, nas ventoinhas, na bateria nem nos clocks da placa." +
+            (TestedModel.WritesAllowed ? "" : " Este notebook é outro modelo: o modo só leitura está ligado.") + "\n\n" +
+            "Monitor, troca de perfil (do PerfilCerto e de fábrica), modo Eco, otimização da GPU e curva da CPU, pontuação 3D " +
+            "e teste de estresse, diagnóstico, limite de carga da bateria e drivers da ASUS. Tudo fala direto com o Windows, " +
+            "a BIOS e o driver, sem abrir nenhum programa.\n\n" +
+            "Ainda só na versão Python (0.5.4): edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
-            "Software livre (GPL-3.0). Registro de eventos: perfilcerto.log na pasta de dados.";
+            "Software livre (GPL-3.0), sem garantia: use por sua conta e risco. Registro de eventos: perfilcerto.log na pasta de dados.";
         RefreshStartup();
     }
 

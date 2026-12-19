@@ -53,7 +53,8 @@ public partial class MainWindow
 
     private void SetBenchRunning(bool running)
     {
-        BtnBench.IsEnabled = BtnStress.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = !running;
+        BtnStress.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = !running;
+        BtnBench.IsEnabled = !running && TestedModel.WritesAllowed;    // a pontuação troca de perfil
         BtnBenchCancel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         BtnBenchCancel.IsEnabled = running;
         if (running) BtnBenchTxt.Visibility = Visibility.Collapsed;

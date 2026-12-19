@@ -258,7 +258,7 @@ public class StartupTests
     [Fact]
     public void TaskXmlRunsOnBatteryWithoutTimeLimit()
     {
-        string xml = Startup.Xml(@"C:\a&b\PerfilCerto-v1.exe", @"JOAO\eprcd");
+        string xml = Startup.Xml(@"C:\a&b\PerfilCerto-v1.exe", @"PC\usuario");
         Assert.StartsWith("<?xml", xml);
         Assert.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", xml);
         Assert.Contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>", xml);
@@ -306,5 +306,20 @@ public sealed class BalancedFanCurveTests
         foreach (int t in new[] { 55, 60, 65, 70, 75, 80, 85 })    // e nunca mais forte que o Turbo
             Assert.True(Fans.Interpolate(Fans.BalancedGpu(), t) <= Fans.Interpolate(TurboGpu, t) + 0.01, $"{t} °C");
         Assert.True(Fans.Interpolate(Fans.BalancedGpu(), 55) <= 5); // parado, quase silencioso
+    }
+}
+
+public sealed class TestedModelTests
+{
+    [Fact]
+    public void OnlyTheFx608JhrMayWrite()
+    {
+        Assert.True(TestedModel.IsTested("FX608JHR.312", "ASUS TUF Gaming F16 FX608JHR_FX608JHR"));
+        Assert.True(TestedModel.IsTested("FX608JHR.315", null));                  // BIOS nova do mesmo modelo
+        Assert.True(TestedModel.IsTested(null, "ASUS TUF Gaming F16 FX608JHR"));
+        Assert.False(TestedModel.IsTested("FA507NV.310", "ASUS TUF Gaming A15 FA507NV"));
+        Assert.False(TestedModel.IsTested("GA403UV.304", "ROG Zephyrus G14"));
+        Assert.False(TestedModel.IsTested(null, null));                           // sem como saber: só leitura
+        Assert.Contains("FX608JHR", TestedModel.BlockedText);
     }
 }

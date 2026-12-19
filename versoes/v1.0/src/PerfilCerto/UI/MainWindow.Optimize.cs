@@ -100,7 +100,8 @@ public partial class MainWindow
         finally
         {
             _optClock.Stop();
-            BtnOpt.IsEnabled = BtnCpuCurve.IsEnabled = OptFast.IsEnabled = OptFull.IsEnabled = true;
+            OptFast.IsEnabled = OptFull.IsEnabled = true;
+            BtnOpt.IsEnabled = BtnCpuCurve.IsEnabled = TestedModel.WritesAllowed;
             BtnOptCancel.Visibility = Visibility.Collapsed;
         }
     }

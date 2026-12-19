@@ -15,14 +15,14 @@ class StartupTaskTests(unittest.TestCase):
         self.assertEqual(windows.split_command("a.exe --bandeja"), ("a.exe", "--bandeja"))
 
     def test_xml_runs_on_battery_without_time_limit(self):
-        xml = windows.startup_task_xml('"C:\\a&b\\PerfilCerto.exe" --bandeja', "JOAO\\eprcd")
+        xml = windows.startup_task_xml('"C:\\a&b\\PerfilCerto.exe" --bandeja', "PC\\usuario")
         self.assertIn("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>", xml)
         self.assertIn("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>", xml)
         self.assertIn("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>", xml)
         self.assertIn("<RunLevel>HighestAvailable</RunLevel>", xml)
         self.assertIn("<Command>C:\\a&amp;b\\PerfilCerto.exe</Command>", xml)
         self.assertIn("<Arguments>--bandeja</Arguments>", xml)
-        self.assertIn("<UserId>JOAO\\eprcd</UserId>", xml)
+        self.assertIn("<UserId>PC\\usuario</UserId>", xml)
 
 
 if __name__ == "__main__":

@@ -147,7 +147,7 @@ public partial class MainWindow
         {
             _installingDrivers = false;
             BtnDriversStop.Visibility = Visibility.Collapsed;
-            BtnDriversUpdateAll.IsEnabled = true;
+            BtnDriversUpdateAll.IsEnabled = TestedModel.WritesAllowed;
         }
         Show("Conferindo as versões de novo...");
         await CheckDrivers($"{okCount} de {plan.Count} instalados. " +

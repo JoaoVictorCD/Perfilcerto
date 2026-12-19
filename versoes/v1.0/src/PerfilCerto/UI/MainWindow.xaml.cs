@@ -53,7 +53,8 @@ public partial class MainWindow : Window
         _app = app;
         InitializeComponent();
         Icon = AppIcon.ForWindow();
-        VersionText.Text = $"// v{App.Version} · C#";
+        VersionText.Text = $"// v{App.Version} · C# · testado só no {TestedModel.Name}";
+        ApplyModelLock();
         _timer.Tick += async (_, _) => await Tick();
         _watch.Tick += (_, _) => Watch();
         IsVisibleChanged += (_, _) =>
@@ -111,6 +112,24 @@ public partial class MainWindow : Window
         _reallyClose = true;
         _timer.Stop();
         Close();
+    }
+
+    /// <summary>Fora do modelo testado, aviso no topo e botões que gravam no hardware desligados.</summary>
+    private void ApplyModelLock()
+    {
+        if (TestedModel.WritesAllowed) return;
+        ModelBanner.Visibility = Visibility.Visible;
+        ModelBannerText.Text = TestedModel.BlockedText;
+        foreach (var c in new Control[]
+                 {
+                     BtnOpt, BtnCpuCurve, BtnBench, BtnFullOnce, BtnDriversUpdateAll, BtnDriversAll, Charge60, Charge80, Charge100,
+                     SrcOwn, SrcFactory,
+                 })
+        {
+            c.IsEnabled = false;
+            c.ToolTip = "Desligado: modelo de notebook não testado.";
+            ToolTipService.SetShowOnDisabled(c, true);
+        }
     }
 
     private void Watch()
