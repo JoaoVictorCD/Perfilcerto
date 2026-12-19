@@ -8,6 +8,7 @@ using System.Windows;
 using PerfilCerto.App.Tray;
 using PerfilCerto.App.UI;
 using PerfilCerto.Core;
+using PerfilCerto.Core.Agent;
 using PerfilCerto.Hardware;
 
 namespace PerfilCerto.App;
@@ -62,22 +63,19 @@ public partial class App
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
-            string file = "";
-            for (int attempt = 1; ; attempt++)
+            string exe;
+            if (_agent is not null)
             {
-                try
-                {
-                    file = await Updater.DownloadAsync(info, progress);
-                    break;
-                }
-                catch (Exception ex) when (attempt < 3 && Updater.IsNetwork(ex))
-                {
-                    Log.Info($"Download falhou ({ex.Message}); tentando de novo em 10 s ({attempt} de 3)");
-                    progress.Report(0);
-                    await Task.Delay(TimeSpan.FromSeconds(10));
-                }
+                // Sem administrador a janela não troca o .exe (pasta de programas): o agente baixa, confere,
+                // troca e reabre a si mesmo na versão nova.
+                exe = await Task.Run(() => AgentClient.Update(progress.Report));
+                _agent.Dispose();
             }
-            string exe = Updater.Install(file);
+            else
+            {
+                string file = await Updater.DownloadWithRetryAsync(info, progress);
+                exe = Updater.Install(file);
+            }
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
             Window?.CloseForReal();
             Tray.Dispose();

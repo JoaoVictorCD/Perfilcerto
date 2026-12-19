@@ -21,7 +21,8 @@ objetivo, teste de estresse, ventoinhas próprias no Equilibrado, diagnóstico, 
 drivers da ASUS. Detalhes no [README da v1.0](versoes/v1.0/README.md).
 
 Para usar: baixe o `PerfilCerto-v1.exe` na versão mais recente em **Releases** (confira o
-`.sha256.txt`) e rode como administrador. O programa procura versões novas sozinho, mas só baixa
+`.sha256.txt`) e abra. Na primeira vez o Windows pede administrador uma vez, para instalar o agente
+que faz os ajustes de hardware; a janela roda sem administrador. O programa procura versões novas sozinho, mas só baixa
 quando você clica em "Atualizar".
 
 Regras de código: [PRINCIPIOS.md](versoes/v1.0/PRINCIPIOS.md).

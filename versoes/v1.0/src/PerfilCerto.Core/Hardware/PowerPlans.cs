@@ -31,7 +31,11 @@ public static class PowerPlans
         finally { LocalFree(ptr); }
     }
 
-    public static bool Activate(Guid scheme) => PowerSetActiveScheme(IntPtr.Zero, ref scheme) == 0;
+    // Gravar e ativar planos vai pelo agente quando a janela roda sem administrador (Elevation.Windows).
+    public static bool Activate(Guid scheme) =>
+        Elevation.Windows is { } agent ? agent.PowerActivate(scheme) : ActivateHere(scheme);
+
+    public static bool ActivateHere(Guid scheme) => PowerSetActiveScheme(IntPtr.Zero, ref scheme) == 0;
 
     public static bool Activate(string guid) => Guid.TryParse(guid, out var g) && Activate(g);
 
@@ -59,7 +63,10 @@ public static class PowerPlans
     public static bool Exists(string guid) => Guid.TryParse(guid, out var g) && All().Contains(g);
 
     /// <summary>Grava uma opção do processador, na tomada e na bateria. false = este Windows não tem a opção.</summary>
-    public static bool WriteProcessor(Guid scheme, Guid setting, int value)
+    public static bool WriteProcessor(Guid scheme, Guid setting, int value) =>
+        Elevation.Windows is { } agent ? agent.PowerWrite(scheme, setting, value) : WriteProcessorHere(scheme, setting, value);
+
+    public static bool WriteProcessorHere(Guid scheme, Guid setting, int value)
     {
         Guid sub = SubProcessor;
         uint ac = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, (uint)value);
@@ -86,7 +93,10 @@ public static class PowerPlans
     }
 
     /// <summary>Cria um plano novo a partir do Equilibrado, com o nome dado.</summary>
-    public static Guid? Create(string name)
+    public static Guid? Create(string name) =>
+        Elevation.Windows is { } agent ? agent.PowerCreate(name) : CreateHere(name);
+
+    public static Guid? CreateHere(string name)
     {
         Guid source = Balanced;
         IntPtr ptr = IntPtr.Zero;      // a API aloca o GUID novo (liberado com LocalFree)

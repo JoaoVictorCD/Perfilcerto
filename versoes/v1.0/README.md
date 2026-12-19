@@ -95,8 +95,17 @@ instância única, para não brigarem pelo hardware).
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
   terminal e cantos retos; Papel: claro, azul, cantos redondos), espaçamento
   compacto e texto maior.
-- Iniciar com o Windows (aba Sobre): tarefa agendada que abre esta versão na
-  bandeja e aplica o último perfil, também na bateria e sem limite de tempo.
+- Iniciar com o Windows (aba Sobre): uma entrada em "Executar" do usuário abre
+  esta versão na bandeja e aplica o último perfil.
+- Janela sem administrador: o que exige administrador (BIOS da ASUS, clocks da
+  placa, planos de energia, serviços da NVIDIA e a troca do .exe na
+  atualização) fica com o agente, este mesmo .exe aberto com `--agente` pela
+  tarefa agendada "PerfilCerto agente". O agente só atende o próprio
+  PerfilCerto, por um pipe que só o seu usuário abre, e só faz uma lista
+  fechada de operações com os mesmos limites do programa (AgentPolicy). Assim
+  outros programas, como o Claude, conseguem clicar na janela. Sem o agente, o
+  programa abre como administrador, como antes. O agente escreve em
+  `agente.log`.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
 
@@ -108,7 +117,8 @@ Edição do perfil Manual. As próximas etapas trazem essas partes para cá.
 
 Em **Releases**, a pré-versão "PerfilCerto 1.0.0-alpha (prévia em C#)",
 arquivo `PerfilCerto-v1.exe`. É um arquivo só, com o .NET embutido: não
-precisa instalar nada. O Windows pede administrador ao abrir. Antes de abrir,
+precisa instalar nada. Na primeira abertura ele instala o agente, e o Windows
+pede a confirmação de administrador uma vez. Antes de abrir,
 **saia da versão Python** pelo menu do ícone dela.
 
 ## Organização do código

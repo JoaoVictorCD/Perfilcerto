@@ -4,8 +4,9 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Como o G-Helper: o Windows pede administrador ao abrir (BIOS, driver e planos de energia). -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!-- A janela abre sem administrador; o que precisa de administrador vai pelo agente
+             (tarefa agendada "PerfilCerto agente", ver App.Agent.cs). -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

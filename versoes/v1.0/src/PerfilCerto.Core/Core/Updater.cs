@@ -198,6 +198,24 @@ public static class Updater
         return path;
     }
 
+    /// <summary>Baixa e confere, tentando de novo duas vezes se a rede cair (espera 10 s entre as tentativas).</summary>
+    public static async Task<string> DownloadWithRetryAsync(UpdateInfo info, IProgress<double>? progress = null)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await DownloadAsync(info, progress);
+            }
+            catch (Exception ex) when (attempt < 3 && IsNetwork(ex))
+            {
+                Log.Info($"Download falhou ({ex.Message}); tentando de novo em 10 s ({attempt} de 3)");
+                progress?.Report(0);
+                await Task.Delay(TimeSpan.FromSeconds(10));
+            }
+        }
+    }
+
     /// <summary>Os 64 dígitos hexadecimais do arquivo .sha256.txt (aceita UTF-8 ou UTF-16, com ou sem BOM).</summary>
     public static string ExtractHash(byte[] file)
     {

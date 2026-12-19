@@ -33,7 +33,9 @@ mesmo contrato.
 
 **I — Interfaces pequenas.** Cada interface pede só o que quem a usa precisa
 (`ITuneBackend` para a busca de clock, `ICpuBackend` para a curva da CPU). Não
-existe uma interface "hardware" com tudo.
+existe uma interface "hardware" com tudo. O limite do administrador também é
+dividido: `IAcpiPort` (BIOS), `IGpuClockWriter` (clocks) e `ISystemWriter`
+(planos e serviços); o agente implementa as três (ver `Elevation`).
 
 **D — Depender de abstrações.** A lógica que decide (a busca de clock, a
 curva da CPU, as notas) recebe o hardware por interface ou por funções, e

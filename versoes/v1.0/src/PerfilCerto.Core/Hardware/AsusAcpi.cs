@@ -31,24 +31,38 @@ public sealed class AsusAcpi : IDisposable
     public const uint GpuXg = 0x00090018;
     public const uint GpuDisplay = 0x00090030;
 
-    private readonly SafeFileHandle _handle;
+    private readonly IAcpiPort _port;
+    private readonly bool _ownsPort;
     private readonly object _gate = new();     // monitor, bandeja e janela usam o mesmo acesso
 
-    private AsusAcpi(SafeFileHandle handle) => _handle = handle;
-
-    /// <summary>Abre a interface; null se o notebook não for ASUS (ou não tiver o driver).</summary>
-    public static AsusAcpi? TryOpen()
+    private AsusAcpi(IAcpiPort port, bool ownsPort)
     {
-        var h = Native.CreateFileW(@"\\.\ATKACPI", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-        if (h.IsInvalid)
-        {
-            h.Dispose();
-            return null;
-        }
-        return new AsusAcpi(h);
+        _port = port;
+        _ownsPort = ownsPort;
     }
 
-    public void Dispose() => _handle.Dispose();
+    /// <summary>
+    /// Abre a interface; null se o notebook não for ASUS (ou não tiver o driver). Sem administrador,
+    /// os pedidos vão pelo agente (Elevation.Acpi) e a abertura confere que ele alcança a BIOS.
+    /// </summary>
+    public static AsusAcpi? TryOpen()
+    {
+        if (Elevation.Acpi is { } remote)
+        {
+            try
+            {
+                remote.Call(BuildCall(Dsts, PerformanceMode));
+                return new AsusAcpi(remote, ownsPort: false);
+            }
+            catch (Exception) { return null; }
+        }
+        return AtkAcpiPort.TryOpen() is { } local ? new AsusAcpi(local, ownsPort: true) : null;
+    }
+
+    public void Dispose()
+    {
+        if (_ownsPort) (_port as IDisposable)?.Dispose();
+    }
 
     // -- protocolo (separado para os testes) ------------------------------
     public static byte[] BuildCall(uint method, uint device, int value = 0)
@@ -121,13 +135,7 @@ public sealed class AsusAcpi : IDisposable
     // -- chamadas -----------------------------------------------------------
     private byte[] Call(byte[] payload)
     {
-        var outBuf = new byte[16];
-        lock (_gate)
-        {
-            if (!Native.DeviceIoControl(_handle, ControlCode, payload, (uint)payload.Length, outBuf, 16, out _, IntPtr.Zero))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "DeviceIoControl falhou");
-        }
-        return outBuf;
+        lock (_gate) return _port.Call(payload);
     }
 
     public int Get(uint device) => DecodeGet(Call(BuildCall(Dsts, device)));
@@ -161,6 +169,35 @@ public sealed class AsusAcpi : IDisposable
     public bool XgConnected() => Get(GpuXg) == 1;
     public bool ExternalDisplay() => ExternalDisplayFromStatus(Get(GpuDisplay));
     public bool SetEco(bool on) => Set(GpuEco, on ? 1 : 0);
+}
+
+/// <summary>O acesso direto ao dispositivo \\.\ATKACPI (só com administrador).</summary>
+public sealed class AtkAcpiPort : IAcpiPort, IDisposable
+{
+    private readonly SafeFileHandle _handle;
+
+    private AtkAcpiPort(SafeFileHandle handle) => _handle = handle;
+
+    public static AtkAcpiPort? TryOpen()
+    {
+        var h = Native.CreateFileW(@"\\.\ATKACPI", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (h.IsInvalid)
+        {
+            h.Dispose();
+            return null;
+        }
+        return new AtkAcpiPort(h);
+    }
+
+    public byte[] Call(byte[] request)
+    {
+        var outBuf = new byte[16];
+        if (!Native.DeviceIoControl(_handle, AsusAcpi.ControlCode, request, (uint)request.Length, outBuf, 16, out _, IntPtr.Zero))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "DeviceIoControl falhou");
+        return outBuf;
+    }
+
+    public void Dispose() => _handle.Dispose();
 
     private static class Native
     {

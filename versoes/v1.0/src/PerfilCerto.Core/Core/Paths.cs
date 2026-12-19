@@ -23,5 +23,7 @@ public static class Paths
 
     public static string ConfigFile => Path.Combine(DataDir, "config.json");
     public static string CapabilitiesFile => Path.Combine(DataDir, "capacidades.json");
-    public static string LogFile => Path.Combine(DataDir, "perfilcerto.log");
+    /// <summary>O agente escreve no próprio arquivo (agente.log): dois processos no mesmo arquivo se atrapalhariam.</summary>
+    public static string LogName { get; set; } = "perfilcerto.log";
+    public static string LogFile => Path.Combine(DataDir, LogName);
 }

@@ -10,6 +10,8 @@ public sealed class NvmlException : Exception
 {
     public int Code { get; }
     public NvmlException(string function, int code) : base($"{function} falhou com código NVML {code}") => Code = code;
+    /// <summary>O mesmo erro, repassado pelo agente com a mensagem original.</summary>
+    public NvmlException(int code, string message) : base(message) => Code = code;
     public bool NotSupported => Code == Nvml.ErrorNotSupported;
     /// <summary>Erros que costumam passar sozinhos logo depois de a placa acordar ou ser religada.</summary>
     public bool Transient => Code is Nvml.ErrorUnknown or Nvml.ErrorGpuIsLost;
@@ -175,16 +177,35 @@ public sealed class Nvml : IDisposable
         return (info.ClockOffsetMHz, info.MinClockOffsetMHz, info.MaxClockOffsetMHz);
     }
 
+    // Os três ajustes exigem administrador: sem ele, vão pelo agente (Elevation.Gpu).
     public void SetOffset(int clockType, int mhz)
+    {
+        if (Elevation.Gpu is { } agent) agent.SetOffset(clockType, mhz);
+        else SetOffsetHere(clockType, mhz);
+    }
+
+    public void LockMaxClock(int maxMhz)
+    {
+        if (Elevation.Gpu is { } agent) agent.LockMaxClock(maxMhz);
+        else LockMaxClockHere(maxMhz);
+    }
+
+    public void ResetLockedClock()
+    {
+        if (Elevation.Gpu is { } agent) agent.ResetLockedClock();
+        else ResetLockedClockHere();
+    }
+
+    public void SetOffsetHere(int clockType, int mhz)
     {
         var info = Native.ClockOffset.Create(clockType, mhz);
         Retry(() => Locked(() => { Check("nvmlDeviceSetClockOffsets", Native.nvmlDeviceSetClockOffsets(_dev, ref info)); return 0; }));
     }
 
-    public void LockMaxClock(int maxMhz) =>
+    public void LockMaxClockHere(int maxMhz) =>
         Retry(() => Locked(() => { Check("nvmlDeviceSetGpuLockedClocks", Native.nvmlDeviceSetGpuLockedClocks(_dev, 0, (uint)maxMhz)); return 0; }));
 
-    public void ResetLockedClock() => Locked(() => Native.nvmlDeviceResetGpuLockedClocks(_dev));
+    public void ResetLockedClockHere() => Locked(() => Native.nvmlDeviceResetGpuLockedClocks(_dev));
 
     /// <summary>Volta tudo ao padrão de fábrica.</summary>
     public void ResetAll()

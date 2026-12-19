@@ -46,20 +46,17 @@ public partial class MainWindow
     {
         string? self = Environment.ProcessPath;
         string? cmd = Startup.Command();
-        _startupOk = false;
+        _startupOk = self is not null && Startup.PointsTo(cmd, self);
         if (cmd is null)
         {
             StartupText.Text = "Desligado. Ligado, o PerfilCerto abre na bandeja ao entrar no Windows e aplica o último perfil, " +
                                "também na bateria e sem pedir confirmação de administrador.";
             BtnStartup.Content = "LIGAR";
         }
-        else if (self is not null && Startup.PointsTo(cmd, self))
+        else if (_startupOk)
         {
-            _startupOk = !Startup.HasBatteryOrTimeLimit();
-            StartupText.Text = _startupOk
-                ? "Ligado: ao entrar no Windows, esta versão abre na bandeja e aplica o último perfil."
-                : "Ligado, mas com os padrões do Windows: não abre na bateria e fecha o programa depois de 3 dias.";
-            BtnStartup.Content = _startupOk ? "DESLIGAR" : "CORRIGIR";
+            StartupText.Text = "Ligado: ao entrar no Windows, esta versão abre na bandeja e aplica o último perfil.";
+            BtnStartup.Content = "DESLIGAR";
         }
         else
         {
@@ -72,15 +69,23 @@ public partial class MainWindow
     private void Startup_Click(object sender, RoutedEventArgs e)
     {
         string? error = null;
-        if (_startupOk)
+        try
         {
-            Startup.Disable();
-            Log.Info("Iniciar com o Windows: desligado");
+            if (_startupOk)
+            {
+                Startup.Disable();
+                Log.Info("Iniciar com o Windows: desligado");
+            }
+            else if (Environment.ProcessPath is string self)
+            {
+                Startup.Enable(self);
+                Log.Info($"Iniciar com o Windows: ligado ({self})");
+            }
         }
-        else if (Environment.ProcessPath is string self)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
         {
-            error = Startup.Enable(self);
-            Log.Info(error is null ? $"Iniciar com o Windows: ligado ({self})" : $"Iniciar com o Windows falhou: {error}");
+            error = $"O Windows recusou ({ex.Message}).";
+            Log.Error("Iniciar com o Windows falhou", ex);
         }
         RefreshStartup(error);
     }

@@ -44,6 +44,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Contains("--agente")) { RunAgentMode(); return; }
+        if (e.Args.Contains("--instalar-agente")) { RunInstallMode(); return; }
         Appearance.Load().Apply(Resources);          // visual escolhido em Ajustes, antes da janela abrir
         DispatcherUnhandledException += (_, ev) =>
         {
@@ -59,29 +61,40 @@ public partial class App : Application
         };
 
         bool trayOnly = e.Args.Contains("--bandeja");
-        _mutex = new Mutex(true, MutexName, out bool created);
-        if (!created)
+        if (!AcquireSingleInstance())
         {
-            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var other))
-                other.Set();                       // a v1.0 já aberta mostra a janela dela
-            else
-                MessageBox.Show("A versão em Python do PerfilCerto está aberta (ícone perto do relógio).\n\n" +
-                                "Feche-a pelo menu do ícone (Sair) e abra esta de novo.",
-                                "PerfilCerto", MessageBoxButton.OK, MessageBoxImage.Information);
-            _mutex.Dispose();
-            _mutex = null;
             Shutdown();
             return;
         }
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        new Thread(() =>
+        // Com administrador, passa a vez para uma janela sem; sem, conecta ao agente (ou volta ao jeito de antes).
+        if (Elevation.IsAdmin)
         {
-            while (_showEvent.WaitOne())
-                Dispatcher.BeginInvoke(new Action(ShowMainWindow));
-        }) { IsBackground = true, Name = "mostrar-janela" }.Start();
+            if (!e.Args.Contains("--admin") && HandOffToNormalWindow())
+            {
+                Shutdown();
+                return;
+            }
+        }
+        else if (!ConnectAgent())
+        {
+            if (RelaunchAsAdmin())
+            {
+                Shutdown();
+                return;
+            }
+            Log.Info("Sem administrador e sem o agente: ajustes de hardware indisponíveis");
+        }
+        _showEvent = CreateShowEvent();
+        if (_showEvent is not null)
+            new Thread(() =>
+            {
+                while (_showEvent.WaitOne())
+                    Dispatcher.BeginInvoke(new Action(ShowMainWindow));
+            }) { IsBackground = true, Name = "mostrar-janela" }.Start();
 
         Updater.CleanupOld();
         Log.Info($"PerfilCerto {Version} (C#) iniciado{(trayOnly ? " na bandeja" : "")}"
+                 + (Elevation.IsAdmin ? " como administrador" : _agent is not null ? " sem administrador, com o agente" : "")
                  + (e.Args.Contains("--atualizado") ? " (acabou de ser atualizado)" : ""));
         _asus = AsusAcpi.TryOpen();
         _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
@@ -123,6 +136,19 @@ public partial class App : Application
             await CheckForUpdates();
             updates.Start();
         }));
+    }
+
+    /// <summary>O aviso "mostre a janela" para uma segunda abertura. A cópia com administrador que acabou de
+    /// passar a vez pode ainda segurar o nome por um instante: tenta por alguns segundos.</summary>
+    private static EventWaitHandle? CreateShowEvent()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            try { return new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName); }
+            catch (UnauthorizedAccessException) { Thread.Sleep(250); }
+        }
+        Log.Info("O aviso de 'mostrar a janela' não foi criado; abrir de novo não vai trazer esta janela");
+        return null;
     }
 
     /// <summary>
@@ -261,6 +287,8 @@ public partial class App : Application
         Sensors.Dispose();
         _gpu?.Dispose();
         _asus?.Dispose();
+        _agent?.Quit();                    // nada com administrador fica rodando depois de "Sair"
+        _agent?.Dispose();
         _mutex?.ReleaseMutex();
         _mutex?.Dispose();
         Shutdown();

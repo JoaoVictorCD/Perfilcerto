@@ -189,13 +189,10 @@ public sealed class Diagnostics
         return (Check.Ok, $"{name} {display}, compilação {build}".Replace("  ", " "));
     }
 
-    private (string, string) Admin()
-    {
-        using var id = WindowsIdentity.GetCurrent();
-        return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator)
-            ? (Check.Ok, "Rodando como administrador.")
-            : (Check.Falha, "Sem privilégio de administrador: ajustes de GPU e planos de energia não funcionam.");
-    }
+    private (string, string) Admin() =>
+        Elevation.IsAdmin ? (Check.Ok, "Rodando como administrador.")
+        : Elevation.Gpu is not null ? (Check.Ok, "Janela sem administrador; os ajustes de hardware vão pelo agente do PerfilCerto.")
+        : (Check.Falha, "Sem administrador e sem o agente: ajustes de GPU e planos de energia não funcionam.");
 
     private (string, string) Runtime() =>
         (Check.Ok, $"PerfilCerto {_version} (C#), .NET {Environment.Version}, {(Environment.Is64BitProcess ? "64" : "32")} bits");
@@ -498,10 +495,7 @@ public sealed class Diagnostics
         string? self = Environment.ProcessPath;
         if (self is null || !Hardware.Startup.PointsTo(cmd, self))
             return (Check.Aviso, $"Ao entrar no Windows abre outra versão ({cmd}). Para abrir esta, use a aba Sobre.");
-        return Hardware.Startup.HasBatteryOrTimeLimit()
-            ? (Check.Aviso, "A tarefa de inicialização foi criada com os padrões do Windows: não abre na bateria e fecha o programa " +
-                            "depois de 3 dias. Desligue e ligue de novo na aba Sobre para corrigir.")
-            : (Check.Ok, "Ao entrar no Windows, abre esta versão na bandeja (também na bateria).");
+        return (Check.Ok, "Ao entrar no Windows, abre esta versão na bandeja, sem administrador.");
     }
 
     // -- capacidades ---------------------------------------------------------------

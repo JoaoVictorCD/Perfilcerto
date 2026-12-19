@@ -10,11 +10,24 @@ public static class NvServices
 {
     public static readonly string[] Names = { "NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem" };
 
-    /// <summary>Para os dois serviços ao mesmo tempo (um atrás do outro levava ~10 s no TUF F16).</summary>
-    public static void StopAll() =>
-        System.Threading.Tasks.Parallel.ForEach(Names, Stop);
+    // Parar e iniciar serviços exige administrador: sem ele, vai pelo agente (Elevation.Windows).
+    public static void StopAll()
+    {
+        if (Elevation.Windows is { } agent) agent.NvServicesStop();
+        else StopAllHere();
+    }
 
     public static void RestartAll()
+    {
+        if (Elevation.Windows is { } agent) agent.NvServicesRestart();
+        else RestartAllHere();
+    }
+
+    /// <summary>Para os dois serviços ao mesmo tempo (um atrás do outro levava ~10 s no TUF F16).</summary>
+    public static void StopAllHere() =>
+        System.Threading.Tasks.Parallel.ForEach(Names, Stop);
+
+    public static void RestartAllHere()
     {
         for (int i = Names.Length - 1; i >= 0; i--)
         {

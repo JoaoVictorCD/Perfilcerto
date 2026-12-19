@@ -56,7 +56,10 @@ public sealed class PowerThrottling : IDisposable
 /// <summary>"Procurar alterações de hardware", como no Gerenciador de Dispositivos.</summary>
 public static class DeviceRescan
 {
-    public static bool Run()
+    /// <summary>Exige administrador: sem ele, vai pelo agente (Elevation.Windows).</summary>
+    public static bool Run() => Elevation.Windows is { } agent ? agent.RescanDevices() : RunHere();
+
+    public static bool RunHere()
     {
         try
         {

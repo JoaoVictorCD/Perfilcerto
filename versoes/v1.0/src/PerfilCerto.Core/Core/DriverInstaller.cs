@@ -10,6 +10,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using PerfilCerto.Hardware;
+
 namespace PerfilCerto.Core;
 
 /// <summary>
@@ -188,9 +190,22 @@ public static class DriverInstaller
         IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = workDir })
-                          ?? throw new InvalidOperationException($"Não foi possível abrir {exe}.");
-            bool tracked = job != IntPtr.Zero && AssignProcessToJobObject(job, p.Handle);
+            // Sem administrador (janela normal), o Windows pede a confirmação para o instalador; o processo
+            // dele, com administrador, não entra no Job, então só ele é acompanhado.
+            bool admin = Elevation.IsAdmin;
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = !admin, WorkingDirectory = workDir };
+            if (!admin) psi.Verb = "runas";
+            Process p;
+            try
+            {
+                p = Process.Start(psi) ?? throw new InvalidOperationException($"Não foi possível abrir {exe}.");
+            }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                throw new InvalidOperationException("A instalação foi cancelada na confirmação de administrador.");
+            }
+            using var owned = p;
+            bool tracked = admin && job != IntPtr.Zero && AssignProcessToJobObject(job, p.Handle);
             p.WaitForExit();
             int code = p.ExitCode;
             if (tracked)

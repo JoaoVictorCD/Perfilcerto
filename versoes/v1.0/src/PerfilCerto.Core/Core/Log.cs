@@ -34,7 +34,7 @@ public static class Log
                 File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss,fff} [{thread}] [v1 {level}] {message}{Environment.NewLine}");
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // registrar nunca pode derrubar o programa
         }
