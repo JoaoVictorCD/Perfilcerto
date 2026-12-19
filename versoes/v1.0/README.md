@@ -129,3 +129,5 @@ dotnet publish src/PerfilCerto -c Release -r win-x64 --self-contained -p:Publish
 ```
 
 O GitHub faz isso sozinho a cada envio (Actions > "Gerar PerfilCerto v1").
+
+Regras de código: veja [PRINCIPIOS.md](PRINCIPIOS.md) (SOLID, DRY, KISS e YAGNI aplicados ao projeto).

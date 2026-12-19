@@ -48,6 +48,10 @@ public static class ProfileNames
     public static readonly string[] Main = { Economia, Equilibrado, Desempenho };
     public static readonly string[] All = { Economia, Equilibrado, Desempenho, Manual };
 
+    /// <summary>O nome para mostrar, com "(fábrica)" quando é o perfil de fábrica da ASUS.</summary>
+    public static string Label(string name, string source) =>
+        Display(name) + (source == Config.SourceFactory ? " (fábrica)" : "");
+
     public static string Display(string name) => name switch
     {
         Economia => "Economia",

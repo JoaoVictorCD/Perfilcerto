@@ -214,7 +214,7 @@ public partial class MainWindow
         bool gpuOff = _history.Count > 0 && _history[^1].GpuOff;
         var rows = new (string Label, string Value)[]
         {
-            ("Perfil", active is null ? "nenhum" : ProfileNames.Display(active) + (cfg.Source == Config.SourceFactory ? " (fábrica)" : "")),
+            ("Perfil", active is null ? "nenhum" : ProfileNames.Label(active, cfg.Source)),
             ("Modo da ASUS", mode ?? "—"),
             ("Placa de vídeo dedicada", gpuOff ? "desligada (modo Eco)" : "ligada"),
             ("Limite de carga", cfg.ChargeLimit is int l ? (cfg.ChargeFullOnce ? "100% uma vez" : $"{l}%") : "não definido"),

@@ -120,7 +120,7 @@ public partial class MainWindow
 
     private void OptTxt_Click(object sender, RoutedEventArgs e)
     {
-        string? file = _optFolder is null ? null : System.IO.Path.Combine(_optFolder, "relatorio.txt");
+        string? file = _optFolder is null ? null : Reports.TextFile(_optFolder);
         if (file is not null && System.IO.File.Exists(file))
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
     }

@@ -13,121 +13,6 @@ using PerfilCerto.Hardware;
 
 namespace PerfilCerto.Core;
 
-/// <summary>A GPU de verdade vista pelo algoritmo: NVML + estresse CUDA + log do Windows.</summary>
-public sealed class GpuBackend : ITuneBackend
-{
-    private readonly Nvml _nvml;
-    private readonly GpuStress _stress;
-    private readonly Action<string> _log;
-    public int TempStop { get; }
-
-    public GpuBackend(Nvml nvml, GpuStress stress, Action<string> log)
-    {
-        _nvml = nvml;
-        _stress = stress;
-        _log = log;
-        TempStop = Limits.EffectiveGpuTempStop(nvml.SlowdownTemperature());
-    }
-
-    public (OffsetRange Core, OffsetRange Mem) Ranges()
-    {
-        try
-        {
-            var core = _nvml.GetOffset(Nvml.ClockGraphics);
-            var mem = _nvml.GetOffset(Nvml.ClockMem);
-            return (new OffsetRange(core.Min, core.Max), new OffsetRange(mem.Min, mem.Max));
-        }
-        catch (NvmlException ex) when (ex.NotSupported)
-        {
-            return (new OffsetRange(0, 0), new OffsetRange(0, 0));
-        }
-    }
-
-    public void Apply(int core, int mem)
-    {
-        _nvml.SetOffset(Nvml.ClockGraphics, core);
-        _nvml.SetOffset(Nvml.ClockMem, mem);
-        Thread.Sleep(1000);                                  // dá tempo para o driver aplicar
-    }
-
-    private (int, double, int) Sample() =>
-        (_nvml.Temperature() ?? 0, _nvml.PowerW() ?? 0, _nvml.ClockMhz() ?? 0);
-
-    public Outcome Stress(double seconds)
-    {
-        var sw = Stopwatch.StartNew();
-        var r = _stress.Run(seconds, Sample, TempStop);
-        // Uma queda do driver pode não aparecer como erro do CUDA: confere o log do Windows.
-        if (r.Ok && Diagnostics.CountDisplayResets((long)sw.Elapsed.TotalMilliseconds + 5000) > 0)
-        {
-            r.Ok = false;
-            r.Reason = "driver";
-            r.Details.Add("O Windows registrou uma reinicialização do driver de vídeo.");
-        }
-        _log($"    {r.MaxGpuTemp} °C, {r.AvgPowerW:0} W, {r.MaxCoreMhz} MHz, banda {r.BandwidthGbps ?? 0:0} GB/s" +
-             (r.Details.Count > 0 ? " — " + string.Join("; ", r.Details) : ""));
-        return new Outcome(r.Ok, r.Reason, r.BandwidthGbps, r.MaxGpuTemp)
-        {
-            MaxCoreMhz = r.MaxCoreMhz, AluRate = r.AluRate, AvgPowerW = r.AvgPowerW,
-        };
-    }
-
-    /// <summary>Estresse com o clock máximo limitado (varredura de eficiência). NvmlException se a GPU recusar.</summary>
-    public Outcome Measure(int capMhz, double seconds)
-    {
-        if (capMhz > 0) _nvml.LockMaxClock(capMhz);
-        try
-        {
-            return Stress(seconds);
-        }
-        finally
-        {
-            _nvml.ResetLockedClock();
-        }
-    }
-
-    public void Recover()
-    {
-        _log("  O driver de vídeo reiniciou (esperado neste teste). Recuperando...");
-        _stress.Reopen();                                    // a referência continua valendo
-    }
-}
-
-/// <summary>Um ponto da varredura de eficiência (nomes da versão Python).</summary>
-public sealed class SweepPoint
-{
-    [JsonPropertyName("frac")] public double Frac { get; set; }
-    [JsonPropertyName("cap")] public int Cap { get; set; }
-    [JsonPropertyName("ok")] public bool Ok { get; set; }
-    [JsonPropertyName("reason")] public string Reason { get; set; } = "";
-    [JsonPropertyName("clock")] public int Clock { get; set; }
-    [JsonPropertyName("rate")] public double Rate { get; set; }
-    [JsonPropertyName("watts")] public double Watts { get; set; }
-    [JsonPropertyName("temp")] public int Temp { get; set; }
-    [JsonPropertyName("perf_pct")] public double? PerfPct { get; set; }
-    [JsonPropertyName("eff")] public double? Eff { get; set; }
-}
-
-/// <summary>O que a janela recebe enquanto a otimização roda.</summary>
-public sealed record OptimizeProgress(string Phase, string Status, TuneStep? Step = null, SweepPoint? Point = null,
-                                      CpuCurvePoint? CpuPoint = null);
-
-public sealed class OptimizeOutcome
-{
-    public string Result { get; set; } = "erro";
-    public string Message { get; set; } = "";
-    public string Folder { get; set; } = "";
-    public int CoreOffset { get; set; }
-    public int MemOffset { get; set; }
-    public int EconomyCap { get; set; }
-    public int BalancedCap { get; set; }
-    /// <summary>Os perfis foram gravados: falta aplicar o perfil ApplyProfile.</summary>
-    public bool ProfilesSaved { get; set; }
-    public string ApplyProfile { get; set; } = ProfileNames.Equilibrado;
-    /// <summary>Resumo da curva da CPU, quando ela rodou.</summary>
-    public string CpuMessage { get; set; } = "";
-}
-
 /// <summary>
 /// A otimização da GPU (port de engine.optimize): ajuste do offset (Tuner), varredura de
 /// eficiência que define os limites de clock do Economia e do Equilibrado, e os perfis
@@ -418,10 +303,7 @@ public static class Optimizer
                     r3d = null;
                     backend.Recover();
                 }
-                if (turn == "core" && core > 0) core = Math.Max(0, core - Limits.CoreFineMhz);
-                else if (mem > 0) mem = Math.Max(0, mem - Limits.MemFineMhz);
-                else core = Math.Max(0, core - Limits.CoreFineMhz);
-                turn = turn == "core" ? "mem" : "core";
+                turn = Tuner.StepDown(ref core, ref mem, turn);
                 if (core == 0 && mem == 0) break;
                 log($"  Recuando para núcleo +{core}, memória +{mem}.");
             }
@@ -577,11 +459,9 @@ public static class Optimizer
     /// <summary>A otimização mais recente (desta versão ou da Python).</summary>
     public static LastRun? LoadLast()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t is null or "otimizacao" or "curva_cpu"))
+        foreach (var (dir, d) in Reports.NewestFirst(t => t is null or "otimizacao" or "curva_cpu"))
         {
-            string when = DateTime.TryParse((string?)d["inicio"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
-                ? t.ToString("dd/MM/yyyy HH:mm") : (string?)d["inicio"] ?? "";
-            return new LastRun(dir, when, (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");
+            return new LastRun(dir, Reports.When((string?)d["inicio"]), (string?)d["versao"] ?? "?", (string?)d["resultado"] ?? "?", (string?)d["mensagem"] ?? "");
         }
         return null;
     }
@@ -652,139 +532,5 @@ public static class Optimizer
             ["pontos"] = JsonSerializer.SerializeToNode(points), ["suportado"] = true,
             ["economia_cap"] = eco, ["equilibrado_cap"] = bal, ["motivo"] = why,
         }, eco, bal);
-    }
-}
-
-/// <summary>Relatório da otimização em relatorios/AAAA-MM-DD_HHMMSS, gravado a cada passo
-/// (o mesmo formato da versão Python, que também o lista).</summary>
-public sealed class OptimizationReport
-{
-    private readonly DateTime _started = DateTime.Now;
-    public string Folder { get; }
-    public JsonObject Data { get; }
-
-    public OptimizationReport(string version, string kind = "otimizacao")
-    {
-        string id = _started.ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture);
-        Folder = Path.Combine(Paths.DataDir, "relatorios", id);
-        Directory.CreateDirectory(Folder);
-        Data = new JsonObject
-        {
-            ["id"] = id, ["tipo"] = kind, ["versao"] = version,
-            ["inicio"] = _started.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
-            ["resultado"] = "em-andamento", ["passos"] = new JsonArray(),
-        };
-        Save();
-    }
-
-    public void Log(string message)
-    {
-        try { File.AppendAllText(Path.Combine(Folder, "log.txt"), $"[{DateTime.Now:HH:mm:ss}] {message}\n", Encoding.UTF8); }
-        catch (IOException) { }
-    }
-
-    public void Save()
-    {
-        Data["duracao_min"] = Math.Round((DateTime.Now - _started).TotalMinutes, 1);
-        try
-        {
-            Files.WriteAtomic(Path.Combine(Folder, "relatorio.json"), Data.ToJsonString(Config.JsonOptions));
-            File.WriteAllText(Path.Combine(Folder, "relatorio.txt"), Text(Data), Encoding.UTF8);
-        }
-        catch (IOException) { }
-    }
-
-    public void Finish(Dictionary<string, Profile>? profiles)
-    {
-        Data["fim"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-        if (profiles is not null) Data["perfis"] = JsonSerializer.SerializeToNode(profiles);
-        Save();
-    }
-
-    /// <summary>O relatório em texto (a parte da GPU do report_text da versão Python).</summary>
-    public static string Text(JsonObject d)
-    {
-        var inv = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder();
-        sb.AppendLine($"Relatório do PerfilCerto {d["versao"]} - {d["inicio"]}");
-        sb.AppendLine($"Duração: {d["duracao_min"]} min");
-        sb.AppendLine($"GPU: {d["gpu"] ?? "?"} (driver {d["driver"] ?? "?"})");
-        sb.AppendLine($"Resultado: {d["resultado"]}");
-        if ((string?)d["mensagem"] is string m && m != "") sb.AppendLine(m);
-        if (d["limite_nucleo"] is not null)
-        {
-            sb.AppendLine($"Maior offset aprovado: núcleo +{d["limite_nucleo"]} MHz, memória +{d["limite_memoria"]} MHz");
-            sb.AppendLine($"Usado (com margem): núcleo +{d["final_nucleo"] ?? 0} MHz, memória +{d["final_memoria"] ?? 0} MHz");
-        }
-        if (d["confirmacao_3d"] is JsonArray c3 && c3.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Confirmação 3D (Direct3D 11):");
-            foreach (var c in c3.OfType<JsonObject>())
-                sb.AppendLine($"  núcleo +{c["core"]}, memória +{c["mem"]}: " +
-                              (c["fps"] is not null ? $"{c["fps"]} FPS" : $"sombreamento {c["fps_gt2"]} FPS, geometria {c["fps_gt1"] ?? "-"} FPS") +
-                              $" (1% mais lentos {c["fps_1pct"]}), " +
-                              $"{c["temp"]} °C, {c["conferencias"]} conferências: " +
-                              ((bool?)c["ok"] == true ? "aprovado" : $"FALHOU ({c["motivo"]})"));
-        }
-        if (d["eficiencia"]?["pontos"] is JsonArray pts && pts.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Varredura de eficiência da GPU:");
-            sb.AppendLine("  limite      clock    desempenho   consumo   desempenho/W   resultado");
-            var list = pts.OfType<JsonObject>().Select(p => p.Deserialize<SweepPoint>()!).ToList();
-            var reference = list.FirstOrDefault(p => p.Frac == 1.0 && p.Ok && p.Rate > 0);
-            foreach (var p in list)
-            {
-                string cap = p.Cap > 0 ? $"{p.Cap} MHz" : "sem limite";
-                if (p.Ok)
-                {
-                    string perf = reference is null ? "     - " : (100 * p.Rate / reference.Rate).ToString("0.0", inv).PadLeft(6) + " %";
-                    string eff = p.Watts > 0 ? (p.Rate / p.Watts).ToString("0.000", inv).PadLeft(8) : "       -";
-                    sb.AppendLine($"  {cap,-11} {p.Clock,5} MHz  {perf}   {p.Watts.ToString("0.0", inv),5} W   {eff}       ok");
-                }
-                else
-                    sb.AppendLine($"  {cap,-11} {p.Clock,5} MHz        -          -          -          FALHOU ({p.Reason})");
-            }
-            if ((string?)d["eficiencia"]?["motivo"] is string why) sb.AppendLine($"  {why}");
-        }
-        if (d["eficiencia_cpu"]?["pontos"] is JsonArray cps && cps.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Curva da CPU (modo da ASUS do Equilibrado):");
-            sb.AppendLine("  modo                    desempenho     consumo    temp.   início   desempenho/W");
-            foreach (var p in cps.OfType<JsonObject>().Select(n => n.Deserialize<CpuCurvePoint>()!))
-            {
-                string perf = p.PerfPct is double pp ? $"{pp.ToString("0.0", inv),6} %" : $"{p.Rate.ToString("0.00", inv),6}";
-                string watts = p.Watts is double w ? $"{w.ToString("0.0", inv),5} W" : "    ? W";
-                string eff = p.Eff is double e ? e.ToString("0.000", inv) : "-";
-                sb.AppendLine($"  {p.Label,-22}  {perf}     {watts}   {p.Temp?.ToString() ?? "?",3} °C  {p.StartTemp?.ToString() ?? "?",3} °C   {eff}" +
-                              (p.Valid ? "" : "  (não vale)"));
-            }
-        }
-        if ((string?)d["eficiencia_cpu"]?["motivo"] is string cpuWhy && cpuWhy != "") sb.AppendLine($"  {cpuWhy}");
-        if (d["cpu"] is JsonObject cpuVal)
-            sb.AppendLine($"Validação da CPU (Desempenho): {((bool?)cpuVal["ok"] == true ? "sem erros" : "COM ERROS")}, " +
-                          $"{cpuVal["nucleos"]} núcleos, até {cpuVal["temp_depois"]?.ToString() ?? "?"} °C, " +
-                          $"{cpuVal["potencia_w"]?.ToString() ?? "?"} W");
-        if (d["perfis"] is JsonObject profs)
-        {
-            sb.AppendLine().AppendLine("Perfis:");
-            foreach (var (key, node) in profs)
-            {
-                if (node?.Deserialize<Profile>() is not Profile p) continue;
-                string cap = p.GpuClockCapMhz > 0 ? $"clock máx. {p.GpuClockCapMhz} MHz" : "sem limite de clock";
-                string cpu = (p.CpuFreqCapMhz > 0 ? $", CPU máx. {p.CpuFreqCapMhz} MHz" : "") +
-                             (p.AsusMode is int mode ? $", modo {AsusModes.Display(mode)} da ASUS" : "");
-                sb.AppendLine($"  {ProfileNames.Display(key)}: turbo modo {p.BoostMode}, EPP {p.Epp}, " +
-                              $"GPU núcleo +{p.CoreOffset}, memória +{p.MemOffset}, {cap}{cpu}");
-            }
-        }
-        sb.AppendLine().AppendLine("Passos testados:");
-        if (d["passos"] is JsonArray steps)
-            foreach (var s in steps.OfType<JsonObject>().Select(n => n.Deserialize<TuneStep>()!))
-            {
-                string status = s.Ok ? "ok" : $"FALHOU ({s.Reason})";
-                string band = s.BandwidthGbps is double b ? $"{b.ToString("0", inv)} GB/s" : "-";
-                sb.AppendLine($"  {s.Phase,-9} núcleo +{s.Core,-4} memória +{s.Mem,-4} {s.MaxGpuTemp,3} °C  {band,9}  {status}");
-            }
-        return sb.ToString();
     }
 }

@@ -318,6 +318,18 @@ public sealed class Tuner
         return (lastGood, failAt is not null);
     }
 
+    /// <summary>
+    /// Um passo fino para trás depois de uma confirmação reprovada: o lado da vez (núcleo ou memória),
+    /// ou o outro se o da vez já está em zero. Devolve o lado da próxima vez.
+    /// </summary>
+    public static string StepDown(ref int core, ref int mem, string turn)
+    {
+        bool takeCore = turn == "core" ? core > 0 : mem <= 0;
+        if (takeCore) core = Math.Max(0, core - Limits.CoreFineMhz);
+        else mem = Math.Max(0, mem - Limits.MemFineMhz);
+        return turn == "core" ? "mem" : "core";
+    }
+
     /// <summary>A margem: 2 passos finos abaixo do aprovado se houve falha; 1 se parou no teto.</summary>
     public static int WithMargin(int good, bool failed, int fine) =>
         Math.Max(0, good - (failed ? Limits.MarginSteps : Limits.CapMarginSteps) * fine);
@@ -399,10 +411,7 @@ public sealed class Tuner
                     break;
                 }
                 if (coreFinal == 0 && memFinal == 0) break;
-                if (turn == "mem" && memFinal > 0) memFinal = Math.Max(0, memFinal - Limits.MemFineMhz);
-                else if (coreFinal > 0) coreFinal = Math.Max(0, coreFinal - Limits.CoreFineMhz);
-                else memFinal = Math.Max(0, memFinal - Limits.MemFineMhz);
-                turn = turn == "mem" ? "core" : "mem";
+                turn = StepDown(ref coreFinal, ref memFinal, turn);
                 _log($"  Recuando para núcleo +{coreFinal}, memória +{memFinal}.");
             }
         }

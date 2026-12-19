@@ -28,24 +28,24 @@ public partial class MainWindow
 
     private void ShowLastBenchmark()
     {
-        var last = Benchmark3D.LoadLast();
+        var last = BenchReport.LoadLast();
         _benchFolder = last?.Folder;
         BtnBenchTxt.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         _benchResults.Clear();
         if (last is (_, string when, bool fast, List<BenchResult> results))
         {
             _benchResults.AddRange(results);
-            BenchStatus.Text = $"Última pontuação ({(fast ? "rápida" : "completa")}): {when}. {Benchmark3D.Summary(_benchResults)}";
+            BenchStatus.Text = $"Última pontuação ({(fast ? "rápida" : "completa")}): {when}. {BenchScore.Summary(_benchResults)}";
         }
         else BenchStatus.Text = "Nenhuma pontuação 3D rodada ainda neste formato.";
         RenderBench();
 
         _stressLoops.Clear();
-        if (Benchmark3D.LoadLastStress() is (_, string sWhen, Stress3DResult sr))
+        if (BenchReport.LoadLastStress() is (_, string sWhen, Stress3DResult sr))
         {
             _stressLoops.AddRange(sr.Loops);
             StressHead.Text = $"TESTE DE ESTRESSE · {sr.Label.ToUpperInvariant()} · {sWhen}";
-            StressStatus.Text = Benchmark3D.StressSummary(sr);
+            StressStatus.Text = BenchScore.StressSummary(sr);
             RenderStress(sr.LoopsPlanned);
         }
         else StressBox.Visibility = Visibility.Collapsed;
@@ -92,7 +92,7 @@ public partial class MainWindow
             {
                 _benchFolder = folder;
                 BtnBenchTxt.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
-                BenchStatus.Text = Benchmark3D.Summary(_benchResults) + " O perfil de antes voltou.";
+                BenchStatus.Text = BenchScore.Summary(_benchResults) + " O perfil de antes voltou.";
             }
         }
         finally
@@ -135,7 +135,7 @@ public partial class MainWindow
             _benchFolder = folder ?? _benchFolder;
             BtnBenchTxt.Visibility = _benchFolder is null ? Visibility.Collapsed : Visibility.Visible;
             StressHead.Text = $"TESTE DE ESTRESSE · {result.Label.ToUpperInvariant()}";
-            StressStatus.Text = Benchmark3D.StressSummary(result);
+            StressStatus.Text = BenchScore.StressSummary(result);
             BenchStatus.Text = "Teste de estresse terminado.";
             RenderStress(result.LoopsPlanned);
         }
@@ -154,7 +154,7 @@ public partial class MainWindow
 
     private void BenchTxt_Click(object sender, RoutedEventArgs e)
     {
-        string? file = _benchFolder is null ? null : System.IO.Path.Combine(_benchFolder, "relatorio.txt");
+        string? file = _benchFolder is null ? null : Reports.TextFile(_benchFolder);
         if (file is not null && System.IO.File.Exists(file))
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
     }
@@ -176,7 +176,7 @@ public partial class MainWindow
         BenchResultsBox.Visibility = _benchResults.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         GoalsBox.Visibility = Visibility.Collapsed;
         if (_benchResults.Count == 0) return;
-        var (fastest, efficient, tie) = Benchmark3D.Best(_benchResults);
+        var (fastest, efficient, tie) = BenchScore.Best(_benchResults);
         string[] header = { "PERFIL", "PONTOS", "GRÁF.", "CPU", "GT1 FPS", "GT2 FPS", "1% LENTOS", "CPU + GPU", "PTS/W", "GPU MHZ", "USO", "GPU °C", "MARGEM", "RESULTADO" };
         BenchRows.Children.Add(Table.Row(true, header.Select((t, i) => new Table.Cell(t, BenchWidths[i])).ToList()));
         foreach (var r in _benchResults)

@@ -46,7 +46,7 @@ public partial class MainWindow
             DiagSummary.Text = "Nenhum diagnóstico rodado neste PC ainda.";
             return;
         }
-        string when = DateTime.TryParse(r.Started, out var t) ? t.ToString("dd/MM/yyyy HH:mm") : r.Started;
+        string when = Reports.When(r.Started);
         DiagSummary.Text = $"Último diagnóstico: {when}, versão {r.Version}. {r.Message}";
         foreach (var c in r.Checks) AddCheckRow(c);
         foreach (var (key, label) in CapabilityLabels)

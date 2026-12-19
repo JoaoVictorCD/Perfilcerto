@@ -149,26 +149,26 @@ public sealed class Benchmark3DTests
     [Fact]
     public void ScoresFollowTheHarmonicMeans()
     {
-        Assert.Equal(8000, Benchmark3D.GraphicsPoints(200, 200));
-        Assert.Equal(5333, Benchmark3D.GraphicsPoints(100, 200));          // a média harmônica puxa para o teste mais lento
-        Assert.Equal(0, Benchmark3D.GraphicsPoints(0, 200));
-        Assert.Equal(8000, Benchmark3D.TotalPoints(8000, 8000));
-        Assert.Equal(6957, Benchmark3D.TotalPoints(8000, 4000));            // 1 / (0,85/8000 + 0,15/4000)
-        Assert.Equal(0, Benchmark3D.TotalPoints(8000, 0));
+        Assert.Equal(8000, BenchScore.GraphicsPoints(200, 200));
+        Assert.Equal(5333, BenchScore.GraphicsPoints(100, 200));          // a média harmônica puxa para o teste mais lento
+        Assert.Equal(0, BenchScore.GraphicsPoints(0, 200));
+        Assert.Equal(8000, BenchScore.TotalPoints(8000, 8000));
+        Assert.Equal(6957, BenchScore.TotalPoints(8000, 4000));            // 1 / (0,85/8000 + 0,15/4000)
+        Assert.Equal(0, BenchScore.TotalPoints(8000, 0));
     }
 
     [Fact]
     public void PlanAlternatesAndSecondPassIsReversed()
     {
         string[] p = { "economia", "equilibrado", "desempenho" };
-        var one = Benchmark3D.Plan(p, own: true, factory: true, passes: 1);
+        var one = BenchScore.Plan(p, own: true, factory: true, passes: 1);
         Assert.Equal(new[] { "perfilcerto/economia", "fabrica/economia", "fabrica/equilibrado", "perfilcerto/equilibrado",
                              "perfilcerto/desempenho", "fabrica/desempenho" },
                      one.Select(x => x.Source + "/" + x.Profile));
-        var two = Benchmark3D.Plan(p, own: true, factory: true, passes: 2);
+        var two = BenchScore.Plan(p, own: true, factory: true, passes: 2);
         Assert.Equal(12, two.Count);
         Assert.Equal(one.AsEnumerable().Reverse(), two.Skip(6));
-        Assert.Equal(3, Benchmark3D.Plan(p, own: true, factory: false, passes: 1).Count);
+        Assert.Equal(3, BenchScore.Plan(p, own: true, factory: false, passes: 1).Count);
     }
 
     [Fact]
@@ -176,14 +176,14 @@ public sealed class Benchmark3DTests
     {
         var a = new BenchResult { Label = "X", Ok = true, Gt1Fps = 200, Gt2Fps = 100, CpuScore = 8000, Score = 6000, GpuW = 60, CpuW = 20 };
         var b = new BenchResult { Label = "X", Ok = true, Gt1Fps = 180, Gt2Fps = 100, CpuScore = 8000, Score = 5700, GpuW = 70, CpuW = 20 };
-        var c = Benchmark3D.Combine(new[] { a, b });
+        var c = BenchScore.Combine(new[] { a, b });
         Assert.Equal(190, c.Gt1Fps);
         Assert.Equal(65, c.GpuW);
         Assert.Equal(2, c.Passes);
         Assert.Equal(Math.Round(100.0 * 300 / 5850, 1), c.MarginPct);
-        Assert.Equal(Benchmark3D.TotalPoints(Benchmark3D.GraphicsPoints(190, 100), 8000), c.Score);
+        Assert.Equal(BenchScore.TotalPoints(BenchScore.GraphicsPoints(190, 100), 8000), c.Score);
         b.Ok = false;
-        Assert.False(Benchmark3D.Combine(new[] { a, b }).Ok);                 // uma passada com problema derruba o perfil
+        Assert.False(BenchScore.Combine(new[] { a, b }).Ok);                 // uma passada com problema derruba o perfil
     }
 
     [Fact]
@@ -191,23 +191,23 @@ public sealed class Benchmark3DTests
     {
         var ok = new BenchResult { Label = "X", Ok = true, Gt1Fps = 200, Gt2Fps = 100, CpuScore = 8000, Score = 6000 };
         var hot = new BenchResult { Label = "X", Ok = false, HeatStop = true, Reason = "geometria: A placa chegou a 93 °C" };
-        var c = Benchmark3D.Combine(new[] { hot, ok });
+        var c = BenchScore.Combine(new[] { hot, ok });
         Assert.True(c.Ok);
         Assert.Equal(6000, c.Score);
         Assert.Contains("parou pelo calor", c.Reason);
         Assert.Null(c.MarginPct);
         var artifact = new BenchResult { Label = "X", Ok = false, Reason = "sombreamento: artefato" };
-        Assert.False(Benchmark3D.Combine(new[] { ok, artifact }).Ok);
-        Assert.False(Benchmark3D.Combine(new[] { hot, hot }).Ok);
+        Assert.False(BenchScore.Combine(new[] { ok, artifact }).Ok);
+        Assert.False(BenchScore.Combine(new[] { hot, hot }).Ok);
     }
 
     [Fact]
     public void BenchmarkStopsNearTheNvidiaSlowdown()
     {
-        Assert.Equal(87, Benchmark3D.GpuTempStop(null));          // sem leitura: o limite da otimização
-        Assert.Equal(87, Benchmark3D.GpuTempStop(88));            // nunca abaixo de 87
-        Assert.Equal(91, Benchmark3D.GpuTempStop(93));
-        Assert.Equal(95, Benchmark3D.GpuTempStop(102));           // nunca acima de 95
+        Assert.Equal(87, BenchScore.GpuTempStop(null));          // sem leitura: o limite da otimização
+        Assert.Equal(87, BenchScore.GpuTempStop(88));            // nunca abaixo de 87
+        Assert.Equal(91, BenchScore.GpuTempStop(93));
+        Assert.Equal(95, BenchScore.GpuTempStop(102));           // nunca acima de 95
         Assert.True(BenchTimes.Full.PerProfile > BenchTimes.Fast.PerProfile);
     }
 
@@ -221,19 +221,19 @@ public sealed class Benchmark3DTests
             R("Desempenho", 7000, 6900, 35, 80),
             R("Desempenho (fábrica)", 9000, 9000, 40, 90, ok: false),
         };
-        var (fastest, efficient, tie) = Benchmark3D.Best(list);
+        var (fastest, efficient, tie) = BenchScore.Best(list);
         Assert.Equal("Desempenho", fastest!.Label);            // o que falhou não conta
         Assert.False(tie);                                     // 7,1% de diferença
         Assert.Equal("Equilibrado", efficient!.Label);         // 6400 / 65 W
-        Assert.Contains("Maior pontuação: Desempenho", Benchmark3D.Summary(list));
-        Assert.Contains("1 perfil(is) com problema", Benchmark3D.Summary(list));
+        Assert.Contains("Maior pontuação: Desempenho", BenchScore.Summary(list));
+        Assert.Contains("1 perfil(is) com problema", BenchScore.Summary(list));
 
         list[1].Score = 6900;                                  // 1,4%: abaixo dos 2% mínimos
-        Assert.True(Benchmark3D.Best(list).Tie);
-        Assert.Contains("empate técnico com Equilibrado", Benchmark3D.Summary(list));
+        Assert.True(BenchScore.Best(list).Tie);
+        Assert.Contains("empate técnico com Equilibrado", BenchScore.Summary(list));
         list[1].Score = 6700;
         list[2].MarginPct = 5;                                 // 4,3% de diferença, mas a ida e a volta diferiram 5%
-        Assert.True(Benchmark3D.Best(list).Tie);
+        Assert.True(BenchScore.Best(list).Tie);
     }
 
     [Fact]
@@ -243,13 +243,13 @@ public sealed class Benchmark3DTests
         foreach (int s in new[] { 1000, 990, 975 }) r.Loops.Add(new StressLoop(r.Loops.Count + 1, s, 0, 0, 70, 60, 2500));
         Assert.Equal(97.5, r.StabilityPct);
         Assert.True(r.Passed);
-        Assert.StartsWith("APROVADO", Benchmark3D.StressSummary(r));
+        Assert.StartsWith("APROVADO", BenchScore.StressSummary(r));
         r.Loops.Add(new StressLoop(4, 960, 0, 0, 80, 60, 2300));
         r.LoopsPlanned = 4;
         Assert.False(r.Passed);                                // 96%
-        Assert.StartsWith("REPROVADO", Benchmark3D.StressSummary(r));
+        Assert.StartsWith("REPROVADO", BenchScore.StressSummary(r));
         r.LoopsPlanned = 20;
-        Assert.StartsWith("Interrompido", Benchmark3D.StressSummary(r));
+        Assert.StartsWith("Interrompido", BenchScore.StressSummary(r));
     }
 }
 

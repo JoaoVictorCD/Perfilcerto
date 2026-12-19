@@ -46,7 +46,7 @@ public sealed class Check
 public sealed record DiagnosticReport(string Folder, string Version, string Started, string Result, string Message,
                                       List<Check> Checks, Dictionary<string, bool> Capabilities)
 {
-    public string TextFile => Path.Combine(Folder, "relatorio.txt");
+    public string TextFile => Reports.TextFile(Folder);
 }
 
 /// <summary>
@@ -109,11 +109,10 @@ public sealed class Diagnostics
     public DiagnosticReport Run(Action<Check>? onCheck = null)
     {
         var started = DateTime.Now;
-        string id = started.ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture);
-        string folder = Path.Combine(Paths.DataDir, "relatorios", id);
-        Directory.CreateDirectory(folder);
+        string id = Reports.Id(started);
+        string folder = Reports.CreateFolder(started);
         var results = new List<Check>();
-        using var log = new StreamWriter(Path.Combine(folder, "log.txt"), append: true, Encoding.UTF8);
+        using var log = new StreamWriter(Path.Combine(folder, Reports.LogName), append: true, Encoding.UTF8);
         using var noEco = PowerThrottling.Off();
         Log.Info($"Diagnóstico iniciado ({Count} verificações)");
         foreach (var (grupo, nome, fn, afeta) in Plan())
@@ -144,7 +143,7 @@ public sealed class Diagnostics
         string result = counts[Check.Falha] > 0 ? "falhas" : counts[Check.Aviso] > 0 ? "avisos" : "ok";
         string message = $"{counts[Check.Ok]} ok, {counts[Check.Aviso]} avisos, {counts[Check.Falha]} falhas, " +
                          $"{counts[Check.NA]} não se aplicam.";
-        string inicio = started.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        string inicio = Reports.Stamp(started);
 
         var capsJson = new JsonObject();
         foreach (var (k, v) in caps) capsJson[k] = v;
@@ -153,15 +152,14 @@ public sealed class Diagnostics
         var data = new JsonObject
         {
             ["id"] = id, ["tipo"] = "diagnostico", ["versao"] = _version, ["inicio"] = inicio,
-            ["fim"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+            ["fim"] = Reports.Stamp(DateTime.Now),
             ["duracao_min"] = Math.Round((DateTime.Now - started).TotalMinutes, 1),
             ["resultado"] = result, ["mensagem"] = message, ["passos"] = new JsonArray(),
             ["verificacoes"] = new JsonArray(results.Select(c => (JsonNode)c.ToJson()).ToArray()),
             ["capacidades"] = capsJson, ["contagem"] = countsJson,
         };
         var report = new DiagnosticReport(folder, _version, inicio, result, message, results, caps);
-        Files.WriteAtomic(Path.Combine(folder, "relatorio.json"), data.ToJsonString(Config.JsonOptions));
-        File.WriteAllText(report.TextFile, Text(report), Encoding.UTF8);
+        Reports.Write(folder, data, Text(report));
 
         var capsFile = new JsonObject { ["versao"] = _version, ["data"] = inicio };
         foreach (var (k, v) in caps) capsFile[k] = v;
@@ -580,7 +578,7 @@ public sealed class Diagnostics
     /// <summary>O diagnóstico mais recente (desta versão ou da Python).</summary>
     public static DiagnosticReport? LoadLast()
     {
-        foreach (var (dir, d) in Files.ReportsNewestFirst(t => t == "diagnostico"))
+        foreach (var (dir, d) in Reports.NewestFirst(t => t == "diagnostico"))
         {
             if (d["verificacoes"] is not JsonArray arr) continue;
             try
