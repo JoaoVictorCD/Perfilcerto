@@ -98,7 +98,6 @@ public partial class App : Application
             cfgBattery.ChargeFullOnce = false;
             cfgBattery.Save();
         }
-        Battery.Apply(_asus, "ao abrir");
         _ = Task.Run(Reports.WarmIndex);                    // as abas acham o último relatório sem ler todos
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
@@ -111,17 +110,9 @@ public partial class App : Application
         };
         batteryTimer.Start();
 
-        // Curvas de ventoinha próprias do Equilibrado nos perfis já gravados (uma vez).
-        try
-        {
-            if (Fans.AddBalancedCurves(Config.Load())) Log.Info("Curvas de ventoinha próprias adicionadas ao Equilibrado");
-        }
-        catch (Exception ex) { Log.Error("Erro ao adicionar as curvas do Equilibrado", ex); }
-
-        // O driver da NVIDIA zera os offsets ao reiniciar: reaplica o último perfil.
-        string? active = Config.Load().ActiveProfile;
-        if (active is not null)
-            _ = SwitchProfile(active);
+        // Limite de carga, curvas e último perfil: chamadas à BIOS e arquivos, fora da thread da janela
+        // (a janela ficava ~1 s parada ao abrir).
+        _ = StartupHardware();
 
         // Procura atualização 20 s depois de abrir e depois a cada 6 horas (só procura; baixar é com o usuário).
         var updates = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(6) };
@@ -132,6 +123,26 @@ public partial class App : Application
             await CheckForUpdates();
             updates.Start();
         }));
+    }
+
+    /// <summary>
+    /// O que a abertura faz no hardware, em segundo plano: limite de carga, curvas do Equilibrado nos
+    /// perfis gravados (uma vez) e o último perfil (o driver da NVIDIA zera os offsets ao reiniciar).
+    /// </summary>
+    private async Task StartupHardware()
+    {
+        string? active = await Task.Run(() =>
+        {
+            Battery.Apply(_asus, "ao abrir");
+            try
+            {
+                if (Fans.AddBalancedCurves(Config.Load())) Log.Info("Curvas de ventoinha próprias adicionadas ao Equilibrado");
+            }
+            catch (Exception ex) { Log.Error("Erro ao adicionar as curvas do Equilibrado", ex); }
+            return Config.Load().ActiveProfile;
+        });
+        Window?.RefreshBattery();
+        if (active is not null) await SwitchProfile(active);
     }
 
     // A BIOS pode esquecer o limite de carga: reaplica ao acordar, ao mudar a fonte de energia e ao desligar.

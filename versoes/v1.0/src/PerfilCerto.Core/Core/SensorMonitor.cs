@@ -60,21 +60,48 @@ public sealed class SensorMonitor : IDisposable
         int? gT = null, gU = null, gM = null;
         double? gW = null;
         (int, int)? vram = null;
+        Slow("placa NVIDIA (abrir o NVML)", clock);
         if (nv is not null)
         {
             try
             {
-                gT = nv.Temperature();
-                gU = nv.UtilizationPct();
-                gM = nv.ClockMhz();
-                gW = nv.PowerW();
-                vram = nv.MemoryMb();
+                gT = _gpuTemp.Read(() => nv.Temperature(), Slow);
+                gU = _gpuUtil.Read(() => nv.UtilizationPct(), Slow);
+                gM = _gpuClock.Read(() => nv.ClockMhz(), Slow);
+                gW = _gpuPower.Read(() => nv.PowerW(), Slow);
+                vram = _gpuVram.Read(() => nv.MemoryMb(), Slow);
             }
             catch (Exception) { }
         }
-        Slow("placa NVIDIA (NVML)", clock);
         return new Reading(DateTime.Now, cpuTemp, util, mhz, watts, gT, gU, gM, gW, gpuOff, _fans.Cpu, _fans.Gpu,
                            CpuSensors.Ram(), vram);
+    }
+
+    // Cada leitura da NVIDIA por conta própria: a que demorar (em 18/12 alguma levava ~0,6 s, todo
+    // segundo) passa a ser lida a cada 5 s. Cada chamada lenta prende o driver de vídeo, o que
+    // pode engasgar o que estiver desenhando na tela.
+    private readonly Paced<int?> _gpuTemp = new("temperatura da placa (NVML)");
+    private readonly Paced<int?> _gpuUtil = new("uso da placa (NVML)");
+    private readonly Paced<int?> _gpuClock = new("clock da placa (NVML)");
+    private readonly Paced<double?> _gpuPower = new("consumo da placa (NVML)");
+    private readonly Paced<(int, int)?> _gpuVram = new("memória da placa (NVML)");
+
+    private sealed class Paced<T>(string name)
+    {
+        private const double SlowMs = 150;
+        private T _value = default!;
+        private DateTime _next = DateTime.MinValue;
+
+        public T Read(Func<T> read, Action<string, System.Diagnostics.Stopwatch> slow)
+        {
+            if (DateTime.UtcNow < _next) return _value;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            _value = read();
+            bool isSlow = clock.Elapsed.TotalMilliseconds >= SlowMs;
+            _next = DateTime.UtcNow + TimeSpan.FromSeconds(isSlow ? 5 : 0);
+            slow(name + (isSlow ? ", agora lida a cada 5 s" : ""), clock);
+            return _value;
+        }
     }
 
     /// <summary>Anota no registro uma leitura que demorou (no máximo uma vez por minuto para cada uma).</summary>
