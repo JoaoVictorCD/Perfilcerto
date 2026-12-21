@@ -14,7 +14,7 @@
     <RootNamespace>MacShell</RootNamespace>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <!-- Avisos de estilo do código antigo (obsoletos, nomes): não mudam o comportamento -->
-    <NoWarn>$(NoWarn);CS0168;CS0169;CS0219;CS0414;CS0649;CS0618;SYSLIB0014;CA1416</NoWarn>
+    <NoWarn>$(NoWarn);CS0618;SYSLIB0014;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PerfilCerto.Tests" />
