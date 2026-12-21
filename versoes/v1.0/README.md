@@ -85,12 +85,18 @@ instância única, para não brigarem pelo hardware).
   carga da BIOS da ASUS nos três valores do MyASUS (60, 80 e 100%), com
   "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
   ao ligar ou tirar da tomada e ao desligar o Windows.
-- Drivers (aba 07): compara drivers e BIOS instalados com a página de suporte
-  da ASUS para o modelo (a mesma fonte do MyASUS). "Atualizar tudo" cria um
-  ponto de restauração e instala os drivers novos em ordem (chipset primeiro,
-  utilitários por último) com os instaladores oficiais da ASUS, esperando cada
-  um terminar; pacotes só com .inf vão pelo pnputil. A BIOS fica de fora e é
-  baixada à mão. Só links https da asus.com.
+- Drivers (aba 07): compara drivers e BIOS instalados com o site de quem
+  fabrica a peça. As placas de vídeo vêm direto da NVIDIA (o serviço da página
+  de drivers, pelo nome da placa) e da Intel (a página do driver gráfico: o
+  pacote "11ª a 14ª geração" para UHD e Iris Xe, o principal para Arc). O
+  resto (áudio, rede, chipset, teclado) e a BIOS vêm da página de suporte da
+  ASUS para o modelo, porque esses fabricantes só entregam drivers de notebook
+  por ela. Se o site da NVIDIA ou da Intel não responder, fica o driver da
+  ASUS. "Atualizar tudo" cria um ponto de restauração e instala os drivers
+  novos em ordem (chipset primeiro, utilitários por último) com os
+  instaladores oficiais, esperando cada um terminar; pacotes só com .inf vão
+  pelo pnputil. A BIOS fica de fora e é baixada à mão. Só links https da
+  asus.com, nvidia.com e intel.com.
 - Ajustes (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
   terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e

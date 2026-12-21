@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace PerfilCerto.Core;
 
-/// <summary>Um driver ou BIOS da página de suporte da ASUS, comparado com o instalado.</summary>
+/// <summary>Um driver ou BIOS (da ASUS, ou do site de quem fabrica a peça), comparado com o instalado.</summary>
 public sealed class DriverItem
 {
     public string Category { get; init; } = "";
@@ -25,12 +25,16 @@ public sealed class DriverItem
     /// <summary>"nova", "em-dia" ou "nao-detectado".</summary>
     public string Status { get; set; } = "nao-detectado";
     public bool IsBios { get; init; }
+    /// <summary>De onde veio: ASUS, NVIDIA ou Intel.</summary>
+    public string Source { get; init; } = "ASUS";
+    /// <summary>Tamanho do download, quando o site informa ("1.04 GB").</summary>
+    public string Size { get; init; } = "";
 }
 
 /// <summary>
-/// Atualizações de drivers e BIOS pela página de suporte da própria ASUS (a mesma fonte do
-/// MyASUS e do G-Helper). O programa só compara e mostra: o download abre no navegador,
-/// pelo link oficial da ASUS, e a instalação é feita pelo instalador do fabricante.
+/// Atualizações de drivers e BIOS. As placas de vídeo vêm do site de quem as fabrica (NVIDIA e
+/// Intel, ver VendorDrivers); o resto e a BIOS, da página de suporte da ASUS (a mesma fonte do
+/// MyASUS e do G-Helper). Só links oficiais por https; a instalação é do instalador do fabricante.
 /// </summary>
 public static class DriverUpdates
 {
@@ -95,6 +99,10 @@ public static class DriverUpdates
             throw new InvalidOperationException($"A ASUS não devolveu drivers para o modelo {model}.");
         var inventory = await Task.Run(BuildInventory, ct);
         foreach (var item in items) Resolve(item, bios, inventory);
+        // Placas de vídeo pelo site da NVIDIA e da Intel; o mesmo driver da lista da ASUS sai dela.
+        var vendor = await VendorDrivers.CheckAsync(inventory, ct);
+        items.RemoveAll(i => VendorDrivers.CoveredBy(i, vendor));
+        items.AddRange(vendor);
         return items.OrderBy(i => i.Status switch { "nova" => 0, "em-dia" => 1, _ => 2 })
                     .ThenBy(i => i.IsBios ? 0 : 1).ThenBy(i => i.Category).ThenBy(i => i.Title).ToList();
     }
@@ -210,10 +218,14 @@ public static class DriverUpdates
         return bestText;
     }
 
-    /// <summary>Abre o link no navegador. Só links da própria ASUS, por https.</summary>
+    /// <summary>Sites oficiais aceitos para baixar (o redirecionamento também tem que terminar num deles).</summary>
+    public static readonly string[] OfficialDomains = { "asus.com", "nvidia.com", "intel.com" };
+
+    /// <summary>Só links dos sites oficiais da ASUS, da NVIDIA e da Intel, por https.</summary>
     public static bool IsOfficialUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
-        && (u.Host.Equals("asus.com", StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith(".asus.com", StringComparison.OrdinalIgnoreCase));
+        && OfficialDomains.Any(d => u.Host.Equals(d, StringComparison.OrdinalIgnoreCase)
+                                    || u.Host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
 
     // -- inventário dos drivers instalados (CfgMgr32, sem WMI) ----------------------------
     public readonly record struct LocalDriver(string MatchId, string Version, bool IsExtension, string Entry);

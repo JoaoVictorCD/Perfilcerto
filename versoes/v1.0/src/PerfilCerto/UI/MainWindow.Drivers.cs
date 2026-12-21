@@ -31,7 +31,7 @@ public partial class MainWindow
     {
         BtnDrivers.IsEnabled = false;
         var (model, bios) = DriverUpdates.Current();
-        DriversStatus.Text = $"Consultando a página de suporte da ASUS para o {model}...";
+        DriversStatus.Text = $"Consultando a NVIDIA, a Intel e a página de suporte da ASUS para o {model}...";
         try
         {
             _drivers = await DriverUpdates.CheckAsync();
@@ -43,8 +43,9 @@ public partial class MainWindow
                 (news == 0 ? "Tudo em dia. " : $"{news} {(news == 1 ? "atualização disponível" : "atualizações disponíveis")}" +
                     (biosNew ? " (a da BIOS é feita à mão). " : ". ")) +
                 $"Modelo {model}, BIOS {bios}. Verificado às {DateTime.Now:HH:mm}." +
-                (hidden > 0 ? $" {hidden} itens da lista da ASUS não foram encontrados neste notebook." : "");
-            Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens da ASUS");
+                (hidden > 0 ? $" {hidden} itens da lista da ASUS não foram encontrados neste notebook." : "") +
+                Sources(_drivers);
+            Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens ({string.Join(", ", _drivers.GroupBy(d => d.Source).Select(g => $"{g.Key} {g.Count()}"))})");
             BtnDriversAll.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
             BtnDriversUpdateAll.Visibility = plan.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             BtnDriversUpdateAll.Content = $"ATUALIZAR TUDO ({plan.Count})";
@@ -60,6 +61,15 @@ public partial class MainWindow
         {
             BtnDrivers.IsEnabled = !_installingDrivers;
         }
+    }
+
+    /// <summary>Diz de onde veio o driver das placas de vídeo (ou que ficou o da ASUS).</summary>
+    private static string Sources(List<DriverItem> items)
+    {
+        var vendors = items.Where(d => d.Source != "ASUS").Select(d => d.Source).Distinct().ToList();
+        return vendors.Count == 0
+            ? " Placas de vídeo: os sites da NVIDIA e da Intel não responderam; ficou a versão da ASUS."
+            : $" Placas de vídeo direto do site da {string.Join(" e da ", vendors)}; o resto, da ASUS.";
     }
 
     private bool _installingDrivers;
@@ -80,10 +90,11 @@ public partial class MainWindow
     private async Task InstallDrivers(List<DriverItem> plan)
     {
         if (plan.Count == 0 || _installingDrivers) return;
-        string list = string.Join("\n", plan.Select((d, i) => $"{i + 1}. {d.Title} ({d.Installed ?? "?"} → {d.Version})"));
+        string list = string.Join("\n", plan.Select((d, i) => $"{i + 1}. {d.Title} ({d.Installed ?? "?"} → {d.Version}, {d.Source}" +
+                                                              (d.Size != "" ? $", {d.Size})" : ")")));
         var answer = MessageBox.Show(this,
             $"Instalar {(plan.Count == 1 ? "este driver" : $"estes {plan.Count} drivers")}, nesta ordem?\n\n{list}\n\n" +
-            "Antes, o PerfilCerto cria um ponto de restauração do Windows. Cada instalador da ASUS abre na tela: " +
+            "Antes, o PerfilCerto cria um ponto de restauração do Windows. Cada instalador (da ASUS, NVIDIA ou Intel) abre na tela: " +
             "siga até o fim e o próximo começa sozinho. Deixe o notebook na tomada. A BIOS não entra.",
             "PerfilCerto - drivers", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
@@ -172,19 +183,20 @@ public partial class MainWindow
             DriverRows.Children.Add(DriverRow(d));
     }
 
-    private static readonly double[] DriverWidths = { 2.6, 1.0, 1.0, 0.9, 1.0 };
+    private static readonly double[] DriverWidths = { 2.4, 0.7, 1.0, 1.0, 0.9, 1.0 };
 
     private Border DriverRow(DriverItem? d)
     {
         string[] texts = d is null
-            ? new[] { "ITEM", "DISPONÍVEL", "INSTALADO", "DATA", "SITUAÇÃO" }
-            : new[] { d.Title, d.Version, d.Installed ?? "—", d.Date,
+            ? new[] { "ITEM", "FONTE", "DISPONÍVEL", "INSTALADO", "DATA", "SITUAÇÃO" }
+            : new[] { d.Title, d.Source, d.Version, d.Installed ?? "—", d.Date,
                       d.Status switch { "nova" => "NOVA VERSÃO", "em-dia" => "EM DIA", _ => "NÃO DETECTADO" } };
         string status = d?.Status switch { "nova" => "Warn", "em-dia" => "Ok", _ => "Faint" };
         var cells = new List<Table.Cell>();
         for (int i = 0; i < texts.Length; i++)
-            cells.Add(new Table.Cell(texts[i], DriverWidths[i], i == 4 ? status : i == 0 ? "Text" : "Dim", Mono: i != 0,
-                                     Tip: d is not null && i == 0 ? $"{d.Category}: {d.Title}" : null));
+            cells.Add(new Table.Cell(texts[i], DriverWidths[i], i == 5 ? status : i == 0 ? "Text" : "Dim", Mono: i > 1,
+                                     Tip: d is not null && i == 0
+                                         ? $"{d.Category}: {d.Title}" + (d.Size != "" ? $" ({d.Size})" : "") + $"\n{d.Url}" : null));
         Button? action = null;
         if (d is { Status: "nova" } && DriverUpdates.IsOfficialUrl(d.Url))
         {

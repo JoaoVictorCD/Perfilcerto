@@ -15,7 +15,7 @@ using PerfilCerto.Hardware;
 namespace PerfilCerto.Core;
 
 /// <summary>
-/// Instala os drivers novos da ASUS, um de cada vez, na ordem recomendada (chipset primeiro,
+/// Instala os drivers novos (da ASUS, NVIDIA ou Intel), um de cada vez, na ordem recomendada (chipset primeiro,
 /// utilitários por último). Baixa o pacote oficial, extrai e roda o instalador do próprio
 /// fabricante, esperando ele (e o que ele abrir) terminar antes de ir para o próximo.
 /// Pacotes que são só driver (arquivos .inf) vão pelo pnputil do Windows. A BIOS nunca entra.
@@ -31,7 +31,7 @@ public static class DriverInstaller
         if (t.Contains("chipset")) return 0;
         if (t.Contains("management engine") || t.Contains("serial io") || t.Contains("dynamic tuning")
             || t.Contains("gna") || t.Contains("rapid storage") || t.Contains("storage")) return 1;
-        if (t.Contains("graphic") || t.Contains("vga")) return 2;
+        if (t.Contains("graphic") || t.Contains("vga") || t.Contains("placa de vídeo")) return 2;
         if (t.Contains("audio")) return 3;
         if (t.Contains("network") || t.Contains("lan") || t.Contains("wireless") || t.Contains("wlan")
             || t.Contains("bluetooth")) return 4;
@@ -70,7 +70,7 @@ public static class DriverInstaller
     {
         if (!TestedModel.WritesAllowed) throw new InvalidOperationException(TestedModel.BlockedText);
         if (d.IsBios) throw new InvalidOperationException("A BIOS é atualizada à mão.");
-        if (!DriverUpdates.IsOfficialUrl(d.Url)) throw new InvalidOperationException("Link fora do site da ASUS.");
+        if (!DriverUpdates.IsOfficialUrl(d.Url)) throw new InvalidOperationException("Link fora dos sites oficiais (ASUS, NVIDIA, Intel).");
         string dir = Path.Combine(Paths.DataDir, "drivers", Safe($"{d.Title}_{d.Version}"));
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         Directory.CreateDirectory(dir);
@@ -89,7 +89,7 @@ public static class DriverInstaller
         }
         var (exe, args, kind) = FindInstaller(root, file);
         if (exe is null) throw new InvalidOperationException("O pacote não tem instalador nem arquivos de driver (.inf).");
-        status(kind == "pnputil" ? "instalando o driver pelo Windows" : "instalando: siga o instalador da ASUS na tela");
+        status(kind == "pnputil" ? "instalando o driver pelo Windows" : $"instalando: siga o instalador da {d.Source} na tela");
         Log.Info($"Drivers: instalando {d.Title} {d.Version} ({kind}: {Path.GetFileName(exe)} {args})");
         int code = await Task.Run(() => RunAndWait(exe, args, Path.GetDirectoryName(exe)!), ct);
         bool reboot = code is 3010 or 1641;
@@ -111,9 +111,9 @@ public static class DriverInstaller
     {
         using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
-        // O redirecionamento também precisa terminar num servidor da ASUS.
+        // O redirecionamento também precisa terminar num servidor oficial.
         if (resp.RequestMessage?.RequestUri is Uri final && !DriverUpdates.IsOfficialUrl(final.ToString()))
-            throw new InvalidOperationException($"O download foi redirecionado para fora da ASUS ({final.Host}).");
+            throw new InvalidOperationException($"O download foi redirecionado para fora dos sites oficiais ({final.Host}).");
         long total = resp.Content.Headers.ContentLength ?? 0;
         await using var input = await resp.Content.ReadAsStreamAsync(ct);
         await using var output = File.Create(file);
