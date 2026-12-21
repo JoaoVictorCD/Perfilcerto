@@ -68,7 +68,9 @@ public partial class MainWindow : Window
         };
         StateChanged += (_, _) =>
         {
-            if (WindowState == WindowState.Minimized) Hide();   // minimizar = ir para o ícone
+            // Minimizar = ir para o ícone. Com a barra do Mac aberta, fica minimizada no dock, como no macOS
+            // (escondida, ela sumia do dock e só voltava pelo ícone).
+            if (WindowState == WindowState.Minimized && !MacShellHost.IsRunning) Hide();
         };
         RefreshProfiles();
         RefreshUpdate();
