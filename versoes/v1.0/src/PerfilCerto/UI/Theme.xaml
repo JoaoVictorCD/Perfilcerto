@@ -36,8 +36,8 @@
     <Thickness x:Key="NavBar">3,0,0,0</Thickness>
     <Thickness x:Key="NavMargin">0</Thickness>
     <Thickness x:Key="SegMargin">0</Thickness>
-    <FontFamily x:Key="Sans">Bahnschrift, Segoe UI</FontFamily>
-    <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+    <FontFamily x:Key="Sans">Segoe UI</FontFamily>
+    <FontFamily x:Key="Mono">Consolas</FontFamily>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
     <Style x:Key="PanelBox" TargetType="Border">

@@ -24,7 +24,10 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         public bool Rounded => PanelRadius > 0;
     }
 
-    private const string WindowsMono = "Cascadia Mono, Consolas";
+    // Só fontes fixas (não variáveis): o WPF falha com fontes variáveis (Cascadia Mono, Bahnschrift,
+    // Segoe UI Variable) quando o Windows as atualiza; o texto deixava de ser desenhado e a janela parava.
+    private const string WindowsSans = "Segoe UI";
+    private const string WindowsMono = "Consolas";
 
     public static readonly Look[] Looks =
     {
@@ -34,7 +37,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["Text"] = "#E8E5D6", ["Dim"] = "#A7A895", ["Faint"] = "#8F907F", ["Disabled"] = "#5F6355", ["Accent"] = "#5AB8CB",
             ["OnAccent"] = "#0F110D", ["Ok"] = "#9CC46A", ["Warn"] = "#D9973A", ["Bad"] = "#DE6D4A", ["Hover"] = "#1E221A",
             ["NavOn"] = "#1B2019",
-        }, 10, 6, "Bahnschrift, Segoe UI", WindowsMono),
+        }, 10, 6, WindowsSans, WindowsMono),
         new("terminal", "Terminal", false, new Dictionary<string, string>
         {
             ["Bg"] = "#070907", ["Panel"] = "#0C100C", ["Panel2"] = "#0A0D0A", ["Line"] = "#1F2A1F", ["Line2"] = "#2E3D2E",
@@ -48,7 +51,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["Text"] = "#1D1F1B", ["Dim"] = "#55584D", ["Faint"] = "#5F6257", ["Disabled"] = "#A3A395", ["Accent"] = "#2F5BD3",
             ["OnAccent"] = "#FFFFFF", ["Ok"] = "#286A32", ["Warn"] = "#8A520E", ["Bad"] = "#B03A22", ["Hover"] = "#EBE8DE",
             ["NavOn"] = "#E8E6DD",
-        }, 14, 8, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+        }, 14, 8, WindowsSans, WindowsMono),
         // Vidro: inspirado no macOS. Cabeçalho e abas um tom abaixo do conteúdo, aba escolhida em pílula
         // azul com texto branco, opções como pílula branca num trilho cinza.
         new("vidro", "Vidro claro", true, new Dictionary<string, string>
@@ -58,7 +61,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["OnAccent"] = "#FFFFFF", ["Ok"] = "#1F7A34", ["Warn"] = "#9A5B00", ["Bad"] = "#C4281C", ["Hover"] = "#EBEBF0",
             ["NavOn"] = "#0066CC", ["NavOnText"] = "#FFFFFF", ["Side"] = "#E8E8ED",
             ["SegTrack"] = "#E3E3E8", ["SegLine"] = "#E3E3E8", ["AccentSoft"] = "#FFFFFF",
-        }, 12, 7, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+        }, 12, 7, WindowsSans, WindowsMono),
         new("vidro-escuro", "Vidro escuro", false, new Dictionary<string, string>
         {
             ["Bg"] = "#1E1E20", ["Panel"] = "#2A2A2D", ["Panel2"] = "#242427", ["Line"] = "#3A3A3D", ["Line2"] = "#4A4A4E",
@@ -66,7 +69,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["OnAccent"] = "#06121F", ["Ok"] = "#4CD07A", ["Warn"] = "#FFB340", ["Bad"] = "#FF6961", ["Hover"] = "#323236",
             ["NavOn"] = "#409CFF", ["NavOnText"] = "#06121F", ["Side"] = "#252528",
             ["SegTrack"] = "#3A3A3D", ["SegLine"] = "#3A3A3D", ["AccentSoft"] = "#636366",
-        }, 12, 7, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+        }, 12, 7, WindowsSans, WindowsMono),
     };
 
     /// <summary>Cores que só alguns visuais trocam; os outros usam estas, tiradas da paleta.</summary>
@@ -138,6 +141,24 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
 
     /// <summary>Tamanho do texto: a janela inteira em escala (o layout acompanha).</summary>
     public double Scale => LargeText ? 1.15 : 1.0;
+
+    /// <summary>
+    /// Rede de segurança: se ainda assim o Windows não abrir o arquivo de uma fonte (a janela não
+    /// consegue desenhar o texto), troca as duas por Arial e Courier New, que vêm em todo Windows.
+    /// false = já tinha trocado.
+    /// </summary>
+    public static bool UseFallbackFonts(ResourceDictionary res)
+    {
+        if (res["Sans"] is FontFamily f && f.Source == "Arial") return false;
+        res["Sans"] = new FontFamily("Arial");
+        res["Mono"] = new FontFamily("Courier New");
+        return true;
+    }
+
+    /// <summary>O erro é o WPF sem conseguir abrir o arquivo de uma fonte?</summary>
+    public static bool IsFontFailure(Exception ex) =>
+        ex is System.IO.FileNotFoundException or System.IO.FileFormatException or UnauthorizedAccessException
+        && (ex.StackTrace?.Contains("GlyphTypeface", StringComparison.Ordinal) ?? false);
 
     /// <summary>Barra de título do Windows na cor do tema (Windows 10 20H1+ e 11).</summary>
     public void ApplyTitleBar(Window window)

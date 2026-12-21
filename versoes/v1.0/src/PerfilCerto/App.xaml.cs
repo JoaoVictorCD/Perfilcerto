@@ -49,8 +49,13 @@ public partial class App : Application
         Appearance.Load().Apply(Resources);          // visual escolhido em Ajustes, antes da janela abrir
         DispatcherUnhandledException += (_, ev) =>
         {
-            Log.Error("Erro não tratado na janela", ev.Exception);
             ev.Handled = true;                     // registra e segue: um erro na tela não derruba o programa
+            if (Appearance.IsFontFailure(ev.Exception) && Appearance.UseFallbackFonts(Resources))
+            {
+                Log.Info($"O Windows não abriu uma fonte ({ev.Exception.Message}); a janela passou a usar Arial e Courier New");
+                return;
+            }
+            LogWindowError(ev.Exception);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
             Log.Error("Erro fatal", ev.ExceptionObject as Exception);
@@ -136,6 +141,27 @@ public partial class App : Application
             await CheckForUpdates();
             updates.Start();
         }));
+    }
+
+    // O mesmo erro de desenho se repete a cada quadro: registra o primeiro e conta os outros.
+    private string? _lastWindowError;
+    private DateTime _lastWindowErrorAt;
+    private int _windowErrorRepeats;
+
+    private void LogWindowError(Exception ex)
+    {
+        string key = ex.GetType().Name + ex.Message;
+        var now = DateTime.UtcNow;
+        if (key == _lastWindowError && now - _lastWindowErrorAt < TimeSpan.FromSeconds(30))
+        {
+            _windowErrorRepeats++;
+            return;
+        }
+        if (_windowErrorRepeats > 0) Log.Info($"O erro anterior na janela se repetiu {_windowErrorRepeats} vezes");
+        _lastWindowError = key;
+        _lastWindowErrorAt = now;
+        _windowErrorRepeats = 0;
+        Log.Error("Erro não tratado na janela", ex);
     }
 
     /// <summary>O aviso "mostre a janela" para uma segunda abertura. A cópia com administrador que acabou de
