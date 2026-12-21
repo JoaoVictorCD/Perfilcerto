@@ -37,7 +37,7 @@ namespace MacShell
 
         // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
         // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public HwndSource Host, Conteudo; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public HwndSource Host, Conteudo; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd, Pai, Interna; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
@@ -95,6 +95,8 @@ namespace MacShell
             if (modo == "gdi") return CriarGdi(t);
             if (modo == "direto" || modo == "direto-sw") return CriarDireto(t, modo == "direto-sw");
             if (modo == "transparente") return CriarDireto(t, false, true);
+            if (modo == "forma" || modo == "forma-sw") return CriarForma(t, modo == "forma-sw");
+            if (modo == "worker") return CriarWorker(t);
             return CriarFilha(t, modo == "filha-sw");
         }
 
@@ -127,6 +129,76 @@ namespace MacShell
                 else SetLayeredWindowAttributes(hwnd, 0, 255, 2);
             }
             return IntPtr.Zero;
+        }
+
+        Window JanelaDoVideo(MediaElement a, MediaElement b)
+        {
+            b.Opacity = 0;
+            var grade = new Grid { Background = Brushes.Black };
+            grade.Children.Add(b);
+            grade.Children.Add(a);
+            return new Window
+            {
+                WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
+                Background = Brushes.Black, Content = grade, Title = "MacShell Papel Animado",
+                Left = -32000, Top = -32000, Width = 16, Height = 16,
+            };
+        }
+
+        void Iniciar(Tela1 item)
+        {
+            item.A.MediaEnded += (s, e) => Trocar(item);
+            item.B.MediaEnded += (s, e) => Trocar(item);
+            Posicionar(item);
+            item.A.Play();
+            item.B.Play(); item.B.Pause(); item.B.Position = TimeSpan.Zero;
+        }
+
+        static void VirarFilha(IntPtr filho, IntPtr dono)
+        {
+            long ex = (long)GetLong(filho, GWL_EXSTYLE);
+            SetLong(filho, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
+            SetParent(filho, dono);
+            long estilo = (long)GetLong(filho, GWL_STYLE);
+            SetLong(filho, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
+        }
+
+        // Moldura WinForms em camadas (a única coisa que o Progman do 24H2+ mostrou) com o WPF dentro, como filha comum
+        Tela1 CriarForma(Tela t, bool software)
+        {
+            var f = new System.Windows.Forms.Form
+            {
+                FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, ShowInTaskbar = false,
+                StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-32000, -32000),
+                BackColor = System.Drawing.Color.Black,
+            };
+            f.Show();
+            Anexar(f.Handle);
+            var a = Tocador(); var b = Tocador();
+            var w = JanelaDoVideo(a, b);
+            w.Show();
+            var hw = new WindowInteropHelper(w).Handle;
+            if (software) HwndSource.FromHwnd(hw).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+            VirarFilha(hw, f.Handle);
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Janela = w, Hwnd = f.Handle, Interna = hw, A = a, B = b, Ativo = a };
+            Iniciar(item);
+            return item;
+        }
+
+        // Dentro do WorkerW (filho do Progman no 24H2+), como filha comum, sem camadas
+        Tela1 CriarWorker(Tela t)
+        {
+            IntPtr worker = IntPtr.Zero;
+            for (IntPtr h = Native.GetWindow(pai, 5); h != IntPtr.Zero; h = Native.GetWindow(h, 2))
+                if (Classe(h) == "WorkerW") worker = h;
+            var a = Tocador(); var b = Tocador();
+            var w = JanelaDoVideo(a, b);
+            w.Show();
+            var hw = new WindowInteropHelper(w).Handle;
+            VirarFilha(hw, worker != IntPtr.Zero ? worker : pai);
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, Hwnd = hw, Pai = worker, A = a, B = b, Ativo = a };
+            Iniciar(item);
+            return item;
         }
 
         Tela1 CriarGdi(Tela t)
@@ -243,9 +315,12 @@ namespace MacShell
         void Posicionar(Tela1 t)
         {
             var r = t.Area;
-            MapWindowPoints(IntPtr.Zero, pai, ref r, 2);
+            IntPtr dono = t.Pai != IntPtr.Zero ? t.Pai : pai;
+            MapWindowPoints(IntPtr.Zero, dono, ref r, 2);
             // 24H2+: logo abaixo da camada dos ícones; clássico: no topo do WorkerW
-            IntPtr depois = layoutNovo && defView != IntPtr.Zero ? defView : IntPtr.Zero;
+            IntPtr depois = t.Pai == IntPtr.Zero && layoutNovo && defView != IntPtr.Zero ? defView : IntPtr.Zero;
+            if (t.Interna != IntPtr.Zero)
+                Native.SetWindowPos(t.Interna, IntPtr.Zero, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | 0x0004);
             Native.SetWindowPos(t.Hwnd, depois, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             if (t.Conteudo != null)
                 Native.SetWindowPos(t.Conteudo.Handle, IntPtr.Zero, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | 0x0004);
