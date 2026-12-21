@@ -243,7 +243,6 @@ namespace MacShell
         public int TamanhoIconeMaximizado = 32;
         public string PapelAnimado = "";            // vídeo em loop atrás dos ícones (vazio: desligado)
         public bool PapelAnimadoPausaNaBateria = true;
-        public string PapelAnimadoModo = "";
 
         public static string Arquivo { get { return Path.Combine(Programa.Pasta, "config.txt"); } }
 
@@ -300,7 +299,6 @@ namespace MacShell
                     else if (k == "logo_monocromatico") c.LogoMonocromatico = sim;
                     else if (k == "papel_animado") c.PapelAnimado = bruto;
                     else if (k == "papel_animado_bateria") c.PapelAnimadoPausaNaBateria = v != "tocar";
-                    else if (k == "papel_animado_modo") c.PapelAnimadoModo = v;
                     else if (k == "tamanho_icone_maximizado")
                     {
                         int n;
@@ -1094,7 +1092,7 @@ namespace MacShell
             {
                 try
                 {
-                    papelAnimado = new PapelAnimado(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria, cfg.PapelAnimadoModo);
+                    papelAnimado = new PapelAnimado(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);
                     papelAnimado.Iniciar();
                 }
                 catch (Exception ex) { Programa.Log("Papel animado: " + ex); papelAnimado = null; }
