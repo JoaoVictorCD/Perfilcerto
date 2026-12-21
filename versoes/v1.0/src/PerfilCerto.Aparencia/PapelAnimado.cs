@@ -94,17 +94,19 @@ namespace MacShell
         {
             if (modo == "gdi") return CriarGdi(t);
             if (modo == "direto" || modo == "direto-sw") return CriarDireto(t, modo == "direto-sw");
+            if (modo == "transparente") return CriarDireto(t, false, true);
             return CriarFilha(t, modo == "filha-sw");
         }
 
         // Prepara uma janela de topo para virar filha da área de trabalho (em camadas no 24H2+)
-        void Anexar(IntPtr hwnd)
+        void Anexar(IntPtr hwnd, bool camadasDoWpf = false)
         {
             long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
             ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
             if (layoutNovo) ex |= WS_EX_LAYERED;
             SetLong(hwnd, GWL_EXSTYLE, (IntPtr)ex);
-            if (layoutNovo) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // opacidade total, antes de virar filha
+            // Com AllowsTransparency o próprio WPF já é janela em camadas (UpdateLayeredWindow): não mexer
+            if (layoutNovo && !camadasDoWpf) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // opacidade total, antes de virar filha
             SetParent(hwnd, pai);
             long estilo = (long)GetLong(hwnd, GWL_STYLE);
             SetLong(hwnd, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
@@ -126,7 +128,7 @@ namespace MacShell
             return item;
         }
 
-        Tela1 CriarDireto(Tela t, bool software)
+        Tela1 CriarDireto(Tela t, bool software, bool transparente = false)
         {
             var a = Tocador();
             var b = Tocador();
@@ -138,12 +140,12 @@ namespace MacShell
             {
                 WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
                 Background = Brushes.Black, Content = grade, Title = "MacShell Papel Animado",
-                Left = -32000, Top = -32000, Width = 16, Height = 16,
+                Left = -32000, Top = -32000, Width = 16, Height = 16, AllowsTransparency = transparente,
             };
             w.Show();
             var hwnd = new WindowInteropHelper(w).Handle;
             if (software) HwndSource.FromHwnd(hwnd).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
-            Anexar(hwnd);
+            Anexar(hwnd, transparente);
             var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
             a.MediaEnded += (s, e) => Trocar(item);
             b.MediaEnded += (s, e) => Trocar(item);
