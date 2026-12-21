@@ -168,6 +168,33 @@
     </Style>
 
     <!-- Grupo de opções emendadas (as chaves Seg ficam dentro) -->
+    <!-- Miniatura da galeria de papéis de parede: borda clara ao passar o mouse, de destaque na atual -->
+    <Style x:Key="ThumbButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent" Background="{DynamicResource Panel2}"
+                            CornerRadius="{DynamicResource BtnRadius}" Padding="0">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Line2}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="atual">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="SegGroup" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SegTrack}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SegLine}" />

@@ -472,6 +472,14 @@
                                     <StackPanel x:Name="MacShellOptionRows" />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
                                                Text="Cada mudança grava no config.txt e reabre a barra (leva uns 3 segundos). Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps." />
+                                    <TextBlock Style="{StaticResource Label}" Text="GALERIA" Margin="0,18,0,6" />
+                                    <TextBlock x:Name="GalleryFolder" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Style="{StaticResource Btn}" Content="ESCOLHER PASTA..." Click="GalleryFolder_Click" />
+                                        <Button Style="{StaticResource Btn}" Content="ATUALIZAR" Margin="10,0,0,0" Click="GalleryRefresh_Click" />
+                                    </StackPanel>
+                                    <WrapPanel x:Name="GalleryItems" Margin="0,12,-12,0" />
+                                    <TextBlock x:Name="GalleryStatus" Style="{StaticResource Note}" />
                                     <TextBlock Style="{StaticResource Label}" Text="PAPEL DE PAREDE" Margin="0,18,0,6" />
                                     <TextBlock x:Name="WallpaperState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

@@ -231,7 +231,7 @@ public partial class MainWindow
         _macShellBusy = true;
         ShowWallpaper("Aplicando...");
         string message;
-        try { message = await Wallpaper.ApplyAsync(dialog.FileName) ?? "Pronto."; }
+        try { message = await ApplyImageWallpaper(dialog.FileName); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Papel de parede", ex);

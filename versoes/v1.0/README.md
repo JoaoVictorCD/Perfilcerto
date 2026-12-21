@@ -144,6 +144,9 @@ instância única, para não brigarem pelo hardware).
   loop, sem som, atrás dos ícones de todas as telas (desenhado pelo MacShell,
   `PapelAnimado.cs`); fica parado com tela cheia, janela maximizada na frente,
   perfil Economia, testes do PerfilCerto e, se escolhido, na bateria.
+  Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
+  ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
+  (imagem: área de trabalho e tela de bloqueio; vídeo: papel animado).
 - Ajustes do Windows (Ajustes): os que o instalador do MacShell fazia, um por
   um, com aplicar e desfazer (tema escuro, transparência, barra do Windows
   oculta, tela de bloqueio direto na senha e sem notícias, agendamento de GPU,

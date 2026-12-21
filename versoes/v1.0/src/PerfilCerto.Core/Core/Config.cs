@@ -107,6 +107,20 @@ public sealed class Config
         set => Root["fonte"] = value;
     }
 
+    /// <summary>A pasta que a galeria de papéis de parede mostra (Ajustes).</summary>
+    public string? WallpaperFolder
+    {
+        get { try { return Root["pasta_papeis"]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
+        set => Root["pasta_papeis"] = value;
+    }
+
+    /// <summary>De onde veio a imagem de papel de parede em uso (para a galeria marcar a atual).</summary>
+    public string? WallpaperSource
+    {
+        get { try { return Root["papel_origem"]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
+        set => Root["papel_origem"] = value;
+    }
+
     /// <summary>A aparência do Mac (MacShell) roda pelo PerfilCerto, que a abre junto com ele.</summary>
     public bool MacShell
     {
