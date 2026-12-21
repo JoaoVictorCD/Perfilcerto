@@ -28,7 +28,49 @@ public static class MacShellSettings
         new("esconder_barra_windows", "Esconder a barra de tarefas do Windows", "sim", YesNo),
         new("encolher_dock_maximizado", "Encolher o dock com janela maximizada", "sim", YesNo),
         new("esconder_dock_maximizado", "Esconder o dock com janela maximizada", "sim", YesNo),
+        new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "PAUSAR"), ("tocar", "TOCAR") }),
     };
+
+    /// <summary>A chave do vídeo do papel de parede animado (caminho; vazio = desligado).</summary>
+    public const string VideoKey = "papel_animado";
+
+    public static readonly string[] VideoExtensions = { ".mp4", ".m4v", ".mov", ".wmv" };
+
+    /// <summary>O vídeo configurado, ou null.</summary>
+    public static string? Video(string? file = null)
+    {
+        file ??= File;
+        if (!System.IO.File.Exists(file)) return null;
+        foreach (string raw in System.IO.File.ReadAllLines(file))
+        {
+            string line = raw.Trim();
+            int eq = line.IndexOf('=');
+            if (line.StartsWith('#') || eq < 0 || !line[..eq].Trim().Equals(VideoKey, StringComparison.OrdinalIgnoreCase)) continue;
+            string v = line[(eq + 1)..].Trim();
+            return v.Length == 0 ? null : v;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Copia o vídeo para a pasta do MacShell (fora do OneDrive, sempre no disco) e o configura; null desliga.
+    /// Devolve o caminho usado.
+    /// </summary>
+    public static string? SetVideo(string? source, string? file = null)
+    {
+        string? path = null;
+        if (source is not null)
+        {
+            if (!VideoExtensions.Contains(Path.GetExtension(source).ToLowerInvariant()))
+                throw new ArgumentException("Escolha um vídeo MP4, M4V, MOV ou WMV.");
+            string folder = Directory.CreateDirectory(Path.Combine(MacShellHost.DataFolder, "papeis-animados")).FullName;
+            path = Path.Combine(folder, Path.GetFileName(source));
+            if (!Path.GetFullPath(source).Equals(path, StringComparison.OrdinalIgnoreCase))
+                System.IO.File.Copy(source, path, overwrite: true);
+        }
+        SetLine(VideoKey, path ?? "", "Papel de parede animado: vídeo em loop atrás dos ícones (vazio: desligado)", file);
+        return path;
+    }
 
     public static string File => Path.Combine(MacShellHost.DataFolder, "config.txt");
 
@@ -57,6 +99,11 @@ public static class MacShellSettings
     {
         var option = Options.FirstOrDefault(o => o.Key == key) ?? throw new ArgumentException($"opção desconhecida: {key}");
         if (!option.Choices.Any(c => c.Value == value)) throw new ArgumentException($"valor inválido para {key}: {value}");
+        SetLine(key, value, option.Label, file);
+    }
+
+    private static void SetLine(string key, string value, string label, string? file)
+    {
         file ??= File;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var lines = System.IO.File.Exists(file) ? System.IO.File.ReadAllLines(file).ToList() : new List<string> { "# Configuracoes do MacShell" };
@@ -70,7 +117,7 @@ public static class MacShellSettings
         else
         {
             lines.Add("");
-            lines.Add($"# {option.Label} (pelo PerfilCerto)");
+            lines.Add($"# {label} (pelo PerfilCerto)");
             lines.Add($"{key}={value}");
         }
         System.IO.File.WriteAllText(file, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(true));

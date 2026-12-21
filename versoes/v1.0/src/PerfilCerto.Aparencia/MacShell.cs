@@ -241,6 +241,8 @@ namespace MacShell
         public bool EsconderDockMaximizado = true;
         public bool LogoMonocromatico = true;
         public int TamanhoIconeMaximizado = 32;
+        public string PapelAnimado = "";            // vídeo em loop atrás dos ícones (vazio: desligado)
+        public bool PapelAnimadoPausaNaBateria = true;
 
         public static string Arquivo { get { return Path.Combine(Programa.Pasta, "config.txt"); } }
 
@@ -277,7 +279,8 @@ namespace MacShell
                     int i = l.IndexOf('=');
                     if (i < 0) continue;
                     string k = l.Substring(0, i).Trim().ToLowerInvariant();
-                    string v = l.Substring(i + 1).Trim().ToLowerInvariant();
+                    string bruto = l.Substring(i + 1).Trim();
+                    string v = bruto.ToLowerInvariant();
                     bool sim = v == "sim" || v == "s" || v == "true" || v == "1";
                     if (k == "tema") c.Escuro = v != "claro";
                     else if (k == "animacoes") c.Animacoes = sim;
@@ -294,6 +297,8 @@ namespace MacShell
                     else if (k == "encolher_dock_maximizado") c.EncolherDockMaximizado = sim;
                     else if (k == "esconder_dock_maximizado") c.EsconderDockMaximizado = sim;
                     else if (k == "logo_monocromatico") c.LogoMonocromatico = sim;
+                    else if (k == "papel_animado") c.PapelAnimado = bruto;
+                    else if (k == "papel_animado_bateria") c.PapelAnimadoPausaNaBateria = v != "tocar";
                     else if (k == "tamanho_icone_maximizado")
                     {
                         int n;
@@ -1048,6 +1053,7 @@ namespace MacShell
         Busca busca;
         DispatcherTimer timerTela, timerRelogio, timerApps, timerBandeja, timerWidgets;
         bool emTelaCheia, limpo, barraWinEscondida, modoSobreposto;
+        PapelAnimado papelAnimado;
         int estadoBarraOriginal = -1;
         Native.WinEventProc procEvento;
         IntPtr ganchoEvento;
@@ -1082,6 +1088,15 @@ namespace MacShell
             }
             modoSobreposto = barras.Any(x => x.Sobreposta);
             CanalPerfilCerto.Iniciar(); // usa o que o PerfilCerto ja mede, quando ele estiver aberto
+            if (!string.IsNullOrWhiteSpace(cfg.PapelAnimado))
+            {
+                try
+                {
+                    papelAnimado = new PapelAnimado(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);
+                    papelAnimado.Iniciar();
+                }
+                catch (Exception ex) { Programa.Log("Papel animado: " + ex); papelAnimado = null; }
+            }
             if (cfg.Widgets)
             {
                 try
@@ -1118,6 +1133,7 @@ namespace MacShell
                 VerificarMaximizado();
                 foreach (var d in docks) if (d.Monitor != monitorCheio) d.GarantirReserva();
                 if (barraWinEscondida) ReesconderBarraWindows();
+                if (papelAnimado != null) papelAnimado.Atualizar(emTelaCheia ? monitorCheio : IntPtr.Zero);
             });
             timerRelogio = CriarTimer(2000, () => { foreach (var b in barras) if (b.Monitor != monitorCheio) b.AtualizarRelogio(); });
             timerApps = CriarTimer(1500, AtualizarDocks);
@@ -1283,6 +1299,7 @@ namespace MacShell
             }
             try { if (busca != null) busca.Desregistrar(); } catch { }
             try { if (widgets != null) widgets.Fechar(); } catch { }
+            try { if (papelAnimado != null) papelAnimado.Parar(); } catch { }
             try { if (teclaWindows != null) teclaWindows.Parar(); } catch { }
             try { if (barraWinEscondida || estadoBarraOriginal >= 0) RestaurarBarraWindows(true); } catch { }
             Vigia.MarcarSaidaLimpa();

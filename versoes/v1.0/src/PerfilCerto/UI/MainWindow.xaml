@@ -479,6 +479,15 @@
                                         <Button x:Name="BtnWallpaperBack" Style="{StaticResource Btn}" Content="VOLTAR AO ANTERIOR" Margin="10,0,0,0" Click="WallpaperBack_Click" />
                                     </StackPanel>
                                     <TextBlock x:Name="WallpaperStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                    <TextBlock Style="{StaticResource Label}" Text="PAPEL DE PAREDE ANIMADO" Margin="0,18,0,6" />
+                                    <TextBlock x:Name="VideoWallState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button x:Name="BtnVideoWall" Style="{StaticResource Btn}" Content="ESCOLHER VÍDEO..." Click="VideoWall_Click" />
+                                        <Button x:Name="BtnVideoWallOff" Style="{StaticResource Btn}" Content="DESLIGAR" Margin="10,0,0,0" Click="VideoWallOff_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="VideoWallStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                                               Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada na frente, no perfil Economia, durante os testes do PerfilCerto e, se escolhido acima, na bateria. O vídeo é copiado para a pasta do MacShell." />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
                                                Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
                                 </StackPanel>

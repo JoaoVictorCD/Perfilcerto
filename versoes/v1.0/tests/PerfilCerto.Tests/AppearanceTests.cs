@@ -103,4 +103,22 @@ public class AppearanceTests
         }
         finally { File.Delete(file); }
     }
+
+    [Fact]
+    public void VideoWallpaperIsReadAndTurnedOff()
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"macshell-{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllText(file, "tema=escuro\r\npapel_animado=C:\\Users\\Eu\\Videos\\Lago da Lua.mp4\r\n");
+            Assert.Equal(@"C:\Users\Eu\Videos\Lago da Lua.mp4", MacShellSettings.Video(file));   // caixa e espaços mantidos
+            Assert.Null(MacShellSettings.SetVideo(null, file));
+            Assert.Null(MacShellSettings.Video(file));
+            Assert.Contains("papel_animado=", File.ReadAllLines(file));
+            Assert.Equal("pausar", MacShellSettings.Read(file)["papel_animado_bateria"]);
+            Assert.Throws<ArgumentException>(() => MacShellSettings.SetVideo(@"C:\video.avi", file));
+        }
+        finally { File.Delete(file); }
+    }
 }
+

@@ -140,6 +140,7 @@ public partial class MainWindow
         MacShellStatus.Text = message ?? "";
         ShowMacShellOptions();
         ShowWallpaper();
+        ShowVideoWallpaper();
     }
 
     // -- opções do config.txt do MacShell ------------------------------------------------
@@ -253,6 +254,60 @@ public partial class MainWindow
         }
         _macShellBusy = false;
         ShowWallpaper(message);
+    }
+
+    // -- papel de parede animado (vídeo atrás dos ícones, desenhado pelo MacShell) ------------
+    private void ShowVideoWallpaper(string? message = null)
+    {
+        string? video = MacShellSettings.Video();
+        VideoWallState.Text = video is null
+            ? "Desligado."
+            : $"Tocando: {System.IO.Path.GetFileName(video)}" + (System.IO.File.Exists(video) ? "" : " (o arquivo não existe mais)");
+        BtnVideoWallOff.Visibility = video is null ? Visibility.Collapsed : Visibility.Visible;
+        BtnVideoWall.IsEnabled = BtnVideoWallOff.IsEnabled = !_macShellBusy;
+        if (message is not null) VideoWallStatus.Text = message;
+    }
+
+    private async void VideoWall_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Escolher vídeo para o papel de parede",
+            Filter = "Vídeos|*.mp4;*.m4v;*.mov;*.wmv",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await ChangeVideoWallpaper(dialog.FileName);
+    }
+
+    private async void VideoWallOff_Click(object sender, RoutedEventArgs e) => await ChangeVideoWallpaper(null);
+
+    private async Task ChangeVideoWallpaper(string? source)
+    {
+        string? exe = Environment.ProcessPath;
+        _macShellBusy = true;
+        ShowVideoWallpaper(source is null ? "Desligando..." : "Copiando o vídeo e reabrindo a barra...");
+        string message;
+        try
+        {
+            message = await Task.Run(() =>
+            {
+                string? path = MacShellSettings.SetVideo(source);
+                Log.Info(path is null ? "Aparência: papel de parede animado desligado" : $"Aparência: papel de parede animado {System.IO.Path.GetFileName(path)}");
+                if (!Config.Load().MacShell || exe is null)
+                    return "Gravado no config.txt. Vale quando a barra do MacShell abrir pelo PerfilCerto.";
+                return MacShellHost.Restart(exe) ?? (path is null ? "Desligado." : "Pronto: o vídeo já está atrás dos ícones.");
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Papel de parede animado", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        await Task.Delay(1500);
+        _macShellBusy = false;
+        ShowMacShell();
+        ShowVideoWallpaper(message);
     }
 
     // -- ajustes do Windows (do instalador do MacShell) -------------------------------------
