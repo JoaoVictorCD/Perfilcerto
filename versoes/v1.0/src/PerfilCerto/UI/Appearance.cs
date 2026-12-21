@@ -24,10 +24,16 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         public bool Rounded => PanelRadius > 0;
     }
 
-    // Só fontes fixas (não variáveis): o WPF falha com fontes variáveis (Cascadia Mono, Bahnschrift,
-    // Segoe UI Variable) quando o Windows as atualiza; o texto deixava de ser desenhado e a janela parava.
-    private const string WindowsSans = "Segoe UI";
-    private const string WindowsMono = "Consolas";
+    // As fontes vão dentro do .exe (pasta Fontes): a Cascadia Mono vinha do pacote do Windows Terminal e,
+    // quando a Store o atualizou, mudou de pasta com o programa aberto; o texto deixou de ser desenhado.
+    // Depois de cada fonte vem a JetBrains Mono (que tem ■ ● ▸ ◆ ▲ →) e por fim fontes fixas do Windows.
+    private const string Fallback = ", ./Fontes/#JetBrains Mono, Segoe UI, Segoe UI Symbol";
+    private const string Barlow = "./Fontes/#Barlow" + Fallback;
+    private const string Inter = "./Fontes/#Inter" + Fallback;
+    private const string DmSans = "./Fontes/#DM Sans" + Fallback;
+    private const string JetBrains = "./Fontes/#JetBrains Mono, Consolas, Segoe UI Symbol";
+    private const string PlexMono = "./Fontes/#IBM Plex Mono" + Fallback;
+    private static readonly Uri FontBase = new("pack://application:,,,/");
 
     public static readonly Look[] Looks =
     {
@@ -37,21 +43,21 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["Text"] = "#E8E5D6", ["Dim"] = "#A7A895", ["Faint"] = "#8F907F", ["Disabled"] = "#5F6355", ["Accent"] = "#5AB8CB",
             ["OnAccent"] = "#0F110D", ["Ok"] = "#9CC46A", ["Warn"] = "#D9973A", ["Bad"] = "#DE6D4A", ["Hover"] = "#1E221A",
             ["NavOn"] = "#1B2019",
-        }, 10, 6, WindowsSans, WindowsMono),
+        }, 10, 6, Barlow, JetBrains),
         new("terminal", "Terminal", false, new Dictionary<string, string>
         {
             ["Bg"] = "#070907", ["Panel"] = "#0C100C", ["Panel2"] = "#0A0D0A", ["Line"] = "#1F2A1F", ["Line2"] = "#2E3D2E",
             ["Text"] = "#C8F0C0", ["Dim"] = "#8FB98A", ["Faint"] = "#6C8F67", ["Disabled"] = "#4A5F47", ["Accent"] = "#59E07A",
             ["OnAccent"] = "#041006", ["Ok"] = "#59E07A", ["Warn"] = "#E0B040", ["Bad"] = "#E0604A", ["Hover"] = "#121A12",
             ["NavOn"] = "#0F1A10",
-        }, 0, 0, WindowsMono, WindowsMono),
+        }, 0, 0, JetBrains, JetBrains),
         new("papel", "Papel", true, new Dictionary<string, string>
         {
             ["Bg"] = "#F3F1EA", ["Panel"] = "#FBFAF6", ["Panel2"] = "#ECE9E0", ["Line"] = "#DDD8CA", ["Line2"] = "#C4BEAD",
             ["Text"] = "#1D1F1B", ["Dim"] = "#55584D", ["Faint"] = "#5F6257", ["Disabled"] = "#A3A395", ["Accent"] = "#2F5BD3",
             ["OnAccent"] = "#FFFFFF", ["Ok"] = "#286A32", ["Warn"] = "#8A520E", ["Bad"] = "#B03A22", ["Hover"] = "#EBE8DE",
             ["NavOn"] = "#E8E6DD",
-        }, 14, 8, WindowsSans, WindowsMono),
+        }, 14, 8, DmSans, PlexMono),
         // Vidro: inspirado no macOS. Cabeçalho e abas um tom abaixo do conteúdo, aba escolhida em pílula
         // azul com texto branco, opções como pílula branca num trilho cinza.
         new("vidro", "Vidro claro", true, new Dictionary<string, string>
@@ -61,7 +67,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["OnAccent"] = "#FFFFFF", ["Ok"] = "#1F7A34", ["Warn"] = "#9A5B00", ["Bad"] = "#C4281C", ["Hover"] = "#EBEBF0",
             ["NavOn"] = "#0066CC", ["NavOnText"] = "#FFFFFF", ["Side"] = "#E8E8ED",
             ["SegTrack"] = "#E3E3E8", ["SegLine"] = "#E3E3E8", ["AccentSoft"] = "#FFFFFF",
-        }, 12, 7, WindowsSans, WindowsMono),
+        }, 12, 7, Inter, JetBrains),
         new("vidro-escuro", "Vidro escuro", false, new Dictionary<string, string>
         {
             ["Bg"] = "#1E1E20", ["Panel"] = "#2A2A2D", ["Panel2"] = "#242427", ["Line"] = "#3A3A3D", ["Line2"] = "#4A4A4E",
@@ -69,7 +75,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["OnAccent"] = "#06121F", ["Ok"] = "#4CD07A", ["Warn"] = "#FFB340", ["Bad"] = "#FF6961", ["Hover"] = "#323236",
             ["NavOn"] = "#409CFF", ["NavOnText"] = "#06121F", ["Side"] = "#252528",
             ["SegTrack"] = "#3A3A3D", ["SegLine"] = "#3A3A3D", ["AccentSoft"] = "#636366",
-        }, 12, 7, WindowsSans, WindowsMono),
+        }, 12, 7, Inter, JetBrains),
     };
 
     /// <summary>Cores que só alguns visuais trocam; os outros usam estas, tiradas da paleta.</summary>
@@ -124,8 +130,8 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         // Fundo da opção escolhida num grupo: a cor de destaque bem diluída no painel (ou a do visual).
         res["AccentSoft"] = Brush(look.Colors.TryGetValue("AccentSoft", out var soft) ? soft
             : Blend(look.Colors["Accent"], look.Colors["Panel"], look.Light ? 0.14 : 0.24));
-        res["Sans"] = new FontFamily(look.Sans);
-        res["Mono"] = new FontFamily(look.Mono);
+        res["Sans"] = new FontFamily(FontBase, look.Sans);
+        res["Mono"] = new FontFamily(FontBase, look.Mono);
         res["PanelMargin"] = Compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 0, 14);
         res["HeadMargin"] = Compact ? new Thickness(10, 6, 10, 6) : new Thickness(12, 9, 12, 9);
         res["BtnPadding"] = Compact ? new Thickness(12, 5, 12, 5) : new Thickness(16, 8, 16, 8);

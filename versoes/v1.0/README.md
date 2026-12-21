@@ -96,6 +96,10 @@ instância única, para não brigarem pelo hardware).
   terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e
   Vidro escuro: inspirados no macOS, com a aba escolhida em pílula azul e as
   opções como pílula num trilho cinza), espaçamento compacto e texto maior.
+  As fontes dos visuais (Barlow, Inter, DM Sans, JetBrains Mono e IBM Plex
+  Mono, todas SIL OFL 1.1) vão dentro do .exe, em pesos fixos: nenhuma
+  atualização do Windows ou de outro programa as tira do lugar
+  (`src/PerfilCerto/Fontes`, com as licenças).
 - Iniciar com o Windows (aba Sobre): uma entrada em "Executar" do usuário abre
   esta versão na bandeja e aplica o último perfil.
 - Janela sem administrador: o que exige administrador (BIOS da ASUS, clocks da

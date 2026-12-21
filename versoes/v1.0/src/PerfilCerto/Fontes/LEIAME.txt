@@ -1,0 +1,7 @@
+Fontes dos visuais do PerfilCerto, todas sob a SIL Open Font License 1.1 (OFL-*.txt).
+
+Barlow, Inter, DM Sans e JetBrains Mono: versões de peso fixo (400, 600 e 700) geradas a partir das
+fontes do Google Fonts (github.com/google/fonts) e recortadas para os caracteres que o programa usa.
+Nenhuma delas tem nome reservado.
+
+IBM Plex Mono: arquivos originais, sem modificação (a licença reserva o nome "Plex").
