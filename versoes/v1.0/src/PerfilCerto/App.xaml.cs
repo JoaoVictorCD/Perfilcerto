@@ -106,7 +106,7 @@ public partial class App : Application
         Profiles = new ProfileService(_asus, _gpu);
         Sensors = new SensorMonitor(_asus, _gpu);
         StartStatusFeed();                              // outros programas (MacShell) leem daqui em vez de medir de novo
-        MacShellHost.StartIfEnabled(Environment.ProcessPath, Config.Load().MacShell);   // a aparência do Mac, se ligada
+        MacShellHost.StartWhenFree(Environment.ProcessPath, Config.Load().MacShell);    // a aparência do Mac, se ligada
         Tray = new TrayIcon(this);
         if (!trayOnly)
             ShowMainWindow();

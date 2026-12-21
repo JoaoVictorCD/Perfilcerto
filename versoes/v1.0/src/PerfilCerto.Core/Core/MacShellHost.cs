@@ -68,6 +68,14 @@ public static class MacShellHost
         {
             return false;
         }
+        if (WaitFree(wait)) return true;
+        // Último recurso: a barra do PerfilCerto não respondeu ao pedido. O vigia dela devolve a barra do Windows.
+        KillStuck();
+        return WaitFree(TimeSpan.FromSeconds(4));
+    }
+
+    private static bool WaitFree(TimeSpan wait)
+    {
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed < wait)
         {
@@ -77,8 +85,57 @@ public static class MacShellHost
         return !IsRunning;
     }
 
+    /// <summary>Encerra a barra aberta com --aparencia (nunca o vigia dela, nem o MacShell.exe antigo).</summary>
+    private static void KillStuck()
+    {
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                "SELECT ProcessId, CommandLine FROM Win32_Process WHERE CommandLine LIKE '%" + Arg + "%'");
+            foreach (var o in searcher.Get())
+            {
+                using (o)
+                {
+                    string cmd = o["CommandLine"] as string ?? "";
+                    int pid = Convert.ToInt32(o["ProcessId"]);
+                    if (cmd.Contains("--vigia", StringComparison.Ordinal) || pid == Environment.ProcessId) continue;
+                    try
+                    {
+                        using var p = Process.GetProcessById(pid);
+                        p.Kill();
+                        p.WaitForExit(3000);
+                        Log.Info($"Aparência: a barra (processo {pid}) não fechou ao pedido; encerrada");
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Error("Aparência: não foi possível procurar a barra travada", ex);
+        }
+    }
+
     public static void Start(string exe) =>
         Process.Start(new ProcessStartInfo(exe, Arg) { UseShellExecute = false, WorkingDirectory = Directory.CreateDirectory(DataFolder).FullName })?.Dispose();
+
+    /// <summary>
+    /// Depois de uma atualização a barra da versão anterior pode ainda estar fechando: espera ela sair
+    /// (até 30 s, em segundo plano) e abre a nova.
+    /// </summary>
+    public static void StartWhenFree(string? exe, bool enabled)
+    {
+        if (!enabled || exe is null) return;
+        new Thread(() =>
+        {
+            if (!WaitFree(TimeSpan.FromSeconds(30)) && !Stop(TimeSpan.FromSeconds(8)))
+            {
+                Log.Info("Aparência: a barra anterior continua aberta; nada a fazer agora");
+                return;
+            }
+            StartIfEnabled(exe, true);
+        }) { IsBackground = true, Name = "aparencia-abrir" }.Start();
+    }
 
     /// <summary>Na abertura do PerfilCerto e depois de uma atualização.</summary>
     public static void StartIfEnabled(string? exe, bool enabled)

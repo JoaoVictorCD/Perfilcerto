@@ -102,7 +102,12 @@ namespace MacShell
             var t = new Thread(() =>
             {
                 eventoSair.WaitOne();
-                app.Dispatcher.BeginInvoke(new Action(() => app.Shutdown()));
+                app.Dispatcher.BeginInvoke(new Action(() => { shell.Limpar(); app.Shutdown(); }));
+                // Se o desligamento do WPF nao terminar (ja aconteceu com o .exe trocado por uma atualizacao:
+                // faltou um arquivo no meio do caminho), sai assim mesmo; a barra do Windows ja voltou no Limpar
+                Thread.Sleep(6000);
+                Log("Saida: o desligamento nao terminou em 6 s; encerrando");
+                Environment.Exit(0);
             });
             t.IsBackground = true;
             t.Start();

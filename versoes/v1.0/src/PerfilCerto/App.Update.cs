@@ -60,6 +60,11 @@ public partial class App
         if (Optimizing || Diagnosing || Benchmarking) return "Espere a otimização, o diagnóstico ou a pontuação terminar.";
         if (Updating) return null;
         Updating = true;
+        // A barra do Mac roda deste mesmo .exe: fecha antes da troca (depois dela, faltariam arquivos para a
+        // barra fechar direito, e o .exe antigo ficaria preso). Se a atualização falhar, abre de novo.
+        bool barWasOpen = Config.Load().MacShell && MacShellHost.IsRunning;
+        if (barWasOpen && !await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8))))
+            Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
         try
         {
             Log.Info($"Baixando a versão {info.Version}");
@@ -77,9 +82,6 @@ public partial class App
                 exe = Updater.Install(file);
             }
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
-            // A barra do Mac roda do .exe antigo: fecha para a versão nova reabrir (e o .old poder ser apagado)
-            if (Config.Load().MacShell && !MacShellHost.Stop(TimeSpan.FromSeconds(8)))
-                Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
             Window?.CloseForReal();
             Tray.Dispose();
             _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
@@ -94,6 +96,7 @@ public partial class App
         }
         catch (Exception ex)
         {
+            if (barWasOpen) MacShellHost.StartIfEnabled(Environment.ProcessPath, true);
             Log.Error("Atualização falhou", ex);
             return $"A atualização falhou: {Updater.Explain(ex)}";
         }

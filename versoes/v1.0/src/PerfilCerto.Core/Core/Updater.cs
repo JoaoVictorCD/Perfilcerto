@@ -247,7 +247,15 @@ public static class Updater
     {
         string exe = CurrentExe() ?? throw new InvalidOperationException("Só dá para atualizar o PerfilCerto-v1.exe publicado.");
         string old = exe + ".old";
-        if (File.Exists(old)) File.Delete(old);
+        if (File.Exists(old))
+        {
+            // Um .old ainda aberto (um processo antigo que não fechou) não deixa apagar, mas deixa renomear
+            try { File.Delete(old); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                File.Move(old, $"{exe}.old-{DateTime.Now:yyyyMMddHHmmss}");
+            }
+        }
         File.Move(exe, old);
         try
         {
@@ -266,9 +274,14 @@ public static class Updater
     {
         string? exe = CurrentExe();
         if (exe is null) return;
-        try { if (File.Exists(exe + ".old")) File.Delete(exe + ".old"); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        string? dir = Path.GetDirectoryName(exe);
+        if (dir is null) return;
+        foreach (string old in Directory.GetFiles(dir, Path.GetFileName(exe) + ".old*"))
+        {
+            try { File.Delete(old); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     public static void StartNew(string exe) =>
