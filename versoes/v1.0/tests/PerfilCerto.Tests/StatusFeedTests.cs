@@ -58,4 +58,25 @@ public class StatusFeedTests
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 2 });
         Assert.Equal(2, (int)JsonNode.Parse(reader.ReadLine()!)!["n"]!);
     }
+
+    [Fact]
+    public void AReaderThatLeavesDoesNotBreakTheOthers()
+    {
+        using var feed = new StatusFeed();
+        feed.Start();
+        var gone = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
+        gone.Connect(5000);
+        using var stays = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
+        stays.Connect(5000);
+        using var reader = new StreamReader(stays);
+        for (int i = 0; i < 50 && !feed.HasClients; i++) System.Threading.Thread.Sleep(50);
+        System.Threading.Thread.Sleep(200);
+        gone.Dispose();                                 // o MacShell antigo fechando
+        for (int n = 1; n <= 3; n++)
+        {
+            feed.Publish(new JsonObject { ["v"] = 1, ["n"] = n });   // não pode lançar
+            Assert.Equal(n, (int)JsonNode.Parse(reader.ReadLine()!)!["n"]!);
+        }
+    }
 }
+

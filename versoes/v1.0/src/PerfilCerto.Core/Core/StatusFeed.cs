@@ -42,11 +42,18 @@ public sealed class StatusFeed : IDisposable
             for (int i = _clients.Count - 1; i >= 0; i--)
                 if (!Send(_clients[i].Writer, line))
                 {
-                    _clients[i].Writer.Dispose();
-                    _clients[i].Pipe.Dispose();
+                    Close(_clients[i].Pipe, _clients[i].Writer);
                     _clients.RemoveAt(i);
                 }
         }
+    }
+
+    /// <summary>Fecha quem saiu. Com o pipe já quebrado, o StreamWriter reclama ao fechar: não importa.</summary>
+    private static void Close(NamedPipeServerStream pipe, StreamWriter writer)
+    {
+        try { writer.Dispose(); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        pipe.Dispose();
     }
 
     private static bool Send(StreamWriter writer, string line)
@@ -77,11 +84,7 @@ public sealed class StatusFeed : IDisposable
             lock (_gate)
             {
                 if (_last is null || Send(writer, _last)) _clients.Add((pipe, writer));
-                else
-                {
-                    writer.Dispose();
-                    pipe.Dispose();
-                }
+                else Close(pipe, writer);
             }
         }
     }
@@ -114,11 +117,7 @@ public sealed class StatusFeed : IDisposable
         _stop.Cancel();
         lock (_gate)
         {
-            foreach (var (pipe, writer) in _clients)
-            {
-                try { writer.Dispose(); } catch (IOException) { }
-                pipe.Dispose();
-            }
+            foreach (var (pipe, writer) in _clients) Close(pipe, writer);
             _clients.Clear();
         }
     }
