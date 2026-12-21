@@ -14,7 +14,7 @@ using PerfilCerto.Hardware;
 namespace PerfilCerto.App.UI;
 
 /// <summary>
-/// Aba Ajustes, galeria de papéis de parede: lê uma pasta e mostra uma miniatura de cada imagem e vídeo.
+/// Aba Personalização, galeria de papéis de parede: lê uma pasta e mostra uma miniatura de cada imagem e vídeo.
 /// Um clique aplica: imagem na área de trabalho e na tela de bloqueio; vídeo como papel de parede animado.
 /// </summary>
 public partial class MainWindow

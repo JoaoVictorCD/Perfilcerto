@@ -7,7 +7,7 @@ using System.Text;
 namespace PerfilCerto.Core;
 
 /// <summary>
-/// As opções do MacShell (config.txt, "chave=valor"), editadas pela aba Ajustes. Troca só a linha da
+/// As opções do MacShell (config.txt, "chave=valor"), editadas pela aba Personalização. Troca só a linha da
 /// opção e mantém os comentários; o que o arquivo não tiver vai no fim. O MacShell lê o arquivo ao abrir.
 /// </summary>
 public static class MacShellSettings

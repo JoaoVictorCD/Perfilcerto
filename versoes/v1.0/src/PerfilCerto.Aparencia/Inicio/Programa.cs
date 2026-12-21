@@ -1,5 +1,5 @@
 // MacShell - dock, barra superior e busca no estilo macOS para Windows 11.
-// Agora faz parte do PerfilCerto (aba Ajustes, Aparencia): roda num processo separado, o mesmo
+// Agora faz parte do PerfilCerto (aba Personalização, Aparência do Mac): roda num processo separado, o mesmo
 // .exe aberto com "--aparencia". Os arquivos do usuario (config.txt, dock.txt, logo, papel de
 // parede) continuam em %LOCALAPPDATA%\MacShell.
 //

@@ -99,7 +99,7 @@ instância única, para não brigarem pelo hardware).
   instaladores oficiais, esperando cada um terminar; pacotes só com .inf vão
   pelo pnputil. A BIOS fica de fora e é baixada à mão. Só links https da
   asus.com e da nvidia.com.
-- Ajustes (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
+- Personalização (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
   terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e
   Vidro escuro: inspirados no macOS, com a aba escolhida em pílula azul e as
@@ -108,7 +108,7 @@ instância única, para não brigarem pelo hardware).
   Mono, todas SIL OFL 1.1) vão dentro do .exe, em pesos fixos: nenhuma
   atualização do Windows ou de outro programa as tira do lugar
   (`src/PerfilCerto/Fontes`, com as licenças).
-  Serviços da ASUS (também em Ajustes): desativa só os de telemetria,
+  Serviços da ASUS (também em Personalização): desativa só os de telemetria,
   propaganda e atualização de apps (análise e diagnóstico do sistema do
   MyASUS, Software Manager, Live Update, verificador de atualizações, ASUS
   Link e ASUS Switch), guardando o tipo de inicialização de antes para
@@ -128,7 +128,7 @@ instância única, para não brigarem pelo hardware).
   `agente.log`.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
-- Aparência do Mac (Ajustes): o MacShell (barra superior, dock, busca com
+- Aparência do Mac (Personalização): o MacShell (barra superior, dock, busca com
   Alt+Espaço e widgets no estilo do macOS) agora vem dentro do PerfilCerto.
   Roda num processo separado, este mesmo .exe aberto com `--aparencia`, sem
   administrador: fechar ou atualizar o PerfilCerto não derruba a barra, e um
@@ -148,7 +148,7 @@ instância única, para não brigarem pelo hardware).
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
   (imagem: área de trabalho e tela de bloqueio; vídeo: papel animado).
-- Ajustes do Windows (Ajustes): os que o instalador do MacShell fazia, um por
+- Ajustes do Windows (Personalização): os que o instalador do MacShell fazia, um por
   um, com aplicar e desfazer (tema escuro, transparência, barra do Windows
   oculta, tela de bloqueio direto na senha e sem notícias, agendamento de GPU,
   Modo de Jogo, inicialização sem espera, menus rápidos, sem Widgets, busca sem

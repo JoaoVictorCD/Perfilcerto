@@ -107,7 +107,7 @@ public sealed class Config
         set => Root["fonte"] = value;
     }
 
-    /// <summary>A pasta que a galeria de papéis de parede mostra (Ajustes).</summary>
+    /// <summary>A pasta que a galeria de papéis de parede mostra (Personalização).</summary>
     public string? WallpaperFolder
     {
         get { try { return Root["pasta_papeis"]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }

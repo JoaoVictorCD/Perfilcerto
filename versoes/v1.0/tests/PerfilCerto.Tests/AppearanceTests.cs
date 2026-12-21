@@ -9,7 +9,7 @@ using Xunit;
 
 namespace PerfilCerto.Tests;
 
-/// <summary>Aba Ajustes, aparência do Mac: config.txt do MacShell, backup.json e valores de máquina.</summary>
+/// <summary>Aba Personalização, aparência do Mac: config.txt do MacShell, backup.json e valores de máquina.</summary>
 public class AppearanceTests
 {
     // No formato que o Configurar.ps1 do MacShell grava (ConvertTo-Json do PowerShell)

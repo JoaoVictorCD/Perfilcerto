@@ -45,7 +45,7 @@ public partial class App : Application
         base.OnStartup(e);
         if (e.Args.Contains("--agente")) { RunAgentMode(); return; }
         if (e.Args.Contains("--instalar-agente")) { RunInstallMode(); return; }
-        Appearance.Load().Apply(Resources);          // visual escolhido em Ajustes, antes da janela abrir
+        Appearance.Load().Apply(Resources);          // visual escolhido em Personalização, antes da janela abrir
         DispatcherUnhandledException += (_, ev) =>
         {
             ev.Handled = true;                     // registra e segue: um erro na tela não derruba o programa

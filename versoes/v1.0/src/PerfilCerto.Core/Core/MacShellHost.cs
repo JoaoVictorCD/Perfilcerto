@@ -213,7 +213,7 @@ public static class MacShellHost
         return problem;
     }
 
-    /// <summary>Estado para o painel em Ajustes.</summary>
+    /// <summary>Estado para o painel em Personalização.</summary>
     public static string Describe(bool enabled)
     {
         if (enabled)

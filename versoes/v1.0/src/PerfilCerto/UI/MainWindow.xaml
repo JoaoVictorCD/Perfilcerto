@@ -54,7 +54,7 @@
                     <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="07   DRIVERS" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="08   AJUSTES" Checked="Nav_Checked" />
+                                 Content="08   PERSONALIZAÇÃO" Checked="Nav_Checked" />
                     <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
                                  Content="09   SOBRE" Checked="Nav_Checked" />
                 </StackPanel>
@@ -409,9 +409,9 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- 08 Ajustes -->
+                    <!-- 08 Personalização -->
                     <StackPanel x:Name="PageSettings" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  AJUSTES" />
+                        <TextBlock Style="{StaticResource H2}" Text="■  PERSONALIZAÇÃO" />
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource PanelHead}" Text="APARÊNCIA" />

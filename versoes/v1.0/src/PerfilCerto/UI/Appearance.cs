@@ -10,7 +10,7 @@ using PerfilCerto.Core;
 namespace PerfilCerto.App.UI;
 
 /// <summary>
-/// Personalização visual (aba Ajustes): um de três visuais prontos, espaçamento e tamanho do
+/// Personalização visual (aba Personalização): um de três visuais prontos, espaçamento e tamanho do
 /// texto. Cada visual define de uma vez cores, cantos e fontes. Guardada em config.json, chave
 /// "aparencia". Sem animações: a troca é imediata, porque tudo na janela usa DynamicResource.
 /// </summary>

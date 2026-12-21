@@ -11,7 +11,7 @@ namespace PerfilCerto.App.UI;
 
 public partial class MainWindow
 {
-    // -- aba Ajustes: aparência -----------------------------------------------------
+    // -- aba Personalização: aparência -----------------------------------------------------
     private bool _appearanceUpdating;
 
     private void ShowAppearance(Appearance a)
@@ -43,7 +43,7 @@ public partial class MainWindow
         Log.Info($"Aparência: visual {a.Current.Name}, {(a.Compact ? "compacto" : "normal")}, texto {(a.LargeText ? "maior" : "normal")}");
     }
 
-    // -- aba Ajustes: serviços da ASUS -------------------------------------------------
+    // -- aba Personalização: serviços da ASUS -------------------------------------------------
     private bool _asusServicesBusy;
 
     private void ShowAsusServices(string? message = null)
