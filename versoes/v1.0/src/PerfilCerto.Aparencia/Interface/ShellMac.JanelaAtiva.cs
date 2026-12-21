@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace MacShell
+{
+    // Janela ativa, maximizada e tela cheia (eventos do Windows)
+    partial class ShellMac
+    {
+        // ---- janela ativa e tela cheia
+        void AoMudarJanela(IntPtr gancho, uint evento, IntPtr hwnd, int obj, int filho, uint thread, uint tempo)
+        {
+            try
+            {
+                SeguirJanelaDaFrente(hwnd);
+                AtualizarAppAtivo(hwnd);
+                VerificarTelaCheia();
+                VerificarMaximizado();
+                AtualizarDocks();
+            }
+            catch (Exception ex) { Programa.Log("Evento: " + ex.Message); }
+        }
+
+        void AtualizarAppAtivo(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == meuPid) return;
+            string classe = Native.Classe(h);
+            if (classe == "Progman" || classe == "WorkerW")
+            {
+                JanelaAtiva = IntPtr.Zero;
+                foreach (var b in barras) b.DefinirApp("Área de Trabalho");
+                return;
+            }
+            if (classe == "Shell_TrayWnd" || classe == "Shell_SecondaryTrayWnd" ||
+                classe == "Windows.UI.Core.CoreWindow" || classe == "XamlExplorerHostIslandWindow" ||
+                classe == "TopLevelWindowForOverflowXamlIsland" || classe == "NotifyIconOverflowWindow")
+                return;
+            JanelaAtiva = h;
+            string nomeApp = NomeApp(h, pid);
+            foreach (var b in barras) b.DefinirApp(nomeApp);
+        }
+
+        string NomeApp(IntPtr h, uint pid)
+        {
+            string caminho = Native.CaminhoProcesso(pid);
+            if (caminho == null) return Native.Titulo(h);
+            string arq = Path.GetFileName(caminho);
+            if (arq.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string t = Native.Titulo(h);
+                return t.Length > 0 ? t : "App";
+            }
+            return Janelas.NomeDoExe(caminho);
+        }
+
+        Native.WinEventProc procPosicao;
+        IntPtr ganchoPosicao;
+        uint threadSeguida;
+
+        // Os docks usam a mesma lista de janelas (antes cada monitor fazia a sua)
+        void AtualizarDocks()
+        {
+            var janelas = Janelas.Listar(meuPid);
+            foreach (var d in docks) if (d.Monitor != monitorCheio) d.AtualizarIndicadores(janelas);
+        }
+
+        // Avisos de "a janela mudou de lugar ou de tamanho" so do programa da frente.
+        // Ouvir o sistema inteiro faria o MacShell acordar a cada movimento do mouse.
+        void SeguirJanelaDaFrente(IntPtr h)
+        {
+            if (procPosicao == null || h == IntPtr.Zero) return;
+            uint pid;
+            uint tid = Native.GetWindowThreadProcessId(h, out pid);
+            if (tid == 0 || pid == meuPid || tid == threadSeguida) return;
+            if (ganchoPosicao != IntPtr.Zero) Native.UnhookWinEvent(ganchoPosicao);
+            ganchoPosicao = Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, procPosicao, pid, tid, 0); // EVENT_OBJECT_LOCATIONCHANGE
+            threadSeguida = ganchoPosicao != IntPtr.Zero ? tid : 0;
+        }
+
+        // A janela da frente esta maximizada no monitor principal?
+        void VerificarMaximizado()
+        {
+            if (docks.Count == 0 || !(cfg.EncolherDockMaximizado || cfg.EsconderDockMaximizado)) return;
+            IntPtr h = Native.GetForegroundWindow();
+            if (h == IntPtr.Zero) return;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == meuPid) return; // menus e janelas do MacShell nao mudam o estado
+            string c = Native.Classe(h);
+            bool max = c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && Native.IsZoomed(h);
+            // Muda so o dock do monitor onde esta a janela da frente
+            IntPtr mon = Native.MonitorFromWindow(h, 2);
+            foreach (var d in docks) if (d.Monitor == mon) d.Compactar(max);
+        }
+
+        void AoMudarPosicao(IntPtr gancho, uint evento, IntPtr hwnd, int obj, int filho, uint thread, uint tempo)
+        {
+            // So interessa a janela da frente (maximizar e restaurar mudam a posicao dela)
+            if (obj != 0 || hwnd != Native.GetForegroundWindow()) return;
+            try { VerificarMaximizado(); } catch { }
+        }
+
+        void VerificarTelaCheia()
+        {
+            IntPtr h = Native.GetForegroundWindow();
+            bool cheia = false;
+            IntPtr monCheio = IntPtr.Zero;
+            if (h != IntPtr.Zero)
+            {
+                uint pid;
+                Native.GetWindowThreadProcessId(h, out pid);
+                if (pid == meuPid) return; // nossas janelas nao mudam o estado
+                string c = Native.Classe(h);
+                if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd")
+                {
+                    Native.RECT r;
+                    if (Native.GetWindowRect(h, out r))
+                    {
+                        IntPtr mon = Native.MonitorFromWindow(h, 2);
+                        var mi = new Native.MONITORINFO();
+                        mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+                        if (Native.GetMonitorInfo(mon, ref mi))
+                        {
+                            cheia = r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top &&
+                                    r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+                            if (cheia) monCheio = mon;
+                        }
+                    }
+                }
+            }
+            // Esconde a barra e o dock so do monitor onde o jogo ou video esta em tela cheia
+            if (monCheio != monitorCheio)
+            {
+                monitorCheio = monCheio;
+                emTelaCheia = cheia;
+                foreach (var b in barras) b.Visivel(b.Monitor != monCheio && (!b.Sobreposta || barraWinEscondida));
+                foreach (var d in docks) d.Visivel(d.Monitor != monCheio);
+                if (widgets != null) widgets.Visivel(!cheia);
+            }
+        }
+    }
+}

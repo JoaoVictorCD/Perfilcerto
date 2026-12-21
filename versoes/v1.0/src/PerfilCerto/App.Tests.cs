@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using PerfilCerto.App.Tray;
 using PerfilCerto.App.UI;
 using PerfilCerto.Core;
-using PerfilCerto.Hardware;
 
 namespace PerfilCerto.App;
 
@@ -158,7 +155,7 @@ public partial class App
         Log.Info($"Teste de estresse 3D iniciado ({label})");
         try
         {
-            var r = await Task.Factory.StartNew(() => Benchmark3D.Stress(_asus, _gpu!, Benchmark3D.StressLoops, Benchmark3D.StressLoopSeconds,
+            var r = await Task.Factory.StartNew(() => Benchmark3D.Stress(_gpu!, Benchmark3D.StressLoops, Benchmark3D.StressLoopSeconds,
                     () => token.IsCancellationRequested,
                     loop => Dispatcher.BeginInvoke(new Action(() => onLoop(loop))),
                     bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),

@@ -107,7 +107,7 @@ public partial class MainWindow
             {
                 if (Volatile.Read(ref _galleryLoad) != load) return;
                 BitmapSource? thumb = null;
-                try { thumb = IsVideo(file) ? ShellThumb.Get(file, ThumbW * 2, ThumbH * 2) : ImageThumb(file); }
+                try { thumb = IsVideo(file) ? global::MacShell.Icones.Miniatura(file, ThumbW * 2, ThumbH * 2) : ImageThumb(file); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info($"Galeria: sem miniatura para {Path.GetFileName(file)} ({ex.Message})"); }
                 if (thumb is not null) Dispatcher.InvokeAsync(() => target.Source = thumb);
             }
@@ -200,41 +200,5 @@ public partial class MainWindow
             message += " O papel de parede animado foi desligado para a imagem aparecer.";
         }
         return message;
-    }
-}
-
-/// <summary>A miniatura que o Windows mostra no Explorador (serve para vídeos).</summary>
-internal static class ShellThumb
-{
-    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItemImageFactory
-    {
-        [PreserveSig] int GetImage(Size size, int flags, out IntPtr bitmap);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Size { public int Cx, Cy; }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
-    private static extern void SHCreateItemFromParsingName(string path, IntPtr bindContext,
-        [MarshalAs(UnmanagedType.LPStruct)] Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
-
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr h);
-
-    public static BitmapSource? Get(string path, int width, int height)
-    {
-        SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var factory);
-        try
-        {
-            if (factory.GetImage(new Size { Cx = width, Cy = height }, 0, out IntPtr hbm) != 0 || hbm == IntPtr.Zero) return null;
-            try
-            {
-                var source = Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                source.Freeze();
-                return source;
-            }
-            finally { DeleteObject(hbm); }
-        }
-        finally { Marshal.ReleaseComObject(factory); }
     }
 }

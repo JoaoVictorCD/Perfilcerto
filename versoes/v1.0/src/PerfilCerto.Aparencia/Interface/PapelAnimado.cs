@@ -20,15 +20,6 @@ namespace MacShell
     // antes, filha do WorkerW que o Progman cria ao receber a mensagem 0x052C.
     class PapelAnimado
     {
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
-        [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr filho, IntPtr pai);
-        [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr de, IntPtr para, ref Native.RECT r, int n);
-        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", CharSet = CharSet.Unicode)] static extern bool SpiTexto(uint acao, uint p, StringBuilder valor, uint flags);
-        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", CharSet = CharSet.Unicode)] static extern bool SpiDefinir(uint acao, uint p, string valor, uint flags);
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetLong(IntPtr h, int i);
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetLong(IntPtr h, int i, IntPtr v);
-        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint cor, byte alfa, uint flags);
-
         const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
         const long WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_POPUP = 0x80000000, WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000,
                    WS_DISABLED = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000,
@@ -37,7 +28,7 @@ namespace MacShell
 
         // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
         // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd, Pai, Interna; public bool Pausado; }
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd, Interna; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
@@ -86,18 +77,6 @@ namespace MacShell
         // o WPF perde WS_EX_LAYERED e some quando é ele a filha direta; dentro da moldura, aparece.
         Tela1 Criar(Tela t) => CriarForma(t);
 
-        // Prepara uma janela de topo para virar filha da área de trabalho (em camadas no 24H2+)
-        void Anexar(IntPtr hwnd)
-        {
-            long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
-            ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            if (layoutNovo) ex |= WS_EX_LAYERED;
-            SetLong(hwnd, GWL_EXSTYLE, (IntPtr)ex);
-            if (layoutNovo) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // opacidade total, antes de virar filha
-            SetParent(hwnd, pai);
-            long estilo = (long)GetLong(hwnd, GWL_STYLE);
-            SetLong(hwnd, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
-        }
 
         Window JanelaDoVideo(MediaElement a, MediaElement b)
         {
@@ -122,13 +101,18 @@ namespace MacShell
             item.B.Play(); item.B.Pause(); item.B.Position = TimeSpan.Zero;
         }
 
-        static void VirarFilha(IntPtr filho, IntPtr dono)
+        // Transforma uma janela de topo em filha sem foco, sem clique e fora do Alt+Tab. Em camadas
+        // (opacidade total, antes do SetParent) quando a mãe é o Progman do 24H2+.
+        static void VirarFilha(IntPtr filho, IntPtr dono, bool emCamadas)
         {
-            long ex = (long)GetLong(filho, GWL_EXSTYLE);
-            SetLong(filho, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
-            SetParent(filho, dono);
-            long estilo = (long)GetLong(filho, GWL_STYLE);
-            SetLong(filho, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
+            long ex = (long)Native.GetWindowLongPtr(filho, GWL_EXSTYLE);
+            ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            if (emCamadas) ex |= WS_EX_LAYERED;
+            Native.SetWindowLongPtr(filho, GWL_EXSTYLE, (IntPtr)ex);
+            if (emCamadas) Native.SetLayeredWindowAttributes(filho, 0, 255, 2);   // LWA_ALPHA
+            Native.SetParent(filho, dono);
+            long estilo = (long)Native.GetWindowLongPtr(filho, GWL_STYLE);
+            Native.SetWindowLongPtr(filho, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
         }
 
                 Tela1 CriarForma(Tela t)
@@ -140,12 +124,12 @@ namespace MacShell
                 BackColor = System.Drawing.Color.Black,
             };
             f.Show();
-            Anexar(f.Handle);
+            VirarFilha(f.Handle, pai, layoutNovo);
             var a = Tocador(); var b = Tocador();
             var w = JanelaDoVideo(a, b);
             w.Show();
             var hw = new WindowInteropHelper(w).Handle;
-            VirarFilha(hw, f.Handle);
+            VirarFilha(hw, f.Handle, false);
             var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Janela = w, Hwnd = f.Handle, Interna = hw, A = a, B = b, Ativo = a };
             Iniciar(item);
             return item;
@@ -181,10 +165,9 @@ namespace MacShell
         void Posicionar(Tela1 t)
         {
             var r = t.Area;
-            IntPtr dono = t.Pai != IntPtr.Zero ? t.Pai : pai;
-            MapWindowPoints(IntPtr.Zero, dono, ref r, 2);
+            Native.MapWindowPoints(IntPtr.Zero, pai, ref r, 2);
             // 24H2+: logo abaixo da camada dos ícones; clássico: no topo do WorkerW
-            IntPtr depois = t.Pai == IntPtr.Zero && layoutNovo && defView != IntPtr.Zero ? defView : IntPtr.Zero;
+            IntPtr depois = layoutNovo && defView != IntPtr.Zero ? defView : IntPtr.Zero;
             if (t.Interna != IntPtr.Zero)
                 Native.SetWindowPos(t.Interna, IntPtr.Zero, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | 0x0004);
             Native.SetWindowPos(t.Hwnd, depois, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -197,11 +180,11 @@ namespace MacShell
             IntPtr progman = Native.FindWindow("Progman", null);
             if (progman == IntPtr.Zero) return IntPtr.Zero;
             IntPtr r;
-            SendMessageTimeout(progman, 0x052C, (IntPtr)0xD, (IntPtr)1, 0, 1000, out r);
+            Native.SendMessageTimeout(progman, 0x052C, (IntPtr)0xD, (IntPtr)1, 0, 1000, out r);
             if (Native.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null) == IntPtr.Zero && !ExisteWorkerComIcones())
-                SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0, 1000, out r);   // jeito antigo
+                Native.SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0, 1000, out r);   // jeito antigo
             IntPtr dv = Native.FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
-            bool elevada = ((long)GetLong(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0;
+            bool elevada = ((long)Native.GetWindowLongPtr(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0;
             IntPtr wallWorker = Native.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
             if (dv != IntPtr.Zero && (elevada || wallWorker != IntPtr.Zero))
             {
@@ -258,7 +241,7 @@ namespace MacShell
                     Native.RECT r;
                     Native.GetWindowRect(t.Hwnd, out r);
                     linhas.Append("\n   tela " + t.Area.left + "," + t.Area.top + ": janela (" + r.left + "," + r.top + ")-(" + r.right + "," + r.bottom + ")" +
-                                  " visível=" + Native.IsWindowVisible(t.Hwnd) + " filha de " + Classe(GetParentW(t.Hwnd)) +
+                                  " visível=" + Native.IsWindowVisible(t.Hwnd) + " filha de " + Classe(Native.GetParent(t.Hwnd)) +
                                   " conteúdo=" + (t.Interna != IntPtr.Zero && Native.IsWindowVisible(t.Interna) ? "visível" : "oculto") + " vídeo=" + (t.A.HasVideo ? t.A.NaturalVideoWidth + "x" + t.A.NaturalVideoHeight : "não carregou"));
                 }
                 Programa.Log(linhas.ToString());
@@ -266,7 +249,6 @@ namespace MacShell
             catch (Exception ex) { Programa.Log("Papel animado, diagnóstico: " + ex.Message); }
         }
 
-        [DllImport("user32.dll", EntryPoint = "GetParent")] static extern IntPtr GetParentW(IntPtr h);
 
         /// <summary>
         /// A cada segundo, pelo MacShell. Reconstrói se o Explorador reiniciou ou os monitores mudaram,
@@ -321,7 +303,7 @@ namespace MacShell
             {
                 // O Windows volta a desenhar o papel de parede de sempre
                 var atual = new StringBuilder(520);
-                if (SpiTexto(0x73, (uint)atual.Capacity, atual, 0)) SpiDefinir(20, 0, atual.ToString(), 0);
+                if (Native.SystemParametersInfo(0x73, (uint)atual.Capacity, atual, 0)) Native.SystemParametersInfo(20, 0, atual.ToString(), 0);
             }
         }
     }

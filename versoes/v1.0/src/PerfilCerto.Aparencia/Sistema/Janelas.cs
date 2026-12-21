@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace MacShell
+{
+    class JanelaAberta
+    {
+        public IntPtr H;
+        public string Caminho;   // exe do programa (ou null, se nao deu para descobrir)
+        public string Chave;     // agrupa as janelas do mesmo programa
+        public string Nome;      // nome a mostrar quando nao ha exe
+    }
+
+    static class Janelas
+    {
+        static readonly Dictionary<string, string> nomes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // Mesmas regras da barra de tarefas: janelas visiveis, sem dono, que nao sao de ferramenta
+        public static List<JanelaAberta> Listar(uint meuPid)
+        {
+            var lista = new List<JanelaAberta>();
+            Native.EnumWindows((h, p) =>
+            {
+                try
+                {
+                    if (!Native.IsWindowVisible(h)) return true;
+                    if (Native.GetWindow(h, 4) != IntPtr.Zero) return true;            // GW_OWNER
+                    int ex = Native.GetWindowLong(h, -20);
+                    if ((ex & 0x80) != 0) return true;                                 // WS_EX_TOOLWINDOW
+                    int oculta;
+                    if (Native.DwmGetWindowAttribute(h, 14, out oculta, 4) == 0 && oculta != 0) return true; // DWMWA_CLOAKED
+                    if (Native.GetWindowTextLength(h) == 0) return true;
+                    string cls = Native.Classe(h);
+                    if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return true;
+                    uint pid;
+                    Native.GetWindowThreadProcessId(h, out pid);
+                    if (pid == meuPid) return true;
+                    string cam = Native.CaminhoProcesso(pid);
+                    if (cam == null) return true;
+                    var j = new JanelaAberta { H = h, Caminho = cam, Chave = cam.ToLowerInvariant() };
+                    if (Path.GetFileName(cam).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Apps da Microsoft Store: o programa de verdade fica numa janela filha
+                        string real = CaminhoUwp(h, pid);
+                        if (real != null) { j.Caminho = real; j.Chave = real.ToLowerInvariant(); }
+                        else
+                        {
+                            string t = Native.Titulo(h);
+                            j.Caminho = null;
+                            j.Nome = t;
+                            j.Chave = "uwp:" + t.ToLowerInvariant();
+                        }
+                    }
+                    lista.Add(j);
+                }
+                catch { }
+                return true;
+            }, IntPtr.Zero);
+            return lista;
+        }
+
+        public static string CaminhoDaJanela(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return null;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            string cam = Native.CaminhoProcesso(pid);
+            if (cam != null && Path.GetFileName(cam).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string real = CaminhoUwp(h, pid);
+                if (real != null) cam = real;
+            }
+            return cam;
+        }
+
+        static string CaminhoUwp(IntPtr h, uint pidMoldura)
+        {
+            string achado = null;
+            Native.EnumChildWindows(h, (f, p) =>
+            {
+                uint pid;
+                Native.GetWindowThreadProcessId(f, out pid);
+                if (pid != pidMoldura)
+                {
+                    achado = Native.CaminhoProcesso(pid);
+                    if (achado != null) return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            return achado;
+        }
+
+        // Diz se um app fixado no dock (caminho do dock.txt) e o mesmo programa de uma janela aberta
+        public static bool Corresponde(string fixo, string exe)
+        {
+            if (string.IsNullOrEmpty(fixo) || string.IsNullOrEmpty(exe)) return false;
+            if (fixo.Equals(exe, StringComparison.OrdinalIgnoreCase)) return true;
+            const string prefixo = "shell:AppsFolder\\";
+            if (!fixo.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) return false;
+            string id = fixo.Substring(prefixo.Length);
+            if (id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                return exe.EndsWith("\\" + Path.GetFileName(id), StringComparison.OrdinalIgnoreCase);
+            int c = id.IndexOfAny(new[] { '_', '!' });
+            string familia = c > 0 ? id.Substring(0, c) : id;
+            if (familia.Length >= 6 && exe.IndexOf(familia, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            int ponto = familia.LastIndexOf('.');
+            string fim = ponto >= 0 ? familia.Substring(ponto + 1) : familia;
+            return fim.Length >= 8 && exe.IndexOf(fim, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static string NomeDoExe(string caminho)
+        {
+            string nome;
+            if (nomes.TryGetValue(caminho, out nome)) return nome;
+            if (Path.GetFileName(caminho).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) nome = "Explorador de Arquivos";
+            else
+            {
+                try
+                {
+                    var info = FileVersionInfo.GetVersionInfo(caminho);
+                    nome = (info.FileDescription ?? "").Trim();
+                    if (nome.Length == 0) nome = (info.ProductName ?? "").Trim();
+                }
+                catch { nome = ""; }
+                if (nome.Length == 0) nome = Path.GetFileNameWithoutExtension(caminho);
+            }
+            nomes[caminho] = nome;
+            return nome;
+        }
+
+        static readonly string[] ignorar =
+        {
+            "helper", "update", "crash", "webview", "service", "svc", "host", "broker", "elevat",
+            "install", "setup", "runtime", "renderer", "gpu", "utility", "launcherhelper", "macshell"
+        };
+
+        // Programas rodando sem janela visivel (normalmente os que ficam na bandeja do Windows)
+        public static List<string> SegundoPlano(uint meuPid)
+        {
+            var visiveis = new HashSet<string>(Listar(meuPid).Where(j => j.Caminho != null).Select(j => j.Caminho), StringComparer.OrdinalIgnoreCase);
+            var pids = new HashSet<uint>();
+            Native.EnumWindows((h, p) =>
+            {
+                uint pid;
+                Native.GetWindowThreadProcessId(h, out pid);
+                pids.Add(pid);
+                return true;
+            }, IntPtr.Zero);
+
+            string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var achados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var nomesVistos = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            var ocultos = Ocultos();
+            foreach (uint pid in pids)
+            {
+                if (pid == meuPid || pid == 0) continue;
+                string cam = Native.CaminhoProcesso(pid);
+                if (cam == null || visiveis.Contains(cam) || achados.Contains(cam)) continue;
+                if (cam.StartsWith(windir, StringComparison.OrdinalIgnoreCase)) continue;
+                if (cam.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                string arq = Path.GetFileNameWithoutExtension(cam).ToLowerInvariant();
+                if (ignorar.Any(x => arq.Contains(x))) continue;
+                string nome = NomeDoExe(cam);
+                if (ocultos.Contains(nome) || !nomesVistos.Add(nome)) continue;   // um icone por programa
+                achados.Add(cam);
+            }
+            return achados.OrderBy(c => NomeDoExe(c), StringComparer.CurrentCultureIgnoreCase).Take(12).ToList();
+        }
+
+        public static string ArquivoOcultos { get { return Path.Combine(Programa.Pasta, "bandeja_ocultos.txt"); } }
+
+        static HashSet<string> ocultosLidos;
+        static DateTime ocultosData;
+
+        static HashSet<string> Ocultos()
+        {
+            DateTime data = File.Exists(ArquivoOcultos) ? File.GetLastWriteTimeUtc(ArquivoOcultos) : DateTime.MinValue;
+            if (ocultosLidos != null && data == ocultosData) return ocultosLidos;
+            var s = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            try
+            {
+                if (data != DateTime.MinValue)
+                    foreach (var l in File.ReadAllLines(ArquivoOcultos))
+                        if (l.Trim().Length > 0 && !l.TrimStart().StartsWith("#")) s.Add(l.Trim());
+            }
+            catch { }
+            ocultosLidos = s;
+            ocultosData = data;
+            return s;
+        }
+
+        public static void Ocultar(string nome)
+        {
+            try
+            {
+                if (!File.Exists(ArquivoOcultos))
+                    File.WriteAllText(ArquivoOcultos, "# Programas escondidos da barra superior (um por linha). Apague uma linha para mostrar de novo.\r\n", new UTF8Encoding(true));
+                File.AppendAllText(ArquivoOcultos, nome + "\r\n", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        public static void MostrarOcultos()
+        {
+            try { File.Delete(ArquivoOcultos); } catch { }
+        }
+
+        // Clique no icone: traz a janela para frente; se ja esta na frente, minimiza;
+        // com varias janelas, alterna entre elas
+        public static void Ciclar(List<IntPtr> hs)
+        {
+            if (hs.Count == 0) return;
+            IntPtr frente = Native.GetForegroundWindow();
+            int i = hs.IndexOf(frente);
+            if (hs.Count == 1 && i == 0)
+            {
+                Native.ShowWindow(hs[0], 6); // SW_MINIMIZE
+                return;
+            }
+            IntPtr alvo = hs[(i + 1) % hs.Count];
+            if (Native.IsIconic(alvo)) Native.ShowWindow(alvo, 9); // SW_RESTORE
+            Native.SetForegroundWindow(alvo);
+        }
+    }
+}

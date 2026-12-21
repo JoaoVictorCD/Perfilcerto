@@ -1,15 +1,12 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
 using PerfilCerto.App.Tray;
 using PerfilCerto.App.UI;
 using PerfilCerto.Core;
 using PerfilCerto.Core.Agent;
-using PerfilCerto.Hardware;
 
 namespace PerfilCerto.App;
 

@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using Microsoft.Win32;
+using PerfilCerto.Hardware;
+
+namespace PerfilCerto.Core;
+
+/// <summary>Cada verificação do diagnóstico: devolve (estado, detalhe). A ordem e os grupos ficam em Diagnostics.Run.</summary>
+public sealed partial class Diagnostics
+{
+    private static string? Reg(string path, string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(path);
+        return key?.GetValue(name)?.ToString()?.Trim();
+    }
+
+    private (string, string) Windows()
+    {
+        const string nt = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        string build = Reg(nt, "CurrentBuild") ?? "?";
+        string name = Reg(nt, "ProductName") ?? "Windows";
+        if (int.TryParse(build, out int b) && b >= 22000)
+            name = name.Replace("Windows 10", "Windows 11");   // o registro ainda diz "10" no 11
+        string display = Reg(nt, "DisplayVersion") ?? "";
+        return (Check.Ok, $"{name} {display}, compilação {build}".Replace("  ", " "));
+    }
+
+    private (string, string) Admin() =>
+        Elevation.IsAdmin ? (Check.Ok, "Rodando como administrador.")
+        : Elevation.Gpu is not null ? (Check.Ok, "Janela sem administrador; os ajustes de hardware vão pelo agente do PerfilCerto.")
+        : (Check.Falha, "Sem administrador e sem o agente: ajustes de GPU e planos de energia não funcionam.");
+
+    private (string, string) Runtime() =>
+        (Check.Ok, $"PerfilCerto {_version} (C#), .NET {Environment.Version}, {(Environment.Is64BitProcess ? "64" : "32")} bits");
+
+    private (string, string) Storage()
+    {
+        string path = Path.Combine(Paths.DataDir, "teste_escrita.tmp");
+        File.WriteAllText(path, "ok");
+        File.Delete(path);
+        return (Check.Ok, Paths.DataDir);
+    }
+
+    private (string, string) Maker()
+    {
+        const string bios = @"HARDWARE\DESCRIPTION\System\BIOS";
+        string maker = Reg(bios, "SystemManufacturer") ?? "desconhecido";
+        string model = Reg(bios, "SystemProductName") ?? "";
+        string biosVer = Reg(bios, "BIOSVersion") ?? "";
+        _vals["asus"] = maker.Contains("asus", StringComparison.OrdinalIgnoreCase);
+        return (Check.Ok, $"{maker} {model}".Trim() + (biosVer != "" ? $", BIOS {biosVer}" : ""));
+    }
+
+    private bool IsAsus => _vals.TryGetValue("asus", out var v) && (bool)v;
+
+    private (string, string) AsusInterface()
+    {
+        if (!IsAsus) return (Check.NA, "Notebook não é ASUS: funções da ASUS desligadas.");
+        return _asus is null
+            ? (Check.Aviso, "Interface ACPI da ASUS não encontrada (driver ASUS System Control Interface ausente?).")
+            : (Check.Ok, "Interface ACPI da ASUS disponível.");
+    }
+
+    private (string, string) AsusSensors()
+    {
+        if (_asus is null) return (Check.NA, "Sem interface da ASUS.");
+        int? cpu = _asus.CpuTemp(), gpu = _asus.GpuTemp();
+        var (fc, fg) = _asus.FansRpm();
+        if (cpu is null) return (Check.Aviso, "A BIOS não informou a temperatura da CPU.");
+        _vals["asus_temp"] = true;
+        var fans = new List<string>();
+        if (fc is int a) fans.Add($"CPU {a} RPM");
+        if (fg is int g) fans.Add($"GPU {g} RPM");
+        return (Check.Ok, $"CPU {cpu} °C" + (gpu is int t ? $", GPU {t} °C" : "") +
+                          (fans.Count > 0 ? "; ventoinhas: " + string.Join(", ", fans) : ""));
+    }
+
+    private (string, string) AsusModesCheck()
+    {
+        if (_asus is null) return (Check.NA, "Sem interface da ASUS.");
+        return _asus.ModeSupported()
+            ? (Check.Ok, "Modos Silencioso, Equilibrado e Turbo disponíveis (trocados junto com os perfis).")
+            : (Check.Aviso, "A BIOS não informa o modo de desempenho: os perfis não trocam o modo da ASUS.");
+    }
+
+    private (string, string) FanCurves()
+    {
+        if (_asus is null) return (Check.NA, "Sem interface da ASUS.");
+        var cfg = Config.Load();
+        var saved = cfg.FactoryCurves;
+        if (saved is not null && saved.Count == 3)
+        {
+            var silent = Fans.FloorFor(saved, "cpu");
+            string s = silent is null ? "" : $" Silencioso da CPU: {silent[^2][1]}% em {silent[^2][0]} °C, 100% em {silent[^1][0]} °C.";
+            return (Check.Ok, "Curvas de fábrica dos três modos guardadas: são o piso do perfil Manual." + s);
+        }
+        if (cfg.GetBool("curva_ventoinha_aplicada"))
+            return (Check.Aviso, "Uma curva do Manual está gravada: as de fábrica só podem ser lidas depois de trocar de perfil.");
+        var raw = _asus.FanCurveRaw("cpu", AsusModes.Balanced);
+        return AsusAcpi.DecodeFanCurve(raw) is null
+            ? (Check.Aviso, $"A BIOS devolveu uma curva que o programa não entende ({Convert.ToHexString(raw)}): o Manual não mexe nas ventoinhas.")
+            : (Check.Ok, "A BIOS informa as curvas de ventoinha; elas serão guardadas na próxima troca de perfil.");
+    }
+
+    private (string, string) Eco()
+    {
+        if (_asus is null) return (Check.NA, "Sem interface da ASUS.");
+        var (ok, why) = GpuEco.Supported(_asus);
+        if (!ok) return (why.Contains("não tem") ? Check.NA : Check.Aviso, why);
+        string state = GpuEco.IsOn(_asus) ? "desligada agora (Eco)" : "ligada agora";
+        return (Check.Ok, $"Modo Eco disponível; placa dedicada {state}.");
+    }
+
+    private (string, string) Conflicts()
+    {
+        var apps = Apps.ConflictingRunning();
+        return apps.Count > 0
+            ? (Check.Aviso, $"{string.Join(" e ", apps)} aberto: ele também troca o modo da ASUS e os ajustes da GPU. " +
+                            "Feche-o enquanto usa o PerfilCerto.")
+            : (Check.Ok, "Nenhum outro programa de ajuste (G-Helper, Armoury Crate, Afterburner, ThrottleStop) aberto.");
+    }
+
+    private (string, string) CpuName()
+    {
+        string name = Reg(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString") ?? "?";
+        return name.Contains("intel", StringComparison.OrdinalIgnoreCase)
+            ? (Check.Ok, $"{name}, {Environment.ProcessorCount} núcleos lógicos")
+            : (Check.Aviso, $"{name}: o PerfilCerto foi feito primeiro para Intel; os perfis de CPU podem funcionar em parte.");
+    }
+
+    private (string, string) Pdh()
+    {
+        using var cpu = new CpuSensors();
+        Thread.Sleep(1000);
+        var (util, mhz, _) = cpu.Sample();
+        return util is null
+            ? (Check.Falha, "Contadores de desempenho do Windows não responderam.")
+            : (Check.Ok, $"Uso {util:0}%, clock {(mhz?.ToString() ?? "?")} MHz");
+    }
+
+    private (string, string) PowerPlansCheck()
+    {
+        var active = PowerPlans.Active();
+        if (active is null) return (Check.Falha, "O Windows não informou o plano de energia ativo: perfis de CPU indisponíveis.");
+        var settings = new (Guid Id, string Key, string Name)[]
+        {
+            (PowerPlans.BoostMode, "boost", "modo de turbo"), (PowerPlans.MaxState, "max", "estado máximo"),
+            (PowerPlans.Epp, "epp", "preferência de energia"), (PowerPlans.Epp1, "epp1", "preferência dos núcleos E"),
+            (PowerPlans.Sched, "sched", "agendamento híbrido"), (PowerPlans.SchedShort, "sched_short", "agendamento de threads curtas"),
+        };
+        var missing = settings.Where(s => PowerPlans.ReadProcessor(active.Value, s.Id) is null).ToList();
+        if (missing.Any(m => m.Key == "boost"))
+            return (Check.Falha, "O Windows não oferece o modo de turbo: perfis de CPU indisponíveis.");
+        return missing.Count > 0
+            ? (Check.Aviso, "Indisponíveis neste PC: " + string.Join(", ", missing.Select(m => m.Name)) + ".")
+            : (Check.Ok, "Turbo, preferência de energia e agendamento híbrido disponíveis.");
+    }
+
+    private (string, string) CpuLoadCheck()
+    {
+        int? t0 = _asus?.CpuTemp();
+        using var sampler = new CpuSampler(_asus, skipMs: 1000);
+        var r = CpuLoad.Run(8, rounds: 2_000_000);
+        sampler.Stop();
+        int? t1 = _asus?.CpuTemp();
+        _vals["cpu_power"] = sampler.MaxWatts is not null;
+        long rounds = r.RoundsOk + r.RoundsBad;
+        var parts = new List<string>
+        {
+            r.Ok ? $"{r.Workers} núcleos sem erros ({rounds} rodadas)" : $"ERROS DE CÁLCULO na CPU: {r.RoundsBad} de {rounds} rodadas",
+        };
+        if (sampler.MaxMhz is int peak) parts.Add($"clock máximo {peak} MHz (base {sampler.BaseMhz})");
+        if (sampler.MaxWatts is double w) parts.Add($"até {w:0} W");
+        if (t0 is int a && t1 is int b) parts.Add($"{a} → {b} °C");
+        return (r.Ok ? Check.Ok : Check.Falha, string.Join("; ", parts));
+    }
+
+    private (string, string) CpuTemp() =>
+        _vals.ContainsKey("asus_temp")
+            ? (Check.Ok, "Temperatura lida da BIOS da ASUS.")
+            : (Check.Aviso, "Sem sensor de temperatura confiável: a temperatura da CPU fica como '—'.");
+
+    private (string, string) CpuPower() =>
+        _vals.TryGetValue("cpu_power", out var p) && (bool)p
+            ? (Check.Ok, "Medidor de energia do Windows disponível: consumo da CPU no Monitor.")
+            : (Check.Aviso, "Este notebook não expõe o medidor de energia do Windows: consumo da CPU indisponível.");
+
+    private (string, string) Ram()
+    {
+        var r = CpuSensors.Ram();
+        return r is (int used, int total)
+            ? (Check.Ok, $"{used / 1024.0:0.0} de {total / 1024.0:0.0} GB em uso")
+            : (Check.Falha, "O Windows não informou a memória.");
+    }
+
+    private (string, string) GpuSkipped(string nome)
+    {
+        _notTested.Add(nome);
+        return _gpu.Parked
+            ? (Check.NA, "Placa dedicada desligada (modo Eco): não testado agora. Troque para Equilibrado ou Desempenho e rode de novo.")
+            : (Check.NA, "A placa NVIDIA não respondeu: não testado agora (as funções da GPU continuam como no diagnóstico anterior).");
+    }
+
+    /// <summary>A placa dedicada está ligada (a ASUS diz que o Eco está desligado), mas a NVML não abriu.</summary>
+    private bool GpuMissingButOn()
+    {
+        if (_asus is null) return false;
+        try { return GpuEco.Supported(_asus).Ok && !GpuEco.IsOn(_asus); }
+        catch (Exception) { return false; }
+    }
+
+    private (string, string) NvmlCheck()
+    {
+        if (_gpu.Parked) return GpuSkipped("Driver NVIDIA (NVML)");
+        _nvml = _gpu.Get();
+        if (_nvml is null && GpuMissingButOn())
+        {
+            _notTested.Add("Driver NVIDIA (NVML)");
+            return (Check.Aviso, $"A placa dedicada está ligada, mas o driver da NVIDIA não respondeu ({Nvml.LastOpenError}). " +
+                                 "As funções da GPU continuam como no diagnóstico anterior. Se continuar assim, reinicie o notebook.");
+        }
+        if (_nvml is null) return (Check.NA, "Sem GPU NVIDIA ou driver não instalado.");
+        string drv = _nvml.DriverVersion();
+        string detail = $"{_nvml.Name()}, driver {drv}; {_nvml.Temperature()} °C, {_nvml.PowerW():0} W, {_nvml.ClockMhz()} MHz";
+        bool old = int.TryParse(drv.Split('.')[0], out int major) && major < 555;
+        return old ? (Check.Aviso, detail + ". Driver anterior ao 555: ajuste de clock indisponível.") : (Check.Ok, detail);
+    }
+
+    private (string, string) Offsets()
+    {
+        if (_gpu.Parked) return GpuSkipped("Ajuste de offset");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
+        try
+        {
+            var core = _nvml.GetOffset(Nvml.ClockGraphics);
+            var mem = _nvml.GetOffset(Nvml.ClockMem);
+            _nvml.SetOffset(Nvml.ClockGraphics, core.Current);   // regrava o MESMO valor: não muda nada
+            _nvml.SetOffset(Nvml.ClockMem, mem.Current);
+            if (core.Max <= 0) return (Check.Falha, "O driver informa faixa de offset zero para esta GPU.");
+            return (Check.Ok, $"Núcleo: atual +{core.Current}, faixa {core.Min} a +{core.Max} MHz; " +
+                              $"memória: atual +{mem.Current}, faixa {mem.Min} a +{mem.Max} MHz");
+        }
+        catch (NvmlException ex) when (ex.NotSupported)
+        {
+            return (Check.Falha, "O driver não permite ajustar o offset de clock desta GPU.");
+        }
+        catch (NvmlException ex) when (ex.Transient)
+        {
+            return (Check.Aviso, $"O driver respondeu 'erro desconhecido' ({ex.Code}) depois de várias tentativas. " +
+                                 "Costuma passar sozinho: use a placa por alguns segundos e rode o diagnóstico de novo.");
+        }
+    }
+
+    private (string, string) ClockLock()
+    {
+        if (_gpu.Parked) return GpuSkipped("Limite de clock");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
+        int max = _nvml.MaxClockMhz() ?? 0;
+        var cfg = Config.Load();
+        var active = cfg.ActiveProfile is string a ? ProfileService.Resolve(a, cfg) : null;
+        try
+        {
+            _nvml.LockMaxClock(max);                       // no máximo: na prática não muda nada
+        }
+        catch (NvmlException ex)
+        {
+            return (ex.NotSupported ? Check.Aviso : Check.Falha,
+                    "A GPU não aceita limitar o clock: Economia e Equilibrado usam limites por regra.");
+        }
+        finally
+        {
+            try
+            {
+                if (active is { GpuClockCapMhz: > 0 }) _nvml.LockMaxClock(active.GpuClockCapMhz);   // volta o do perfil ativo
+                else _nvml.ResetLockedClock();
+            }
+            catch (NvmlException) { }
+        }
+        return (Check.Ok, $"Limite de clock aceito (máximo do driver: {max} MHz).");
+    }
+
+    private (string, string) Cuda()
+    {
+        if (_gpu.Parked) return GpuSkipped("Teste curto (CUDA)");
+        if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
+        using var stress = new GpuStress();
+        stress.Calibrate();
+        stress.MakeReference();
+        int stop = Limits.EffectiveGpuTempStop(_nvml.SlowdownTemperature());
+        var r = stress.Run(4, () => (_nvml.Temperature() ?? 0, _nvml.PowerW() ?? 0, _nvml.ClockMhz() ?? 0), stop);
+        if (!r.Ok) return (Check.Falha, $"Teste curto da GPU falhou ({r.Reason}): " + string.Join("; ", r.Details));
+        return (Check.Ok, $"Kernels compilados e conferidos; {r.AluRuns} rodadas de cálculo, " +
+                          $"memória {stress.MemElems * 4L / (1024 * 1024)} MB sem erros, banda {r.BandwidthGbps ?? 0:0} GB/s");
+    }
+
+    private (string, string) Render3DCheck()
+    {
+        using var r3d = Render3D.TryOpen(out string error);
+        if (r3d is null) return (Check.Falha, $"Direct3D 11 indisponível: {error}");
+        r3d.MakeReference();
+        var nvml = r3d.IsNvidia ? _nvml : null;
+        int stop = Limits.EffectiveGpuTempStop(nvml?.SlowdownTemperature());
+        var r1 = r3d.Run(Render3DScene.Geometria, 2, () => GpuReading.Read(nvml), stop, skipSeconds: 0.5);
+        var r2 = r1.Ok ? r3d.Run(Render3DScene.Sombreamento, 2, () => GpuReading.Read(nvml), stop, skipSeconds: 0.5) : r1;
+        if (!r2.Ok) return (Check.Falha, $"Teste 3D falhou ({r2.Reason}): {r2.Detail}");
+        return (Check.Ok, $"{r3d.AdapterName}{(r3d.IsNvidia ? "" : " (a placa dedicada está desligada)")}: {r1.AvgFps:0} FPS na geometria e " +
+                          $"{r2.AvgFps:0} no sombreamento em {r3d.Width}x{r3d.Height}, {r1.Checks + r2.Checks} conferências de quadro sem artefato");
+    }
+
+    /// <summary>Quedas do driver de vídeo (evento 4101 do Display) nos últimos ms; null = log ilegível.</summary>
+    public static int? CountDisplayResets(long ms)
+    {
+        string q = $"*[System[Provider[@Name='Display'] and (EventID=4101) and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
+        var (code, output) = ProcessRunner.Run("wevtutil", $"qe System \"/q:{q}\" /f:xml /c:100");
+        return code != 0 ? null : CountOccurrences(output, "<Event ");
+    }
+
+    private (string, string) TdrLog()
+    {
+        if (CountDisplayResets(7L * 24 * 3600 * 1000) is not int n)
+            return (Check.Aviso, "Não foi possível ler o log de eventos do Windows.");
+        string msg = $"Log de eventos legível; {n} queda(s) do driver de vídeo nos últimos 7 dias.";
+        return n > 0 ? (Check.Aviso, msg + " Quedas sem teste em andamento podem indicar instabilidade.") : (Check.Ok, msg);
+    }
+
+    private (string, string) Startup()
+    {
+        string? cmd = Hardware.Startup.Command();
+        if (cmd is null)
+            return (Check.Ok, "Inicialização com o Windows desligada (dá para ligar na aba Sobre).");
+        string? self = Environment.ProcessPath;
+        if (self is null || !Hardware.Startup.PointsTo(cmd, self))
+            return (Check.Aviso, $"Ao entrar no Windows abre outra versão ({cmd}). Para abrir esta, use a aba Sobre.");
+        return (Check.Ok, "Ao entrar no Windows, abre esta versão na bandeja, sem administrador.");
+    }
+}

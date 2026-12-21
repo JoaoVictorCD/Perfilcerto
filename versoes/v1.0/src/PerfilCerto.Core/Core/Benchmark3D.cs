@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -199,7 +197,7 @@ public static class Benchmark3D
     /// gráfico), sem aquecimento, porque a queda com o calor é justamente o que se mede. Passa com
     /// todos os loops completos, nenhum artefato e o pior loop com pelo menos 97% dos pontos do melhor.
     /// </summary>
-    public static Stress3DResult Stress(AsusAcpi? asus, GpuHolder gpu, int loops, double loopSeconds, Func<bool> stop,
+    public static Stress3DResult Stress(GpuHolder gpu, int loops, double loopSeconds, Func<bool> stop,
                                       Action<StressLoop> onLoop, Action<byte[]>? preview)
     {
         var result = new Stress3DResult { LoopsPlanned = loops };
