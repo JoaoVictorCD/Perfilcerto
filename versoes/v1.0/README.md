@@ -91,10 +91,11 @@ instância única, para não brigarem pelo hardware).
   utilitários por último) com os instaladores oficiais da ASUS, esperando cada
   um terminar; pacotes só com .inf vão pelo pnputil. A BIOS fica de fora e é
   baixada à mão. Só links https da asus.com.
-- Ajustes (aba 08): aparência na hora, sem reabrir. Três visuais prontos
+- Ajustes (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
-  terminal e cantos retos; Papel: claro, azul, cantos redondos), espaçamento
-  compacto e texto maior.
+  terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e
+  Vidro escuro: inspirados no macOS, com a aba escolhida em pílula azul e as
+  opções como pílula num trilho cinza), espaçamento compacto e texto maior.
 - Iniciar com o Windows (aba Sobre): uma entrada em "Executar" do usuário abre
   esta versão na bandeja e aplica o último perfil.
 - Janela sem administrador: o que exige administrador (BIOS da ASUS, clocks da

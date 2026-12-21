@@ -144,7 +144,11 @@ public partial class MainWindow : Window
         if (gap < 400 || DateTime.UtcNow - _hitchLogged < TimeSpan.FromSeconds(10)) return;
         if (DateTime.UtcNow - _shownAt < TimeSpan.FromSeconds(3)) return;   // a janela montando ao abrir não conta
         _hitchLogged = DateTime.UtcNow;
-        Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
+        // Com o notebook em espera moderna o Windows congela o programa por minutos: isso não é travada.
+        if (gap >= 30_000)
+            Log.Info($"Pausa de {gap / 1000:0} s (o Windows suspendeu o programa ou o notebook dormiu)");
+        else
+            Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
     }
 
     private string CurrentPage() =>

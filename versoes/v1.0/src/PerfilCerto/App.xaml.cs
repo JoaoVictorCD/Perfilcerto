@@ -178,13 +178,20 @@ public partial class App : Application
     }
 
     // A BIOS pode esquecer o limite de carga: reaplica ao acordar, ao mudar a fonte de energia e ao desligar.
+    // O Windows avisa a mesma troca duas ou três vezes seguidas: só a última, 2 s depois, reaplica.
+    private CancellationTokenSource? _powerPending;
+
     private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
         string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
-        Task.Run(() => Battery.Apply(_asus, reason));
+        var pending = new CancellationTokenSource();
+        Interlocked.Exchange(ref _powerPending, pending)?.Cancel();
         Task.Run(async () =>
         {
+            try { await Task.Delay(TimeSpan.FromSeconds(2), pending.Token); }
+            catch (OperationCanceledException) { return; }
+            Battery.Apply(_asus, reason);
             await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
             Profiles.ReapplyFans(reason);
         });

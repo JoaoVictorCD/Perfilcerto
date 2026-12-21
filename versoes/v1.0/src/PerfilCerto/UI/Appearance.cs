@@ -49,6 +49,34 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
             ["OnAccent"] = "#FFFFFF", ["Ok"] = "#286A32", ["Warn"] = "#8A520E", ["Bad"] = "#B03A22", ["Hover"] = "#EBE8DE",
             ["NavOn"] = "#E8E6DD",
         }, 14, 8, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+        // Vidro: inspirado no macOS. Cabeçalho e abas um tom abaixo do conteúdo, aba escolhida em pílula
+        // azul com texto branco, opções como pílula branca num trilho cinza.
+        new("vidro", "Vidro claro", true, new Dictionary<string, string>
+        {
+            ["Bg"] = "#F5F5F7", ["Panel"] = "#FFFFFF", ["Panel2"] = "#FAFAFC", ["Line"] = "#E3E3E8", ["Line2"] = "#C9C9CE",
+            ["Text"] = "#1D1D1F", ["Dim"] = "#515154", ["Faint"] = "#5F5F64", ["Disabled"] = "#AEAEB2", ["Accent"] = "#0066CC",
+            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#1F7A34", ["Warn"] = "#9A5B00", ["Bad"] = "#C4281C", ["Hover"] = "#EBEBF0",
+            ["NavOn"] = "#0066CC", ["NavOnText"] = "#FFFFFF", ["Side"] = "#E8E8ED",
+            ["SegTrack"] = "#E3E3E8", ["SegLine"] = "#E3E3E8", ["AccentSoft"] = "#FFFFFF",
+        }, 12, 7, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+        new("vidro-escuro", "Vidro escuro", false, new Dictionary<string, string>
+        {
+            ["Bg"] = "#1E1E20", ["Panel"] = "#2A2A2D", ["Panel2"] = "#242427", ["Line"] = "#3A3A3D", ["Line2"] = "#4A4A4E",
+            ["Text"] = "#F5F5F7", ["Dim"] = "#C7C7CC", ["Faint"] = "#A1A1A6", ["Disabled"] = "#636366", ["Accent"] = "#409CFF",
+            ["OnAccent"] = "#06121F", ["Ok"] = "#4CD07A", ["Warn"] = "#FFB340", ["Bad"] = "#FF6961", ["Hover"] = "#323236",
+            ["NavOn"] = "#409CFF", ["NavOnText"] = "#06121F", ["Side"] = "#252528",
+            ["SegTrack"] = "#3A3A3D", ["SegLine"] = "#3A3A3D", ["AccentSoft"] = "#636366",
+        }, 12, 7, "Segoe UI Variable Text, Segoe UI", WindowsMono),
+    };
+
+    /// <summary>Cores que só alguns visuais trocam; os outros usam estas, tiradas da paleta.</summary>
+    private static string Optional(Look look, string key) => look.Colors.TryGetValue(key, out var hex) ? hex : key switch
+    {
+        "Side" => look.Colors["Bg"],
+        "NavOnText" => look.Colors["Accent"],
+        "SegTrack" => look.Colors["Panel2"],
+        "SegLine" => look.Colors["Line2"],
+        _ => throw new ArgumentException(key),
     };
 
     public static readonly Appearance Default = new("grafite", false, false);
@@ -88,8 +116,11 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         var look = Current;
         foreach (var (key, hex) in look.Colors)
             res[key] = Brush(hex);
-        // Fundo da opção escolhida num grupo: a cor de destaque bem diluída no painel.
-        res["AccentSoft"] = Brush(Blend(look.Colors["Accent"], look.Colors["Panel"], look.Light ? 0.14 : 0.24));
+        foreach (string key in new[] { "Side", "NavOnText", "SegTrack", "SegLine" })
+            res[key] = Brush(Optional(look, key));
+        // Fundo da opção escolhida num grupo: a cor de destaque bem diluída no painel (ou a do visual).
+        res["AccentSoft"] = Brush(look.Colors.TryGetValue("AccentSoft", out var soft) ? soft
+            : Blend(look.Colors["Accent"], look.Colors["Panel"], look.Light ? 0.14 : 0.24));
         res["Sans"] = new FontFamily(look.Sans);
         res["Mono"] = new FontFamily(look.Mono);
         res["PanelMargin"] = Compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 0, 14);
@@ -115,7 +146,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         if (hwnd == IntPtr.Zero) return;
         int dark = IsLight ? 0 : 1;
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));          // DWMWA_USE_IMMERSIVE_DARK_MODE
-        var bg = ((SolidColorBrush)Brush(Current.Colors["Bg"])).Color;
+        var bg = ((SolidColorBrush)Brush(Optional(Current, "Side"))).Color;     // emenda com o cabeçalho
         int caption = bg.R | (bg.G << 8) | (bg.B << 16);                   // COLORREF (BGR)
         DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));       // DWMWA_CAPTION_COLOR (Windows 11)
     }

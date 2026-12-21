@@ -12,7 +12,7 @@
         </Grid.RowDefinitions>
 
         <!-- Cabeçalho -->
-        <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel Margin="16,0" LastChildFill="False">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
                     <TextBlock Text="PERFIL" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Text}" />
@@ -37,7 +37,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Abas -->
-            <Border Grid.Column="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+            <Border Grid.Column="0" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
                 <StackPanel Margin="0,12,0,0">
                     <RadioButton x:Name="NavMonitor" Style="{StaticResource NavItem}" GroupName="nav" IsChecked="True"
                                  Content="01   MONITOR" Checked="Nav_Checked" />
@@ -444,7 +444,7 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
-                        <TextBlock Style="{StaticResource Note}" Text="Grafite: escuro, ciano e cantos suaves. Terminal: preto, verde e tudo em fonte de terminal. Papel: claro, azul e cantos redondos. As mudanças valem na hora e ficam guardadas no config.json." />
+                        <TextBlock Style="{StaticResource Note}" Text="Grafite: escuro, ciano e cantos suaves. Terminal: preto, verde e tudo em fonte de terminal. Papel: claro, azul e cantos redondos. Vidro (claro ou escuro): inspirado no macOS, com a aba escolhida em azul. As mudanças valem na hora e ficam guardadas no config.json." />
                     </StackPanel>
 
                     <!-- 09 Sobre -->
