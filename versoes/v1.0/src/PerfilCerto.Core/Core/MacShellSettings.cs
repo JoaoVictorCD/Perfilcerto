@@ -65,8 +65,19 @@ public static class MacShellSettings
                 throw new ArgumentException("Escolha um vídeo MP4, M4V, MOV ou WMV.");
             string folder = Directory.CreateDirectory(Path.Combine(MacShellHost.DataFolder, "papeis-animados")).FullName;
             path = Path.Combine(folder, Path.GetFileName(source));
-            if (!Path.GetFullPath(source).Equals(path, StringComparison.OrdinalIgnoreCase))
-                System.IO.File.Copy(source, path, overwrite: true);
+            var from = new FileInfo(source);
+            var to = new FileInfo(path);
+            bool same = to.Exists && to.Length == from.Length && to.LastWriteTimeUtc >= from.LastWriteTimeUtc;
+            if (!Path.GetFullPath(source).Equals(path, StringComparison.OrdinalIgnoreCase) && !same)
+            {
+                try { System.IO.File.Copy(source, path, overwrite: true); }
+                catch (IOException)
+                {
+                    // A barra está tocando a cópia antiga deste vídeo: fecha e copia de novo
+                    MacShellHost.Stop(TimeSpan.FromSeconds(10));
+                    System.IO.File.Copy(source, path, overwrite: true);
+                }
+            }
         }
         SetLine(VideoKey, path ?? "", "Papel de parede animado: vídeo em loop atrás dos ícones (vazio: desligado)", file);
         return path;

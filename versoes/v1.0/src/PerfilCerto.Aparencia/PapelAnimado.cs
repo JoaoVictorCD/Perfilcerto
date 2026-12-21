@@ -27,10 +27,12 @@ namespace MacShell
         [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", CharSet = CharSet.Unicode)] static extern bool SpiDefinir(uint acao, uint p, string valor, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetLong(IntPtr h, int i);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetLong(IntPtr h, int i, IntPtr v);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint cor, byte alfa, uint flags);
 
         const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
         const long WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_POPUP = 0x80000000, WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000,
-                   WS_DISABLED = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000;
+                   WS_DISABLED = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000,
+                   WS_EX_LAYERED = 0x80000, WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
 
         // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
@@ -71,6 +73,9 @@ namespace MacShell
                 catch (Exception ex) { Programa.Log("Papel animado: " + ex.Message); }
             }
             Programa.Log("Papel animado: " + Path.GetFileName(video) + " em " + telas.Count + " tela(s), " + (layoutNovo ? "24H2+" : "clássico"));
+            var diag = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            diag.Tick += (s, e) => { diag.Stop(); Registrar(); };
+            diag.Start();
         }
 
         static string Assinatura(List<Tela> lista) =>
@@ -96,7 +101,12 @@ namespace MacShell
             estilo = (estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_DISABLED;
             SetLong(hwnd, GWL_STYLE, (IntPtr)estilo);
             long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
-            SetLong(hwnd, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
+            ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            // 24H2+ ("área de trabalho elevada"): o Windows só compõe filhas do Progman que sejam janelas
+            // em camadas; opacidade total, definida antes de virar filha
+            if (layoutNovo) ex |= WS_EX_LAYERED;
+            SetLong(hwnd, GWL_EXSTYLE, (IntPtr)ex);
+            if (layoutNovo) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // LWA_ALPHA
             SetParent(hwnd, pai);
             var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
             a.MediaEnded += (s, e) => Trocar(item);
@@ -151,12 +161,17 @@ namespace MacShell
             if (progman == IntPtr.Zero) return IntPtr.Zero;
             IntPtr r;
             SendMessageTimeout(progman, 0x052C, (IntPtr)0xD, (IntPtr)1, 0, 1000, out r);
-            SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0, 1000, out r);
+            if (Native.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null) == IntPtr.Zero && !ExisteWorkerComIcones())
+                SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0, 1000, out r);   // jeito antigo
             IntPtr dv = Native.FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
-            if (dv != IntPtr.Zero && Native.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null) != IntPtr.Zero)
+            bool elevada = ((long)GetLong(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0;
+            IntPtr wallWorker = Native.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+            if (dv != IntPtr.Zero && (elevada || wallWorker != IntPtr.Zero))
             {
                 defView = dv;
                 novo = true;
+                // o WorkerW do papel de parede do Windows fica embaixo de tudo
+                if (wallWorker != IntPtr.Zero) Native.SetWindowPos(wallWorker, (IntPtr)1, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE);
                 return progman;
             }
             IntPtr worker = IntPtr.Zero;
@@ -168,6 +183,53 @@ namespace MacShell
             }, IntPtr.Zero);
             return worker;
         }
+
+        static bool ExisteWorkerComIcones()
+        {
+            bool achou = false;
+            Native.EnumWindows((h, l) =>
+            {
+                if (Native.FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero && Classe(h) == "WorkerW") achou = true;
+                return true;
+            }, IntPtr.Zero);
+            return achou;
+        }
+
+        static string Classe(IntPtr h)
+        {
+            var sb = new StringBuilder(64);
+            Native.GetClassName(h, sb, sb.Capacity);
+            return sb.ToString();
+        }
+
+        // Para diagnóstico: como ficaram as janelas da área de trabalho (de cima para baixo)
+        void Registrar()
+        {
+            try
+            {
+                var linhas = new StringBuilder("Papel animado, diagnóstico: pai=" + Classe(pai) + " " + pai.ToInt64().ToString("X"));
+                for (IntPtr h = Native.GetWindow(pai, 5); h != IntPtr.Zero; h = Native.GetWindow(h, 2))   // GW_CHILD, GW_HWNDNEXT
+                {
+                    Native.RECT r;
+                    Native.GetWindowRect(h, out r);
+                    bool nossa = telas.Any(t => t.Hwnd == h);
+                    linhas.Append("\n   " + (nossa ? "* " : "  ") + Classe(h) + " " + h.ToInt64().ToString("X") + " (" + r.left + "," + r.top + ")-(" + r.right + "," + r.bottom + ")" +
+                                  (Native.IsWindowVisible(h) ? "" : " oculta") + " ex=" + Native.GetWindowLong(h, -20).ToString("X"));
+                }
+                foreach (var t in telas)
+                {
+                    Native.RECT r;
+                    Native.GetWindowRect(t.Hwnd, out r);
+                    linhas.Append("\n   tela " + t.Area.left + "," + t.Area.top + ": janela (" + r.left + "," + r.top + ")-(" + r.right + "," + r.bottom + ")" +
+                                  " visível=" + Native.IsWindowVisible(t.Hwnd) + " filha de " + Classe(GetParentW(t.Hwnd)) +
+                                  " vídeo=" + (t.A.HasVideo ? t.A.NaturalVideoWidth + "x" + t.A.NaturalVideoHeight : "não carregou"));
+                }
+                Programa.Log(linhas.ToString());
+            }
+            catch (Exception ex) { Programa.Log("Papel animado, diagnóstico: " + ex.Message); }
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetParent")] static extern IntPtr GetParentW(IntPtr h);
 
         /// <summary>
         /// A cada segundo, pelo MacShell. Reconstrói se o Explorador reiniciou ou os monitores mudaram,
