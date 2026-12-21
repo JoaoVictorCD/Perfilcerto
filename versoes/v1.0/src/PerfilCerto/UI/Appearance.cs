@@ -53,20 +53,23 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         }, 0, 0, JetBrains, JetBrains),
         new("papel", "Papel", true, new Dictionary<string, string>
         {
-            ["Bg"] = "#F3F1EA", ["Panel"] = "#FBFAF6", ["Panel2"] = "#ECE9E0", ["Line"] = "#DDD8CA", ["Line2"] = "#C4BEAD",
-            ["Text"] = "#1D1F1B", ["Dim"] = "#55584D", ["Faint"] = "#5F6257", ["Disabled"] = "#A3A395", ["Accent"] = "#2F5BD3",
-            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#286A32", ["Warn"] = "#8A520E", ["Bad"] = "#B03A22", ["Hover"] = "#EBE8DE",
-            ["NavOn"] = "#E8E6DD",
+            ["Bg"] = "#ECE8DF", ["Panel"] = "#FBFAF7", ["Panel2"] = "#F4F1EA", ["Line"] = "#CFC8B8", ["Line2"] = "#B4AC98",
+            ["Text"] = "#1D1F1B", ["Dim"] = "#4E5146", ["Faint"] = "#5A5D52", ["Disabled"] = "#A39E8F", ["Accent"] = "#2A54C4",
+            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#256530", ["Warn"] = "#814C0D", ["Bad"] = "#A6361F", ["Hover"] = "#E3DED3",
+            ["NavOn"] = "#CFC7B6", ["NavOnText"] = "#1F44A8", ["Side"] = "#E2DDD2",
+            ["SegTrack"] = "#E2DDD2", ["SegLine"] = "#CFC8B8", ["AccentSoft"] = "#FFFFFF",
         }, 14, 8, DmSans, PlexMono),
+        // Nos visuais claros as camadas ficam bem separadas: abas e cabeçalho, fundo cinza e painéis
+        // brancos com borda visível (painel/fundo ≥ 1,15:1, borda/painel ≥ 1,5:1; texto ≥ 4,5:1).
         // Vidro: inspirado no macOS. Cabeçalho e abas um tom abaixo do conteúdo, aba escolhida em pílula
         // azul com texto branco, opções como pílula branca num trilho cinza.
         new("vidro", "Vidro claro", true, new Dictionary<string, string>
         {
-            ["Bg"] = "#F5F5F7", ["Panel"] = "#FFFFFF", ["Panel2"] = "#FAFAFC", ["Line"] = "#E3E3E8", ["Line2"] = "#C9C9CE",
-            ["Text"] = "#1D1D1F", ["Dim"] = "#515154", ["Faint"] = "#5F5F64", ["Disabled"] = "#AEAEB2", ["Accent"] = "#0066CC",
-            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#1F7A34", ["Warn"] = "#9A5B00", ["Bad"] = "#C4281C", ["Hover"] = "#EBEBF0",
-            ["NavOn"] = "#0066CC", ["NavOnText"] = "#FFFFFF", ["Side"] = "#E8E8ED",
-            ["SegTrack"] = "#E3E3E8", ["SegLine"] = "#E3E3E8", ["AccentSoft"] = "#FFFFFF",
+            ["Bg"] = "#EDEDF0", ["Panel"] = "#FFFFFF", ["Panel2"] = "#F6F6F8", ["Line"] = "#CFCFD6", ["Line2"] = "#B4B4BC",
+            ["Text"] = "#1D1D1F", ["Dim"] = "#4D4D52", ["Faint"] = "#5A5A5F", ["Disabled"] = "#A8A8AE", ["Accent"] = "#0060C0",
+            ["OnAccent"] = "#FFFFFF", ["Ok"] = "#1C7030", ["Warn"] = "#8E5300", ["Bad"] = "#B8261A", ["Hover"] = "#E4E4E9",
+            ["NavOn"] = "#0060C0", ["NavOnText"] = "#FFFFFF", ["Side"] = "#E0E0E6",
+            ["SegTrack"] = "#DCDCE2", ["SegLine"] = "#C9C9D0", ["AccentSoft"] = "#FFFFFF",
         }, 12, 7, Inter, JetBrains),
         new("vidro-escuro", "Vidro escuro", false, new Dictionary<string, string>
         {
