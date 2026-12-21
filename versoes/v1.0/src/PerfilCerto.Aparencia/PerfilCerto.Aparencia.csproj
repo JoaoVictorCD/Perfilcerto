@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Aparência: o MacShell (dock, barra superior, busca e widgets no estilo do macOS) dentro do
+       PerfilCerto. Roda num processo separado, o mesmo .exe aberto com --aparencia, para que um
+       travamento de um nunca derrube o outro. O código veio do MacShell (C# 5, .NET Framework) quase
+       sem mudanças; por isso fica num projeto próprio, sem os avisos de nulos do resto. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>MacShell</RootNamespace>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Avisos de estilo do código antigo (obsoletos, nomes): não mudam o comportamento -->
+    <NoWarn>$(NoWarn);CS0168;CS0169;CS0219;CS0414;CS0649;CS0618;SYSLIB0014;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PerfilCerto.Tests" />
+  </ItemGroup>
+</Project>

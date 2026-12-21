@@ -123,4 +123,69 @@ public partial class MainWindow
         _asusServicesBusy = false;
         ShowAsusServices(message);
     }
+
+    private bool _macShellBusy;
+
+    /// <summary>Painel da aparência do Mac (MacShell rodando pelo PerfilCerto).</summary>
+    private void ShowMacShell(string? message = null)
+    {
+        bool enabled = Config.Load().MacShell;
+        bool running = MacShellHost.IsRunning;
+        MacShellState.Text = MacShellHost.Describe(enabled);
+        BtnMacShell.Content = enabled ? (running ? "REABRIR A BARRA" : "ABRIR A BARRA")
+                            : MacShellHost.OldRunning || MacShellHost.OldInstalled ? "PASSAR PARA O PERFILCERTO" : "LIGAR";
+        BtnMacShellOff.Content = MacShellHost.OldInstalled ? "VOLTAR PARA O MACSHELL.EXE" : "DESLIGAR";
+        BtnMacShellOff.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
+        MacShellStatus.Text = message ?? "";
+    }
+
+    private async void MacShell_Click(object sender, RoutedEventArgs e)
+    {
+        string? exe = Environment.ProcessPath;
+        if (exe is null) return;
+        _macShellBusy = true;
+        ShowMacShell("Aguarde...");
+        string message;
+        try
+        {
+            message = await Task.Run(() =>
+            {
+                var cfg = Config.Load();
+                if (!cfg.MacShell) return MacShellHost.Enable(exe, cfg) ?? "Pronto: a barra agora roda pelo PerfilCerto.";
+                // Já ligado: reabrir (por exemplo, depois de mexer no config.txt ou se ela foi fechada)
+                if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
+                MacShellHost.StartIfEnabled(exe, true);
+                return "Barra reaberta.";
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Aparência", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        await Task.Delay(1500);              // a barra leva um instante para pegar a trava de instância
+        _macShellBusy = false;
+        ShowMacShell(message);
+    }
+
+    private async void MacShellOff_Click(object sender, RoutedEventArgs e)
+    {
+        _macShellBusy = true;
+        ShowMacShell("Aguarde...");
+        string message;
+        try
+        {
+            message = await Task.Run(() => MacShellHost.Disable(Config.Load())
+                                          ?? (MacShellHost.OldInstalled ? "Pronto: o MacShell.exe separado voltou." : "Desligado."));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Aparência", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        await Task.Delay(1500);
+        _macShellBusy = false;
+        ShowMacShell(message);
+    }
 }

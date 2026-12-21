@@ -10,10 +10,11 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>PerfilCerto</AssemblyName>
     <RootNamespace>PerfilCerto.App</RootNamespace>
+    <StartupObject>PerfilCerto.App.Program</StartupObject>   <!-- Program.cs: --aparencia abre só o MacShell -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\perfilcerto.ico</ApplicationIcon>
     <Version>1.0.0</Version>
-    <InformationalVersion>1.0.0-alpha.40</InformationalVersion>
+    <InformationalVersion>1.0.0-alpha.41</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>PerfilCerto</Product>
     <Description>PerfilCerto - perfis de energia e desempenho</Description>
@@ -22,6 +23,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PerfilCerto.Core\PerfilCerto.Core.csproj" />
+    <ProjectReference Include="..\PerfilCerto.Aparencia\PerfilCerto.Aparencia.csproj" />
     <EmbeddedResource Include="Assets\perfilcerto.ico" LogicalName="perfilcerto.ico" />
   </ItemGroup>
   <ItemGroup>

@@ -1,0 +1,163 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+
+namespace PerfilCerto.Core;
+
+/// <summary>
+/// A aparência do Mac (o MacShell) dentro do PerfilCerto: o mesmo .exe aberto com --aparencia, num
+/// processo separado, sem administrador. Fechar ou atualizar a janela do PerfilCerto não derruba a
+/// barra; um travamento da barra não derruba os perfis. Usa a mesma trava e o mesmo sinal de saída
+/// do MacShell.exe antigo, então os dois nunca rodam juntos.
+/// </summary>
+public static class MacShellHost
+{
+    public const string Arg = "--aparencia";
+    private const string InstanceMutex = "MacShell_Instancia_v1";
+    private const string QuitEvent = "MacShell_Sair_v1";
+
+    /// <summary>Onde ficam config.txt, dock.txt, logo e papel de parede (os mesmos do MacShell antigo).</summary>
+    public static string DataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MacShell");
+
+    /// <summary>O MacShell.exe compilado no PC pelo instalador antigo, se ainda existir.</summary>
+    public static string OldExe => Path.Combine(DataFolder, "MacShell.exe");
+
+    private static string StartupLink =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "MacShell.lnk");
+
+    /// <summary>O atalho de inicialização do MacShell antigo, guardado enquanto o PerfilCerto cuida dele.</summary>
+    private static string SavedLink => Path.Combine(Paths.DataDir, "MacShell.lnk.antes");
+
+    /// <summary>Alguma cópia (a do PerfilCerto ou o MacShell.exe) está rodando.</summary>
+    public static bool IsRunning
+    {
+        get
+        {
+            if (!Mutex.TryOpenExisting(InstanceMutex, out var m)) return false;
+            m.Dispose();
+            return true;
+        }
+    }
+
+    /// <summary>O MacShell.exe separado está rodando.</summary>
+    public static bool OldRunning
+    {
+        get
+        {
+            var list = Process.GetProcessesByName("MacShell");
+            foreach (var p in list) p.Dispose();
+            return list.Length > 0;
+        }
+    }
+
+    public static bool OldInstalled => File.Exists(OldExe);
+
+    /// <summary>Pede para fechar (ele devolve a barra do Windows) e espera até <paramref name="wait"/>.</summary>
+    public static bool Stop(TimeSpan wait)
+    {
+        if (!IsRunning) return true;
+        try
+        {
+            using var ev = EventWaitHandle.OpenExisting(QuitEvent);
+            ev.Set();
+        }
+        catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < wait)
+        {
+            if (!IsRunning) return true;
+            Thread.Sleep(200);
+        }
+        return !IsRunning;
+    }
+
+    public static void Start(string exe) =>
+        Process.Start(new ProcessStartInfo(exe, Arg) { UseShellExecute = false, WorkingDirectory = Directory.CreateDirectory(DataFolder).FullName })?.Dispose();
+
+    /// <summary>Na abertura do PerfilCerto e depois de uma atualização.</summary>
+    public static void StartIfEnabled(string? exe, bool enabled)
+    {
+        if (!enabled || exe is null || IsRunning) return;
+        try
+        {
+            Start(exe);
+            Log.Info("Aparência: MacShell aberto pelo PerfilCerto");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            Log.Error("Aparência: não foi possível abrir o MacShell", ex);
+        }
+    }
+
+    /// <summary>
+    /// Passa a rodar pelo PerfilCerto: fecha o MacShell.exe separado, guarda o atalho dele da
+    /// inicialização (para não abrirem os dois) e abre o do PerfilCerto. null = deu certo.
+    /// </summary>
+    public static string? Enable(string exe, Config cfg)
+    {
+        if (OldRunning && !Stop(TimeSpan.FromSeconds(10)))
+            return "O MacShell.exe não fechou. Feche pelo menu dele (Sair) e tente de novo.";
+        try
+        {
+            if (File.Exists(StartupLink)) File.Move(StartupLink, SavedLink, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Não deu para tirar o atalho do MacShell.exe da inicialização: {ex.Message}";
+        }
+        cfg.MacShell = true;
+        cfg.Save();
+        Log.Info("Aparência: o MacShell passou a rodar pelo PerfilCerto");
+        StartIfEnabled(exe, true);
+        return null;
+    }
+
+    /// <summary>Para de rodar pelo PerfilCerto e volta o MacShell.exe separado, se ele existir.</summary>
+    public static string? Disable(Config cfg)
+    {
+        if (!Stop(TimeSpan.FromSeconds(10)))
+            return "A barra não fechou a tempo. Tente de novo em alguns segundos.";
+        cfg.MacShell = false;
+        cfg.Save();
+        string? problem = null;
+        try
+        {
+            if (File.Exists(SavedLink) && !File.Exists(StartupLink)) File.Move(SavedLink, StartupLink);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = $"O atalho do MacShell.exe não voltou para a inicialização: {ex.Message}";
+        }
+        if (OldInstalled)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(OldExe) { UseShellExecute = true, WorkingDirectory = DataFolder })?.Dispose();
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+            {
+                problem ??= $"O MacShell.exe não abriu: {ex.Message}";
+            }
+        }
+        Log.Info("Aparência: o PerfilCerto parou de rodar o MacShell" + (OldInstalled ? "; MacShell.exe separado de volta" : ""));
+        return problem;
+    }
+
+    /// <summary>Estado para o painel em Ajustes.</summary>
+    public static string Describe(bool enabled)
+    {
+        if (enabled)
+            return IsRunning ? "Rodando pelo PerfilCerto. Abre junto com ele e lê os sensores dele em vez de medir de novo."
+                             : "Ligado, mas fechado agora. Abre de novo ao clicar abaixo ou na próxima vez que o PerfilCerto abrir.";
+        if (OldRunning)
+            return "O MacShell.exe separado (compilado no PC) está rodando. Passar para o PerfilCerto fecha ele, guarda o atalho dele da inicialização e abre a mesma barra, com as mesmas configurações, pelo PerfilCerto.";
+        return OldInstalled ? "Desligado. O MacShell.exe separado está instalado, mas fechado."
+                            : "Desligado. Ligar abre a barra superior, o dock, a busca (Alt+Espaço) e os widgets no estilo do macOS.";
+    }
+}

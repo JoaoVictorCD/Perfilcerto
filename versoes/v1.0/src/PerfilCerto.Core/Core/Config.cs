@@ -107,6 +107,13 @@ public sealed class Config
         set => Root["fonte"] = value;
     }
 
+    /// <summary>A aparência do Mac (MacShell) roda pelo PerfilCerto, que a abre junto com ele.</summary>
+    public bool MacShell
+    {
+        get => GetBool("aparencia_macshell");
+        set => Root["aparencia_macshell"] = value;
+    }
+
     public bool EcoGpuInEconomy
     {
         get => GetBool("eco_gpu_economia");

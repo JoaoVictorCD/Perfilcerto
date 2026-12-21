@@ -77,6 +77,9 @@ public partial class App
                 exe = Updater.Install(file);
             }
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
+            // A barra do Mac roda do .exe antigo: fecha para a versão nova reabrir (e o .old poder ser apagado)
+            if (Config.Load().MacShell && !MacShellHost.Stop(TimeSpan.FromSeconds(8)))
+                Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
             Window?.CloseForReal();
             Tray.Dispose();
             _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única

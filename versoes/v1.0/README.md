@@ -128,6 +128,18 @@ instância única, para não brigarem pelo hardware).
   `agente.log`.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
+- Aparência do Mac (Ajustes): o MacShell (barra superior, dock, busca com
+  Alt+Espaço e widgets no estilo do macOS) agora vem dentro do PerfilCerto.
+  Roda num processo separado, este mesmo .exe aberto com `--aparencia`, sem
+  administrador: fechar ou atualizar o PerfilCerto não derruba a barra, e um
+  travamento da barra não mexe nos perfis. "Passar para o PerfilCerto" fecha o
+  MacShell.exe antigo, guarda o atalho dele da inicialização e abre a mesma
+  barra, com as mesmas configurações (`%LOCALAPPDATA%\MacShell`); "Voltar para
+  o MacShell.exe" desfaz. Antes de uma atualização a barra fecha e a versão
+  nova a reabre. Código em `src/PerfilCerto.Aparencia`.
+- Canal de estado: o PerfilCerto publica, só para leitura, o que já mede
+  (perfil, testes, bateria, temperaturas, placa NVIDIA). A barra do Mac usa
+  esses dados em vez de medir de novo. Formato em `CANAL-DE-ESTADO.md`.
 
 ## O que ainda fica na versão Python (0.5.4)
 
@@ -155,6 +167,8 @@ pede a confirmação de administrador uma vez. Antes de abrir,
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |
 | `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |
 | `src/PerfilCerto/` | O aplicativo WPF: `App.xaml.cs`, janela em `UI/`, ícone em `Tray/` |
+| `src/PerfilCerto.Aparencia/` | O MacShell (aparência do Mac), aberto com `--aparencia` por `Program.cs` |
+| `src/PerfilCerto.Core/Core/MacShellHost.cs`, `StatusFeed.cs` | Ligar, desligar e reabrir o MacShell; canal de estado |
 | `tests/PerfilCerto.Tests/` | Testes (protocolo da BIOS igual ao da versão Python, config, regras) |
 
 ## Gerar no próprio PC

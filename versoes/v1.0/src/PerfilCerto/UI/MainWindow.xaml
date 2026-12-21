@@ -458,6 +458,21 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource PanelBox}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="APARÊNCIA DO MAC (MACSHELL)" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button x:Name="BtnMacShell" Style="{StaticResource BtnPrimary}" Click="MacShell_Click" />
+                                        <Button x:Name="BtnMacShellOff" Style="{StaticResource Btn}" Margin="10,0,0,0" Click="MacShellOff_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="MacShellStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                    <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
+                                               Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- 09 Sobre -->
