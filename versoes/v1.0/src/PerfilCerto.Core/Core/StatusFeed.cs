@@ -25,6 +25,11 @@ public sealed class StatusFeed : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private string? _last;
 
+    /// <summary>O nome deste pipe: o de sempre, ou outro nos testes (dois canais nunca dividem o nome).</summary>
+    public string Name { get; }
+
+    public StatusFeed(string? name = null) => Name = name ?? PipeName;
+
     public bool HasClients
     {
         get { lock (_gate) return _clients.Count > 0; }
@@ -94,7 +99,7 @@ public sealed class StatusFeed : IDisposable
     }
 
     /// <summary>Só o próprio usuário lê (nada pela rede). Mão única: o PerfilCerto escreve, os outros leem.</summary>
-    private static NamedPipeServerStream CreatePipe()
+    private NamedPipeServerStream CreatePipe()
     {
         var security = new PipeSecurity();
         using (var id = WindowsIdentity.GetCurrent())
@@ -102,7 +107,7 @@ public sealed class StatusFeed : IDisposable
                 security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
             PipeAccessRights.FullControl, AccessControlType.Deny));
-        return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.Out, NamedPipeServerStream.MaxAllowedServerInstances,
+        return NamedPipeServerStreamAcl.Create(Name, PipeDirection.Out, NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 64 * 1024, security);
     }
 

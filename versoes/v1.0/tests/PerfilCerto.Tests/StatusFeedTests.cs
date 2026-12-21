@@ -54,10 +54,10 @@ public class StatusFeedTests
     [Fact]
     public void ReadersGetTheLastMessageRightAwayAndThenEveryUpdate()
     {
-        using var feed = new StatusFeed();
+        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 1 });
         feed.Start();
-        using var client = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
+        using var client = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
         client.Connect(5000);
         using var reader = new StreamReader(client);
         Assert.Equal(1, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
@@ -70,11 +70,11 @@ public class StatusFeedTests
     [Fact]
     public void AReaderThatLeavesDoesNotBreakTheOthers()
     {
-        using var feed = new StatusFeed();
+        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
         feed.Start();
-        var gone = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
+        var gone = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
         gone.Connect(5000);
-        using var stays = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
+        using var stays = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
         stays.Connect(5000);
         using var reader = new StreamReader(stays);
         for (int i = 0; i < 50 && !feed.HasClients; i++) System.Threading.Thread.Sleep(50);
