@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Aparência: o MacShell (dock, barra superior, busca e widgets no estilo do macOS) dentro do
-       PerfilCerto. Roda num processo separado, o mesmo .exe aberto com --aparencia, para que um
+       PerfilCerto. Roda num processo separado, o mesmo .exe aberto com a opção "aparencia", para que um
        travamento de um nunca derrube o outro. O código veio do MacShell (C# 5, .NET Framework) quase
        sem mudanças; por isso fica num projeto próprio, sem os avisos de nulos do resto. -->
   <PropertyGroup>
