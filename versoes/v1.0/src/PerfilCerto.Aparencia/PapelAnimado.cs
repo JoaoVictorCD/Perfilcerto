@@ -37,18 +37,24 @@ namespace MacShell
 
         // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
         // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public HwndSource Host, Conteudo; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public HwndSource Host, Conteudo; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
+        // Jeito de desenhar (config.txt, papel_animado_modo), para testar no PC de cada um:
+        // direto-sw (padrão): a janela WPF em camadas, desenhada pelo processador (GDI)
+        // direto: a mesma, desenhada pela placa | filha / filha-sw: o vídeo numa filha dentro de um anfitrião em camadas
+        // gdi: só um retângulo colorido (WinForms), para ver se o lugar atrás dos ícones aparece
+        readonly string modo;
         readonly List<Tela1> telas = new List<Tela1>();
         IntPtr pai, defView;
         bool layoutNovo;
         string assinatura = "";
         DateTime ultimaVerificacao = DateTime.MinValue;
 
-        public PapelAnimado(string video, bool pausarNaBateria)
+        public PapelAnimado(string video, bool pausarNaBateria, string modo = null)
         {
+            this.modo = string.IsNullOrWhiteSpace(modo) ? "direto-sw" : modo.Trim().ToLowerInvariant();
             this.video = video;
             this.pausarNaBateria = pausarNaBateria;
         }
@@ -72,7 +78,7 @@ namespace MacShell
                 try { telas.Add(Criar(t)); }
                 catch (Exception ex) { Programa.Log("Papel animado: " + ex.Message); }
             }
-            Programa.Log("Papel animado: " + Path.GetFileName(video) + " em " + telas.Count + " tela(s), " + (layoutNovo ? "24H2+" : "clássico"));
+            Programa.Log("Papel animado: " + Path.GetFileName(video) + " em " + telas.Count + " tela(s), " + (layoutNovo ? "24H2+" : "clássico") + ", modo " + modo);
             var diag = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             diag.Tick += (s, e) => { diag.Stop(); Registrar(); };
             diag.Start();
@@ -85,6 +91,69 @@ namespace MacShell
         // Windows exige ali), e dentro dele uma filha comum onde o WPF desenha o vídeo. O WPF não consegue
         // apresentar o que desenha numa janela em camadas criada assim; numa filha comum, consegue.
         Tela1 Criar(Tela t)
+        {
+            if (modo == "gdi") return CriarGdi(t);
+            if (modo == "direto" || modo == "direto-sw") return CriarDireto(t, modo == "direto-sw");
+            return CriarFilha(t, modo == "filha-sw");
+        }
+
+        // Prepara uma janela de topo para virar filha da área de trabalho (em camadas no 24H2+)
+        void Anexar(IntPtr hwnd)
+        {
+            long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
+            ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            if (layoutNovo) ex |= WS_EX_LAYERED;
+            SetLong(hwnd, GWL_EXSTYLE, (IntPtr)ex);
+            if (layoutNovo) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // opacidade total, antes de virar filha
+            SetParent(hwnd, pai);
+            long estilo = (long)GetLong(hwnd, GWL_STYLE);
+            SetLong(hwnd, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
+        }
+
+        Tela1 CriarGdi(Tela t)
+        {
+            var f = new System.Windows.Forms.Form
+            {
+                FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, ShowInTaskbar = false,
+                StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-32000, -32000),
+                BackColor = System.Drawing.Color.FromArgb(200, 0, 120),
+            };
+            f.Show();
+            Anexar(f.Handle);
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Hwnd = f.Handle, A = new MediaElement(), B = new MediaElement() };
+            item.Ativo = item.A;
+            Posicionar(item);
+            return item;
+        }
+
+        Tela1 CriarDireto(Tela t, bool software)
+        {
+            var a = Tocador();
+            var b = Tocador();
+            b.Opacity = 0;
+            var grade = new Grid { Background = Brushes.Black };
+            grade.Children.Add(b);
+            grade.Children.Add(a);
+            var w = new Window
+            {
+                WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
+                Background = Brushes.Black, Content = grade, Title = "MacShell Papel Animado",
+                Left = -32000, Top = -32000, Width = 16, Height = 16,
+            };
+            w.Show();
+            var hwnd = new WindowInteropHelper(w).Handle;
+            if (software) HwndSource.FromHwnd(hwnd).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+            Anexar(hwnd);
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
+            a.MediaEnded += (s, e) => Trocar(item);
+            b.MediaEnded += (s, e) => Trocar(item);
+            Posicionar(item);
+            a.Play();
+            b.Play(); b.Pause(); b.Position = TimeSpan.Zero;
+            return item;
+        }
+
+        Tela1 CriarFilha(Tela t, bool software)
         {
             var a = Tocador();
             var b = Tocador();
@@ -112,6 +181,7 @@ namespace MacShell
                 PositionX = 0, PositionY = 0, Width = w, Height = h,
             });
             conteudo.CompositionTarget.BackgroundColor = Colors.Black;
+            if (software) conteudo.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
             conteudo.RootVisual = grade;
 
             var item = new Tela1 { Monitor = t.H, Area = t.Area, Host = host, Conteudo = conteudo, A = a, B = b, Ativo = a, Hwnd = hh };
@@ -283,8 +353,10 @@ namespace MacShell
             {
                 try { t.A.Close(); } catch { }
                 try { t.B.Close(); } catch { }
-                try { t.Conteudo.Dispose(); } catch { }
-                try { t.Host.Dispose(); } catch { }
+                try { if (t.Conteudo != null) t.Conteudo.Dispose(); } catch { }
+                try { if (t.Host != null) t.Host.Dispose(); } catch { }
+                try { if (t.Janela != null) t.Janela.Close(); } catch { }
+                try { if (t.Forma != null) t.Forma.Close(); } catch { }
             }
             bool havia = telas.Count > 0;
             telas.Clear();
