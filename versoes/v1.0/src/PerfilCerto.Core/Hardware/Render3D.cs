@@ -286,6 +286,36 @@ public sealed class Render3D : IDisposable
     }
 
     /// <summary>A imagem atual (BGRA, Width x Height). Espera a placa terminar tudo o que está na fila.</summary>
+    /// <summary>A prévia da janela tem 1/4 da largura e da altura do quadro.</summary>
+    public const int PreviewStep = 4;
+
+    /// <summary>
+    /// O quadro reduzido para a prévia da janela (pega 1 pixel a cada 4). A janela mostra a cena com
+    /// 240 px de altura: mandar o quadro inteiro (2560×1440, 14,7 MB por segundo) travava a janela.
+    /// </summary>
+    public byte[] ReadPreview()
+    {
+        _ctx.CopyResource(_staging, _target);
+        var mapped = _ctx.Map(_staging, 0, MapMode.Read, MapFlags.None);
+        try
+        {
+            int w = (int)Width / PreviewStep, h = (int)Height / PreviewStep;
+            var pixels = new byte[w * h * 4];
+            var row = new byte[(int)Width * 4];
+            for (int y = 0; y < h; y++)
+            {
+                Marshal.Copy(mapped.DataPointer + y * PreviewStep * (int)mapped.RowPitch, row, 0, row.Length);
+                for (int x = 0; x < w; x++)
+                    Buffer.BlockCopy(row, x * PreviewStep * 4, pixels, (y * w + x) * 4, 4);
+            }
+            return pixels;
+        }
+        finally
+        {
+            _ctx.Unmap(_staging, 0);
+        }
+    }
+
     public byte[] ReadPixels()
     {
         _ctx.CopyResource(_staging, _target);
@@ -368,7 +398,7 @@ public sealed class Render3D : IDisposable
                 if (preview is not null && now - lastPreview >= 1.0)
                 {
                     lastPreview = now;
-                    preview(ReadPixels());
+                    preview(ReadPreview());
                     stalled = true;
                 }
                 if (now - lastCheck >= 2.0)

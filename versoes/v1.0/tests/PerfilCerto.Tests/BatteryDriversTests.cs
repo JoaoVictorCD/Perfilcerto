@@ -352,5 +352,9 @@ public sealed class Render3DTests
         var pixels = r3d.ReadPixels();
         Assert.Equal(320 * 180 * 4, pixels.Length);
         Assert.Contains(pixels, b => b != 0);                  // a imagem não saiu preta
+        var preview = r3d.ReadPreview();                       // prévia da janela: 1/4 em cada lado
+        Assert.Equal(80 * 45 * 4, preview.Length);
+        Assert.Contains(preview, b => b != 0);
+        Assert.Equal(pixels[..4], preview[..4]);                // o primeiro pixel é o mesmo
     }
 }

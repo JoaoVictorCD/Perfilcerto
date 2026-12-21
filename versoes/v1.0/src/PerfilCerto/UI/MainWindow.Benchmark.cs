@@ -162,7 +162,7 @@ public partial class MainWindow
 
     private void ShowPreview(byte[] bgra)
     {
-        int w = (int)Render3D.DefaultWidth, h = (int)Render3D.DefaultHeight;
+        int w = (int)Render3D.DefaultWidth / Render3D.PreviewStep, h = (int)Render3D.DefaultHeight / Render3D.PreviewStep;
         if (bgra.Length != w * h * 4) return;
         var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bgra, w * 4);
         bmp.Freeze();
