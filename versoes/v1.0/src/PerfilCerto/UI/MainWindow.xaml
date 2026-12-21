@@ -445,6 +445,19 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Style="{StaticResource Note}" Text="Grafite: escuro, ciano e cantos suaves. Terminal: preto, verde e tudo em fonte de terminal. Papel: claro, azul e cantos redondos. Vidro (claro ou escuro): inspirado no macOS, com a aba escolhida em azul. As mudanças valem na hora e ficam guardadas no config.json." />
+                        <Border Style="{StaticResource PanelBox}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="SERVIÇOS DA ASUS" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock Style="{StaticResource Note}"
+                                               Text="Telemetria, propaganda e atualização de apps da ASUS, que rodam o tempo todo e não fazem falta para usar o notebook. Ficam de fora os que fazem algo no dia a dia: ASUS Optimization (teclas Fn, teclado iluminado, tela), AsusAppService (MyASUS), Armoury Crate e os drivers da BIOS. Desativar para e impede de abrirem de novo; reativar volta cada um exatamente como estava." />
+                                    <StackPanel x:Name="AsusServiceRows" Margin="0,10,0,0" />
+                                    <Button x:Name="BtnAsusServices" Style="{StaticResource BtnPrimary}" Margin="0,12,0,0"
+                                            HorizontalAlignment="Left" Click="AsusServices_Click" />
+                                    <TextBlock x:Name="AsusServicesStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- 09 Sobre -->

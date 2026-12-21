@@ -80,4 +80,9 @@ public static class AgentPolicy
     public static string? CheckPlanName(string name) =>
         name.StartsWith(PlanPrefix, StringComparison.Ordinal) && name.Length <= 64 && !name.Any(char.IsControl)
             ? null : "nome de plano não permitido";
+
+    /// <summary>Reativar: só serviços da lista segura, e só de volta para automático ou manual.</summary>
+    public static string? CheckAsusRestore(IReadOnlyDictionary<string, int> before) =>
+        before.All(kv => AsusServices.IsSafe(kv.Key) && kv.Value is AsusServices.Automatic or AsusServices.Manual)
+            ? null : "serviço ou tipo de inicialização fora da lista";
 }

@@ -108,6 +108,13 @@ instância única, para não brigarem pelo hardware).
   Mono, todas SIL OFL 1.1) vão dentro do .exe, em pesos fixos: nenhuma
   atualização do Windows ou de outro programa as tira do lugar
   (`src/PerfilCerto/Fontes`, com as licenças).
+  Serviços da ASUS (também em Ajustes): desativa só os de telemetria,
+  propaganda e atualização de apps (análise e diagnóstico do sistema do
+  MyASUS, Software Manager, Live Update, verificador de atualizações, ASUS
+  Link e ASUS Switch), guardando o tipo de inicialização de antes para
+  reativar como estava. ASUS Optimization (teclas Fn), AsusAppService,
+  Armoury Crate e os drivers da BIOS nunca entram. Pelo agente, com a lista
+  fechada.
 - Iniciar com o Windows (aba Sobre): uma entrada em "Executar" do usuário abre
   esta versão na bandeja e aplica o último perfil.
 - Janela sem administrador: o que exige administrador (BIOS da ASUS, clocks da

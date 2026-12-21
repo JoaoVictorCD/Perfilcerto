@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using PerfilCerto.Core;
 using PerfilCerto.Core.Agent;
@@ -54,6 +55,19 @@ public class AgentPolicyTests
         Assert.NotNull(AgentPolicy.CheckPowerWrite(Guid.NewGuid(), 1));
         Assert.Null(AgentPolicy.CheckPlanName("PerfilCerto - Economia"));
         Assert.NotNull(AgentPolicy.CheckPlanName("Outro plano"));
+    }
+
+    [Fact]
+    public void AsusServicesOnlyTheSafeListAndOnlyBackToAutoOrManual()
+    {
+        Assert.Null(AgentPolicy.CheckAsusRestore(new Dictionary<string, int> { ["ASUSSystemAnalysis"] = 2, ["ASUSLinkNear"] = 3 }));
+        Assert.NotNull(AgentPolicy.CheckAsusRestore(new Dictionary<string, int> { ["ASUSOptimization"] = 2 }));   // teclas Fn: nunca
+        Assert.NotNull(AgentPolicy.CheckAsusRestore(new Dictionary<string, int> { ["ASUSSystemAnalysis"] = 0 })); // "boot": não
+        Assert.NotNull(AgentPolicy.CheckAsusRestore(new Dictionary<string, int> { ["WinDefend"] = 2 }));
+        Assert.False(AsusServices.IsSafe("ASUSOptimization"));
+        Assert.False(AsusServices.IsSafe("AsusAppService"));
+        Assert.False(AsusServices.IsSafe("ArmouryCrateControlInterface"));
+        Assert.True(AsusServices.IsSafe("asussystemdiagnosis"));
     }
 }
 

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -108,6 +110,17 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
     public void NvServicesStop() => Call(AgentProtocol.Request(AgentProtocol.ServicesStop));
 
     public void NvServicesRestart() => Call(AgentProtocol.Request(AgentProtocol.ServicesRestart));
+
+    public Dictionary<string, int> AsusServicesDisable() =>
+        Call(AgentProtocol.Request(AgentProtocol.AsusDisable))["antes"]!.AsObject()
+            .ToDictionary(kv => kv.Key, kv => (int)kv.Value!);
+
+    public void AsusServicesRestore(IReadOnlyDictionary<string, int> before)
+    {
+        var map = new JsonObject();
+        foreach (var (name, start) in before) map[name] = start;
+        Call(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }));
+    }
 
     public void Dispose()
     {

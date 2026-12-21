@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Principal;
 
 namespace PerfilCerto.Hardware;
@@ -17,7 +18,7 @@ public interface IGpuClockWriter
     void ResetLockedClock();
 }
 
-/// <summary>Planos de energia, serviços da NVIDIA e "procurar hardware": escritas no Windows.</summary>
+/// <summary>Planos de energia, serviços (NVIDIA e ASUS) e "procurar hardware": escritas no Windows.</summary>
 public interface ISystemWriter
 {
     bool PowerActivate(Guid scheme);
@@ -26,6 +27,9 @@ public interface ISystemWriter
     bool RescanDevices();
     void NvServicesStop();
     void NvServicesRestart();
+    /// <summary>Desativa os serviços de AsusServices.Safe; devolve o tipo de inicialização de antes.</summary>
+    Dictionary<string, int> AsusServicesDisable();
+    void AsusServicesRestore(IReadOnlyDictionary<string, int> before);
 }
 
 /// <summary>

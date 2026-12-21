@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -226,6 +227,24 @@ public sealed class AgentServer
                 ReleaseNvml();
                 NvServices.RestartAllHere();
                 return AgentProtocol.Ok();
+
+            case AgentProtocol.AsusDisable:
+            {
+                var before = AsusServices.DisableHere();
+                var map = new JsonObject();
+                foreach (var (name, start) in before) map[name] = start;
+                Log.Info($"Agente: serviços da ASUS desativados ({string.Join(", ", before.Keys)})");
+                return AgentProtocol.Ok(new JsonObject { ["antes"] = map });
+            }
+
+            case AgentProtocol.AsusRestore:
+            {
+                var before = req["antes"]!.AsObject().ToDictionary(kv => kv.Key, kv => (int)kv.Value!);
+                if (AgentPolicy.CheckAsusRestore(before) is string refused) return AgentProtocol.Fail(refused);
+                AsusServices.RestoreHere(before);
+                Log.Info($"Agente: serviços da ASUS reativados ({string.Join(", ", before.Keys)})");
+                return AgentProtocol.Ok();
+            }
 
             case AgentProtocol.Update:
                 return InstallUpdate(progress);

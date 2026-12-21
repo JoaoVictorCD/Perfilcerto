@@ -52,4 +52,75 @@ public partial class MainWindow
         ApplyAppearance(a);
         Log.Info($"Aparência: visual {a.Current.Name}, {(a.Compact ? "compacto" : "normal")}, texto {(a.LargeText ? "maior" : "normal")}");
     }
+
+    // -- aba Ajustes: serviços da ASUS -------------------------------------------------
+    private bool _asusServicesBusy;
+
+    private void ShowAsusServices(string? message = null)
+    {
+        var states = AsusServices.Read();
+        var remembered = AsusServices.Remembered();
+        AsusServiceRows.Children.Clear();
+        foreach (var st in states)
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
+            var name = new TextBlock { Text = st.Entry.What, TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Note") };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+            name.ToolTip = st.Entry.Name;
+            bool disabled = st.StartType == AsusServices.Disabled;
+            var status = new TextBlock
+            {
+                Text = disabled ? "DESATIVADO" : st.Running ? "RODANDO" : "PARADO",
+                FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+            };
+            status.SetResourceReference(TextBlock.ForegroundProperty, disabled ? "Ok" : st.Running ? "Warn" : "Dim");
+            Grid.SetColumn(status, 1);
+            row.Children.Add(name);
+            row.Children.Add(status);
+            AsusServiceRows.Children.Add(row);
+        }
+        bool anyActive = states.Any(s => s.StartType != AsusServices.Disabled);
+        BtnAsusServices.Visibility = states.Count == 0 || (!anyActive && remembered.Count == 0) ? Visibility.Collapsed : Visibility.Visible;
+        BtnAsusServices.Content = anyActive ? "DESATIVAR OS SERVIÇOS" : "REATIVAR COMO ESTAVA";
+        BtnAsusServices.IsEnabled = !_asusServicesBusy;
+        AsusServicesStatus.Text = message ?? (states.Count == 0
+            ? "Nenhum destes serviços está instalado neste notebook."
+            : $"{states.Count(s => s.Running)} de {states.Count} rodando agora.");
+    }
+
+    private async void AsusServices_Click(object sender, RoutedEventArgs e)
+    {
+        bool disable = AsusServices.Read().Any(s => s.StartType != AsusServices.Disabled);
+        _asusServicesBusy = true;
+        BtnAsusServices.IsEnabled = false;
+        AsusServicesStatus.Text = disable ? "Desativando..." : "Reativando...";
+        string message;
+        try
+        {
+            message = await Task.Run(() =>
+            {
+                if (disable)
+                {
+                    var before = AsusServices.Disable();
+                    AsusServices.Remember(before);
+                    Log.Info($"Serviços da ASUS desativados: {string.Join(", ", before.Keys)}");
+                    return $"{before.Count} serviço(s) desativado(s). REATIVAR volta como estava.";
+                }
+                var saved = AsusServices.Remembered();
+                AsusServices.Restore(saved);
+                AsusServices.Forget();
+                Log.Info($"Serviços da ASUS reativados: {string.Join(", ", saved.Keys)}");
+                return $"{saved.Count} serviço(s) reativado(s) como estavam.";
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Serviços da ASUS", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        _asusServicesBusy = false;
+        ShowAsusServices(message);
+    }
 }

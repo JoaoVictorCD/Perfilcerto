@@ -1,5 +1,4 @@
 using System;
-using System.ServiceProcess;
 
 namespace PerfilCerto.Hardware;
 
@@ -25,38 +24,14 @@ public static class NvServices
 
     /// <summary>Para os dois serviços ao mesmo tempo (um atrás do outro levava ~10 s no TUF F16).</summary>
     public static void StopAllHere() =>
-        System.Threading.Tasks.Parallel.ForEach(Names, Stop);
+        System.Threading.Tasks.Parallel.ForEach(Names, n => ServiceControl.Stop(n));
 
     public static void RestartAllHere()
     {
         for (int i = Names.Length - 1; i >= 0; i--)
         {
-            Stop(Names[i]);
-            Start(Names[i]);
+            ServiceControl.Stop(Names[i]);
+            ServiceControl.Start(Names[i]);
         }
-    }
-
-    private static void Stop(string name)
-    {
-        try
-        {
-            using var sc = new ServiceController(name);
-            if (sc.Status is ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending) return;
-            sc.Stop();
-            sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(8));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ServiceProcess.TimeoutException) { }
-    }
-
-    private static void Start(string name)
-    {
-        try
-        {
-            using var sc = new ServiceController(name);
-            if (sc.Status == ServiceControllerStatus.Running) return;
-            sc.Start();
-            sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(8));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ServiceProcess.TimeoutException) { }
     }
 }
