@@ -33,7 +33,9 @@ namespace MacShell
                    WS_DISABLED = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000;
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
 
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public MediaElement Midia; public MediaClock Relogio; public IntPtr Hwnd; public bool Pausado; }
+        // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
+        // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
@@ -76,12 +78,16 @@ namespace MacShell
 
         Tela1 Criar(Tela t)
         {
-            var relogio = new MediaTimeline(new Uri(video)) { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever }.CreateClock();
-            var midia = new MediaElement { Stretch = Stretch.UniformToFill, IsMuted = true, IsHitTestVisible = false, Clock = relogio };
+            var a = Tocador();
+            var b = Tocador();
+            b.Opacity = 0;
+            var grade = new Grid();
+            grade.Children.Add(b);
+            grade.Children.Add(a);
             var w = new Window
             {
                 WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
-                Background = Brushes.Black, Content = midia, Title = "MacShell Papel Animado",
+                Background = Brushes.Black, Content = grade, Title = "MacShell Papel Animado",
                 Left = -32000, Top = -32000, Width = 10, Height = 10,
             };
             w.Show();                                   // fora da tela; depois vira filha da área de trabalho
@@ -92,10 +98,39 @@ namespace MacShell
             long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
             SetLong(hwnd, GWL_EXSTYLE, (IntPtr)((ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW));
             SetParent(hwnd, pai);
-            var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, Midia = midia, Relogio = relogio, Hwnd = hwnd };
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
+            a.MediaEnded += (s, e) => Trocar(item);
+            b.MediaEnded += (s, e) => Trocar(item);
             Posicionar(item);
-            relogio.Controller.Begin();
+            a.Play();
+            b.Play(); b.Pause(); b.Position = TimeSpan.Zero;      // pronto no primeiro quadro
             return item;
+        }
+
+        MediaElement Tocador()
+        {
+            var m = new MediaElement
+            {
+                Source = new Uri(video), Stretch = Stretch.UniformToFill, IsMuted = true, IsHitTestVisible = false,
+                LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Manual, ScrubbingEnabled = true,
+            };
+            m.MediaFailed += (s, e) => Programa.Log("Papel animado: o Windows não tocou o vídeo: " + e.ErrorException.Message);
+            return m;
+        }
+
+        // O último quadro do vídeo emenda no primeiro: o outro tocador, já no quadro 0, continua dali
+        void Trocar(Tela1 t)
+        {
+            var velho = t.Ativo;
+            var novo = velho == t.A ? t.B : t.A;
+            novo.Opacity = 1;
+            Panel.SetZIndex(novo, 1);
+            if (!t.Pausado) novo.Play();
+            velho.Opacity = 0;
+            Panel.SetZIndex(velho, 0);
+            velho.Pause();
+            velho.Position = TimeSpan.Zero;
+            t.Ativo = novo;
         }
 
         // A área do monitor, em coordenadas da janela-mãe (que começa no canto da área virtual)
@@ -155,7 +190,7 @@ namespace MacShell
                 bool pausar = motivoGeral != null || t.Monitor == monitorTelaCheia || t.Monitor == monitorMaximizado;
                 if (pausar == t.Pausado) continue;
                 t.Pausado = pausar;
-                if (pausar) t.Relogio.Controller.Pause(); else t.Relogio.Controller.Resume();
+                if (pausar) t.Ativo.Pause(); else t.Ativo.Play();
             }
         }
 
@@ -176,8 +211,8 @@ namespace MacShell
         {
             foreach (var t in telas)
             {
-                try { t.Relogio.Controller.Stop(); } catch { }
-                try { t.Midia.Close(); } catch { }
+                try { t.A.Close(); } catch { }
+                try { t.B.Close(); } catch { }
                 try { t.Janela.Close(); } catch { }
             }
             bool havia = telas.Count > 0;
