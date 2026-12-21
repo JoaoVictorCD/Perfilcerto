@@ -85,4 +85,21 @@ public static class AgentPolicy
     public static string? CheckAsusRestore(IReadOnlyDictionary<string, int> before) =>
         before.All(kv => AsusServices.IsSafe(kv.Key) && kv.Value is AsusServices.Automatic or AsusServices.Manual)
             ? null : "serviço ou tipo de inicialização fora da lista";
+
+    /// <summary>
+    /// Valores de máquina (HKLM) dos ajustes do Windows: só estes três, só estes números, ou apagar
+    /// (volta ao padrão do Windows). Nada de chaves livres pelo agente.
+    /// </summary>
+    public static string? CheckMachineValue(string subKey, string name, int? value)
+    {
+        int[]? allowed = (subKey.ToUpperInvariant(), name) switch
+        {
+            (@"SYSTEM\CURRENTCONTROLSET\CONTROL\GRAPHICSDRIVERS", "HwSchMode") => new[] { 1, 2 },
+            (@"SOFTWARE\POLICIES\MICROSOFT\WINDOWS\PERSONALIZATION", "NoLockScreen") => new[] { 0, 1 },
+            (@"SOFTWARE\POLICIES\MICROSOFT\DSH", "AllowNewsAndInterests") => new[] { 0, 1 },
+            _ => null,
+        };
+        if (allowed is null) return "valor do registro fora da lista";
+        return value is null || allowed.Contains(value.Value) ? null : "valor não permitido para " + name;
+    }
 }

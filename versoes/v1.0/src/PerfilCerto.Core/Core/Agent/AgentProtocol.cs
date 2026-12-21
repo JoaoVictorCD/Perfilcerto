@@ -14,7 +14,8 @@ public static class AgentProtocol
     public const string Hello = "ola", Acpi = "acpi", Offset = "offset", Lock = "travar", Unlock = "destravar",
         PlanActivate = "plano.ativar", PlanWrite = "plano.gravar", PlanCreate = "plano.criar",
         Rescan = "hardware.procurar", ServicesStop = "servicos.parar", ServicesRestart = "servicos.reiniciar",
-        AsusDisable = "asus.desativar", AsusRestore = "asus.restaurar", Update = "atualizar", Quit = "sair";
+        AsusDisable = "asus.desativar", AsusRestore = "asus.restaurar", MachineValue = "registro.maquina",
+        Update = "atualizar", Quit = "sair";
 
     /// <summary>Um pipe por usuário do Windows.</summary>
     public static string PipeName { get; } = "PerfilCerto.agente." + UserSid();

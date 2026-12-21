@@ -246,6 +246,16 @@ public sealed class AgentServer
                 return AgentProtocol.Ok();
             }
 
+            case AgentProtocol.MachineValue:
+            {
+                string key = (string?)req["chave"] ?? "", name = (string?)req["nome"] ?? "";
+                int? value = (int?)req["valor"];
+                if (AgentPolicy.CheckMachineValue(key, name, value) is string refused) return AgentProtocol.Fail(refused);
+                WindowsTweaks.SetMachineHere(key, name, value);
+                Log.Info($"Agente: registro {name} = {(value?.ToString() ?? "padrão do Windows")}");
+                return AgentProtocol.Ok();
+            }
+
             case AgentProtocol.Update:
                 return InstallUpdate(progress);
 

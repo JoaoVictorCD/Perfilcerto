@@ -95,6 +95,14 @@ public static class MacShellHost
         }
     }
 
+    /// <summary>Fecha e abre de novo (para ler o config.txt), se estiver ligado pelo PerfilCerto.</summary>
+    public static string? Restart(string exe)
+    {
+        if (!Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
+        StartIfEnabled(exe, true);
+        return null;
+    }
+
     /// <summary>
     /// Passa a rodar pelo PerfilCerto: fecha o MacShell.exe separado, guarda o atalho dele da
     /// inicialização (para não abrirem os dois) e abre o do PerfilCerto. null = deu certo.

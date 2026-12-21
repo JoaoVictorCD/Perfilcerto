@@ -30,6 +30,8 @@ public interface ISystemWriter
     /// <summary>Desativa os serviços de AsusServices.Safe; devolve o tipo de inicialização de antes.</summary>
     Dictionary<string, int> AsusServicesDisable();
     void AsusServicesRestore(IReadOnlyDictionary<string, int> before);
+    /// <summary>Grava (ou apaga, com null) um dos poucos valores de máquina dos ajustes do Windows (AgentPolicy.CheckMachineValue).</summary>
+    void MachineValue(string subKey, string name, int? value);
 }
 
 /// <summary>

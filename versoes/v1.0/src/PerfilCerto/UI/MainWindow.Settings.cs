@@ -138,7 +138,213 @@ public partial class MainWindow
         BtnMacShellOff.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
         MacShellStatus.Text = message ?? "";
+        ShowMacShellOptions();
+        ShowWallpaper();
     }
+
+    // -- opções do config.txt do MacShell ------------------------------------------------
+    private bool _macShellOptionsUpdating;
+
+    private void ShowMacShellOptions()
+    {
+        _macShellOptionsUpdating = true;
+        if (MacShellOptionRows.Children.Count == 0)
+            foreach (var option in MacShellSettings.Options)
+            {
+                var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { Text = option.Label, Style = (Style)FindResource("Label"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                var choices = new StackPanel { Orientation = Orientation.Horizontal, Tag = option.Key };
+                foreach (var (value, name) in option.Choices)
+                {
+                    var rb = new RadioButton { Content = name, Tag = value, GroupName = "macshell-" + option.Key, Style = (Style)FindResource("Seg") };
+                    rb.Click += MacShellOption_Click;
+                    choices.Children.Add(rb);
+                }
+                var group = new Border { Style = (Style)FindResource("SegGroup"), Child = choices };
+                Grid.SetColumn(group, 1);
+                row.Children.Add(label);
+                row.Children.Add(group);
+                MacShellOptionRows.Children.Add(row);
+            }
+        var values = MacShellSettings.Read();
+        foreach (var choices in MacShellOptionRows.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Border>()).Select(b => (StackPanel)b.Child))
+            foreach (RadioButton rb in choices.Children)
+            {
+                rb.IsChecked = values.TryGetValue((string)choices.Tag, out var v) && v == (string)rb.Tag;
+                rb.IsEnabled = !_macShellBusy;
+            }
+        _macShellOptionsUpdating = false;
+    }
+
+    private async void MacShellOption_Click(object sender, RoutedEventArgs e)
+    {
+        if (_macShellOptionsUpdating || sender is not RadioButton rb || rb.Parent is not StackPanel choices) return;
+        string key = (string)choices.Tag, value = (string)rb.Tag;
+        string? exe = Environment.ProcessPath;
+        _macShellBusy = true;
+        ShowMacShell("Gravando e reabrindo a barra...");
+        string message;
+        try
+        {
+            message = await Task.Run(() =>
+            {
+                MacShellSettings.Write(key, value);
+                Log.Info($"Aparência: MacShell {key}={value}");
+                if (!Config.Load().MacShell || exe is null) return "Gravado no config.txt. Vale quando a barra abrir de novo.";
+                return MacShellHost.Restart(exe) ?? "Gravado; a barra foi reaberta.";
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Aparência", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        await Task.Delay(1500);
+        _macShellBusy = false;
+        ShowMacShell(message);
+    }
+
+    // -- papel de parede -----------------------------------------------------------------
+    private void ShowWallpaper(string? message = null)
+    {
+        string? current = Wallpaper.Current;
+        WallpaperState.Text = string.IsNullOrEmpty(current)
+            ? "Sem papel de parede (cor sólida)."
+            : $"Agora: {System.IO.Path.GetFileName(current)}. A imagem escolhida vale na área de trabalho (preenchendo a tela) e na tela de bloqueio, e fica guardada na pasta do MacShell.";
+        BtnWallpaperBack.Visibility = Wallpaper.CanRestore ? Visibility.Visible : Visibility.Collapsed;
+        BtnWallpaper.IsEnabled = BtnWallpaperBack.IsEnabled = !_macShellBusy;
+        if (message is not null) WallpaperStatus.Text = message;
+    }
+
+    private async void Wallpaper_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Escolher papel de parede",
+            Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _macShellBusy = true;
+        ShowWallpaper("Aplicando...");
+        string message;
+        try { message = await Wallpaper.ApplyAsync(dialog.FileName) ?? "Pronto."; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Papel de parede", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        _macShellBusy = false;
+        ShowWallpaper(message);
+    }
+
+    private async void WallpaperBack_Click(object sender, RoutedEventArgs e)
+    {
+        _macShellBusy = true;
+        ShowWallpaper("Voltando...");
+        string message;
+        try { message = await Wallpaper.RestoreAsync() ?? "Papel de parede e tela de bloqueio de antes de volta."; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Papel de parede", ex);
+            message = $"Não foi possível: {ex.Message}";
+        }
+        _macShellBusy = false;
+        ShowWallpaper(message);
+    }
+
+    // -- ajustes do Windows (do instalador do MacShell) -------------------------------------
+    private bool _tweaksBusy;
+
+    private void ShowWindowsTweaks(string? message = null)
+    {
+        WindowsTweakRows.Children.Clear();
+        string? group = null;
+        foreach (var t in WindowsTweaks.All)
+        {
+            if (t.Group != group)
+            {
+                group = t.Group;
+                WindowsTweakRows.Children.Add(new TextBlock
+                {
+                    Text = group.ToUpperInvariant(), Style = (Style)FindResource("Label"),
+                    Margin = new Thickness(0, WindowsTweakRows.Children.Count == 0 ? 0 : 10, 0, 4),
+                });
+            }
+            bool applied, canUndo;
+            try
+            {
+                applied = WindowsTweaks.IsApplied(t);
+                canUndo = WindowsTweaks.CanUndo(t);
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
+            {
+                applied = canUndo = false;
+            }
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            var text = new StackPanel();
+            var title = new TextBlock { Text = t.Title, TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Note") };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+            text.Children.Add(title);
+            text.Children.Add(new TextBlock { Text = t.What + (t.After is null ? "" : " " + t.After), TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Note") });
+            var state = new TextBlock
+            {
+                Text = applied ? "APLICADO" : "COMO O WINDOWS VEM",
+                FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 8, 0),
+            };
+            state.SetResourceReference(TextBlock.ForegroundProperty, applied ? "Ok" : "Dim");
+            Grid.SetColumn(state, 1);
+            row.Children.Add(text);
+            row.Children.Add(state);
+            if (!applied || canUndo)
+            {
+                var button = new Button
+                {
+                    Content = applied ? "DESFAZER" : "APLICAR", Tag = t, Style = (Style)FindResource("Btn"),
+                    VerticalAlignment = VerticalAlignment.Center, IsEnabled = !_tweaksBusy,
+                };
+                button.Click += WindowsTweak_Click;
+                Grid.SetColumn(button, 2);
+                row.Children.Add(button);
+            }
+            else state.ToolTip = "Aplicado fora daqui, sem valor de antes guardado: muda pelas Configurações do Windows.";
+            WindowsTweakRows.Children.Add(row);
+        }
+        if (message is not null) WindowsTweaksStatus.Text = message;
+    }
+
+    private async void WindowsTweak_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WindowsTweaks.Tweak t }) return;
+        bool undo = WindowsTweaks.IsApplied(t);
+        _tweaksBusy = true;
+        ShowWindowsTweaks(undo ? "Desfazendo..." : "Aplicando...");
+        string message;
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (undo) WindowsTweaks.Undo(t);
+                else WindowsTweaks.Apply(t);
+            });
+            Log.Info($"Ajuste do Windows {(undo ? "desfeito" : "aplicado")}: {t.Title}");
+            message = $"{t.Title}: {(undo ? "desfeito" : "aplicado")}." + (t.After is null ? "" : " " + t.After);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error($"Ajuste do Windows: {t.Title}", ex);
+            message = $"{t.Title}: não foi possível ({ex.Message}).";
+        }
+        _tweaksBusy = false;
+        ShowWindowsTweaks(message);
+    }
+
 
     private async void MacShell_Click(object sender, RoutedEventArgs e)
     {

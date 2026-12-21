@@ -122,6 +122,9 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
         Call(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }));
     }
 
+    public void MachineValue(string subKey, string name, int? value) =>
+        Call(AgentProtocol.Request(AgentProtocol.MachineValue, new JsonObject { ["chave"] = subKey, ["nome"] = name, ["valor"] = value }));
+
     public void Dispose()
     {
         lock (_gate)

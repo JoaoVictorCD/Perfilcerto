@@ -137,6 +137,17 @@ instância única, para não brigarem pelo hardware).
   barra, com as mesmas configurações (`%LOCALAPPDATA%\MacShell`); "Voltar para
   o MacShell.exe" desfaz. Antes de uma atualização a barra fecha e a versão
   nova a reabre. Código em `src/PerfilCerto.Aparencia`.
+  No mesmo painel: as opções da barra e do dock (tema, tamanho dos ícones,
+  widgets, bateria, tecla Windows, dock com janela maximizada), gravadas no
+  `config.txt` do MacShell, e o papel de parede (área de trabalho e tela de
+  bloqueio, com "voltar ao anterior").
+- Ajustes do Windows (Ajustes): os que o instalador do MacShell fazia, um por
+  um, com aplicar e desfazer (tema escuro, transparência, barra do Windows
+  oculta, tela de bloqueio direto na senha e sem notícias, agendamento de GPU,
+  Modo de Jogo, inicialização sem espera, menus rápidos, sem Widgets, busca sem
+  web, sem sugestões). O valor de antes fica no `backup.json` do MacShell, o
+  mesmo do instalador e do DESFAZER.bat. Os três de máquina (agendamento de GPU,
+  tela de bloqueio e Widgets) vão pelo agente, que só aceita esses valores.
 - Canal de estado: o PerfilCerto publica, só para leitura, o que já mede
   (perfil, testes, bateria, temperaturas, placa NVIDIA). A barra do Mac usa
   esses dados em vez de medir de novo. Formato em `CANAL-DE-ESTADO.md`.
