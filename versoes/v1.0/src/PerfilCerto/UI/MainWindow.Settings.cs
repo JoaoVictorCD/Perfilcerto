@@ -1,14 +1,11 @@
 using System;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
-using System.Windows.Threading;
 using PerfilCerto.App.Tray;
 using PerfilCerto.Core;
 using PerfilCerto.Hardware;
