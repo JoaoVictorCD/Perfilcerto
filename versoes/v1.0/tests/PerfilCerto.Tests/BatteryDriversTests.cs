@@ -71,6 +71,26 @@ public sealed class BatteryDriversTests
         Assert.Equal("nova", bios.Status);
     }
 
+    [Fact]
+    public void ExplainsWhatCannotBeCompared()
+    {
+        var inventory = new List<DriverUpdates.LocalDriver>
+        {
+            new(@"PCI\VEN_10EC&DEV_C852&SUBSYS_00B51E26", "6001.16.174.103", false, "Realtek Wi-Fi"),
+        };
+        var intelWifi = new DriverItem { Title = "Intel Wireless LAN", Version = "24.50.0.4", HardwareIds = new[] { @"PCI\VEN_8086&DEV_2725" } };
+        DriverUpdates.Resolve(intelWifi, "312", inventory);
+        Assert.Equal("sem-peca", intelWifi.Status);                     // o Wi-Fi deste é Realtek
+
+        var store = new DriverItem { Title = "Realtek Codec Console Application", Version = "latest ersion" };
+        DriverUpdates.Resolve(store, "312", inventory);
+        Assert.Equal("loja", store.Status);
+
+        var app = new DriverItem { Title = "TX Mascot", Version = "4.3.1" };
+        DriverUpdates.Resolve(app, "312", inventory);
+        Assert.Equal("nao-detectado", app.Status);
+    }
+
     [Theory]
     [InlineData("https://dlcdnets.asus.com/pub/x.zip", true)]
     [InlineData("https://asus.com/x", true)]

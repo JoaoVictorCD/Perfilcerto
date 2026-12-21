@@ -15,7 +15,7 @@ using PerfilCerto.Hardware;
 namespace PerfilCerto.Core;
 
 /// <summary>
-/// Instala os drivers novos (da ASUS, NVIDIA ou Intel), um de cada vez, na ordem recomendada (chipset primeiro,
+/// Instala os drivers novos (da ASUS ou da NVIDIA), um de cada vez, na ordem recomendada (chipset primeiro,
 /// utilitários por último). Baixa o pacote oficial, extrai e roda o instalador do próprio
 /// fabricante, esperando ele (e o que ele abrir) terminar antes de ir para o próximo.
 /// Pacotes que são só driver (arquivos .inf) vão pelo pnputil do Windows. A BIOS nunca entra.
@@ -70,7 +70,7 @@ public static class DriverInstaller
     {
         if (!TestedModel.WritesAllowed) throw new InvalidOperationException(TestedModel.BlockedText);
         if (d.IsBios) throw new InvalidOperationException("A BIOS é atualizada à mão.");
-        if (!DriverUpdates.IsOfficialUrl(d.Url)) throw new InvalidOperationException("Link fora dos sites oficiais (ASUS, NVIDIA, Intel).");
+        if (!DriverUpdates.IsOfficialUrl(d.Url)) throw new InvalidOperationException("Link fora dos sites oficiais (ASUS e NVIDIA).");
         string dir = Path.Combine(Paths.DataDir, "drivers", Safe($"{d.Title}_{d.Version}"));
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         Directory.CreateDirectory(dir);

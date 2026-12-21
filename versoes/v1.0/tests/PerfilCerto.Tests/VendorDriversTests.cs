@@ -4,7 +4,7 @@ using Xunit;
 
 namespace PerfilCerto.Tests;
 
-/// <summary>Drivers das placas de vídeo direto da NVIDIA e da Intel (respostas reais, encurtadas).</summary>
+/// <summary>Driver da placa NVIDIA direto da NVIDIA (respostas reais, encurtadas).</summary>
 public class VendorDriversTests
 {
     private const string NvidiaXml = """
@@ -47,23 +47,6 @@ public class VendorDriversTests
     }
 
     [Fact]
-    public void ReadsTheIntelDownloadPage()
-    {
-        const string html = """
-            <script type="application/ld+json">{"@type":"SoftwareApplication","datePublished":"2026-12-04T00:00:00"}</script>
-            <a class="dc-page-available-downloads-hero-button__cta" data-href="https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe">Download</a>
-            <a href="https://downloadmirror.intel.com/934571/ReleaseNotes_101.7095_WHQL.pdf">Release notes</a>
-            <a href="https://downloadmirror.intel.com/900001/gfx_win_101.7088.exe">older</a>
-            """;
-        var item = VendorDrivers.ParseIntel(html, "Intel(R) UHD Graphics")!;
-        Assert.Equal("32.0.101.7095", item.Version);
-        Assert.Equal("https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe", item.Url);
-        Assert.Equal("2026/12/04", item.Date);
-        Assert.Equal("Intel", item.Source);
-        Assert.Null(VendorDrivers.ParseIntel("<html>sem link</html>", "x"));
-    }
-
-    [Fact]
     public void OnlyTheGraphicsCardsAreTakenFromTheVendors()
     {
         var inventory = new List<DriverUpdates.LocalDriver>
@@ -92,7 +75,7 @@ public class VendorDriversTests
     {
         Assert.True(DriverUpdates.IsOfficialUrl("https://dlcdnets.asus.com/pub/ASUS/nb/Drivers/x.zip"));
         Assert.True(DriverUpdates.IsOfficialUrl("https://us.download.nvidia.com/Windows/621.47/a.exe"));
-        Assert.True(DriverUpdates.IsOfficialUrl("https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe"));
+        Assert.False(DriverUpdates.IsOfficialUrl("https://downloadmirror.intel.com/934571/gfx_win_101.7095.exe"));  // a Intel fica com a ASUS
         Assert.False(DriverUpdates.IsOfficialUrl("http://us.download.nvidia.com/a.exe"));            // sem https
         Assert.False(DriverUpdates.IsOfficialUrl("https://nvidia.com.example.org/a.exe"));
         Assert.False(DriverUpdates.IsOfficialUrl("https://fakeintel.com/a.exe"));

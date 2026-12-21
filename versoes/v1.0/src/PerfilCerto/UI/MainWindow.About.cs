@@ -31,7 +31,7 @@ public partial class MainWindow
             "clocks da placa só no modelo testado." +
             (TestedModel.WritesAllowed ? "" : $" Este notebook é outro modelo: {TestedModel.BlockedText}") + "\n\n" +
             "Monitor, troca de perfil (do PerfilCerto e de fábrica), modo Eco, otimização da GPU e curva da CPU, pontuação 3D " +
-            "e teste de estresse, diagnóstico, limite de carga da bateria e drivers (placas de vídeo pela NVIDIA e pela Intel, o resto pela ASUS). Tudo fala direto com o Windows, " +
+            "e teste de estresse, diagnóstico, limite de carga da bateria e drivers (a placa NVIDIA pela NVIDIA, o resto pela ASUS). Tudo fala direto com o Windows, " +
             "a BIOS e o driver, sem abrir nenhum programa.\n\n" +
             "Ainda só na versão Python (0.5.4): edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +

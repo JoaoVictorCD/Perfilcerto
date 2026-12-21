@@ -5,7 +5,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -13,10 +12,10 @@ using System.Xml.Linq;
 namespace PerfilCerto.Core;
 
 /// <summary>
-/// Drivers das placas de vídeo direto do site de quem fabrica a peça, que publica versões para
-/// notebook mais novas que as da ASUS: NVIDIA (o mesmo serviço da página de drivers e do NVIDIA App)
-/// e Intel (a página de download do driver gráfico). O resto do notebook (áudio, rede, chipset,
-/// teclado, BIOS) continua pela ASUS: esses fabricantes só entregam drivers de notebook por ela.
+/// O driver da placa NVIDIA direto da NVIDIA (o mesmo serviço da página de drivers e do NVIDIA App),
+/// que publica versões para notebook antes da ASUS. O resto (Intel, áudio, rede, chipset, teclado e
+/// BIOS) continua pela ASUS: a Intel bloqueia programas que leem a página de download (erro 403) e
+/// os outros fabricantes só entregam drivers de notebook pela ASUS.
 /// </summary>
 public static class VendorDrivers
 {
@@ -28,14 +27,11 @@ public static class VendorDrivers
         {
             Timeout = TimeSpan.FromSeconds(30),
         };
-        // A página da Intel recusa pedidos sem um navegador reconhecível no cabeçalho.
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) PerfilCerto/1.0");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("PerfilCerto");
         return c;
     }
 
     public const string NvidiaProducts = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
-    public const string IntelLegacyPage = "https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html";
-    public const string IntelArcPage = "https://www.intel.com/content/www/us/en/download/785597/intel-arc-iris-xe-graphics-windows.html";
 
     /// <summary>Windows 10/11 64 bits, inglês (pacote internacional), DCH, só WHQL.</summary>
     public static string NvidiaLookup(int series, int product) =>
@@ -55,12 +51,11 @@ public static class VendorDrivers
                  .Select(d => new Gpu(d.Entry, d.Version, d.MatchId))
                  .DistinctBy(g => g.Name).ToList();
 
-    /// <summary>Busca as duas fontes. Uma que falhar não derruba a outra (nem a lista da ASUS).</summary>
+    /// <summary>Busca o driver de cada placa NVIDIA. Se o site falhar, fica a versão da ASUS.</summary>
     public static async Task<List<DriverItem>> CheckAsync(List<DriverUpdates.LocalDriver> inventory, CancellationToken ct)
     {
         var tasks = new List<Task<DriverItem?>>();
         foreach (var gpu in Gpus(inventory, "10DE")) tasks.Add(Safe("NVIDIA", () => NvidiaAsync(gpu, ct)));
-        foreach (var gpu in Gpus(inventory, "8086")) tasks.Add(Safe("Intel", () => IntelAsync(gpu, ct)));
         var found = await Task.WhenAll(tasks);
         return found.Where(i => i is not null).Select(i => i!).ToList();
     }
@@ -140,42 +135,6 @@ public static class VendorDrivers
         if (digits.Length < 5) return null;
         string last = digits[^5..];
         return $"{int.Parse(last[..3], CultureInfo.InvariantCulture)}.{last[3..]}";
-    }
-
-    // -- Intel ----------------------------------------------------------------------
-    private static async Task<DriverItem?> IntelAsync(Gpu gpu, CancellationToken ct)
-    {
-        // 11ª a 14ª geração (UHD, Iris Xe) ficaram no pacote "legado"; Arc e Core Ultra no principal.
-        bool arc = gpu.Name.Contains("Arc", StringComparison.OrdinalIgnoreCase);
-        string page = arc ? IntelArcPage : IntelLegacyPage;
-        string html = await Http.GetStringAsync(page, ct);
-        var item = ParseIntel(html, gpu.Name);
-        if (item is null)
-        {
-            Log.Info("Drivers: a página da Intel mudou e o link do driver não foi achado; fica a versão da ASUS");
-            return null;
-        }
-        item.Installed = gpu.WindowsVersion;
-        item.Status = Compare(item.Version, item.Installed);
-        return item;
-    }
-
-    private static readonly Regex IntelExe = new(@"https://downloadmirror\.intel\.com/\d+/gfx_win_101\.(\d+)\.exe", RegexOptions.IgnoreCase);
-    private static readonly Regex IntelDate = new(@"""(?:releaseDate|dateModified|datePublished)""\s*:\s*""(\d{4})-(\d{2})-(\d{2})", RegexOptions.IgnoreCase);
-
-    /// <summary>O link do instalador na página de download; a versão sai do nome (gfx_win_101.7095 → 32.0.101.7095).</summary>
-    public static DriverItem? ParseIntel(string html, string gpuName)
-    {
-        var best = IntelExe.Matches(html).Select(m => (Url: m.Value, Build: int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)))
-                           .OrderByDescending(m => m.Build).FirstOrDefault();
-        if (best.Url is null) return null;
-        var date = IntelDate.Match(html);
-        return new DriverItem
-        {
-            Category = "Placa de vídeo", Source = "Intel", Version = $"32.0.101.{best.Build}", Url = best.Url,
-            Title = $"Driver gráfico Intel ({gpuName.Replace("Intel(R) ", "")})",
-            Date = date.Success ? $"{date.Groups[1].Value}/{date.Groups[2].Value}/{date.Groups[3].Value}" : "",
-        };
     }
 
     // -- comum ----------------------------------------------------------------------

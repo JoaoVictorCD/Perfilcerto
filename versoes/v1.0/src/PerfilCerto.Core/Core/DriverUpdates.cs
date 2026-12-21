@@ -22,7 +22,11 @@ public sealed class DriverItem
     public string Url { get; init; } = "";
     public string[] HardwareIds { get; init; } = Array.Empty<string>();
     public string? Installed { get; set; }
-    /// <summary>"nova", "em-dia" ou "nao-detectado".</summary>
+    /// <summary>
+    /// "nova", "em-dia"; ou, quando não há o que comparar: "sem-peca" (peça de outra versão do modelo,
+    /// como Wi-Fi Intel num notebook com Wi-Fi Realtek), "loja" (app que a ASUS manda pela Microsoft
+    /// Store, sem número de versão) ou "nao-detectado" (app opcional que não está instalado).
+    /// </summary>
     public string Status { get; set; } = "nao-detectado";
     public bool IsBios { get; init; }
     /// <summary>De onde veio: ASUS, NVIDIA ou Intel.</summary>
@@ -32,9 +36,9 @@ public sealed class DriverItem
 }
 
 /// <summary>
-/// Atualizações de drivers e BIOS. As placas de vídeo vêm do site de quem as fabrica (NVIDIA e
-/// Intel, ver VendorDrivers); o resto e a BIOS, da página de suporte da ASUS (a mesma fonte do
-/// MyASUS e do G-Helper). Só links oficiais por https; a instalação é do instalador do fabricante.
+/// Atualizações de drivers e BIOS. A placa NVIDIA vem do site da NVIDIA (ver VendorDrivers); o
+/// resto e a BIOS, da página de suporte da ASUS (a mesma fonte do MyASUS e do G-Helper). Só links
+/// oficiais por https; a instalação é do instalador do fabricante.
 /// </summary>
 public static class DriverUpdates
 {
@@ -99,7 +103,7 @@ public static class DriverUpdates
             throw new InvalidOperationException($"A ASUS não devolveu drivers para o modelo {model}.");
         var inventory = await Task.Run(BuildInventory, ct);
         foreach (var item in items) Resolve(item, bios, inventory);
-        // Placas de vídeo pelo site da NVIDIA e da Intel; o mesmo driver da lista da ASUS sai dela.
+        // A placa NVIDIA pelo site da NVIDIA; o mesmo driver da lista da ASUS sai dela.
         var vendor = await VendorDrivers.CheckAsync(inventory, ct);
         items.RemoveAll(i => VendorDrivers.CoveredBy(i, vendor));
         items.AddRange(vendor);
@@ -181,17 +185,25 @@ public static class DriverUpdates
                 item.Status = available > installed ? "nova" : "em-dia";
             return;
         }
+        // Apps que a ASUS manda pela Microsoft Store vêm sem número ("latest version"): a loja atualiza.
+        if (!item.Version.Any(char.IsDigit))
+        {
+            item.Status = "loja";
+            return;
+        }
         string? found = null;
         if (item.HardwareIds.Length > 0)
         {
             var matched = inventory.Where(d => item.HardwareIds.Any(id => d.MatchId.Contains(id, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (matched.Count > 0)
+            if (matched.Count == 0)
             {
-                int major = Major(item.Version);
-                var pool = matched.Where(d => Major(d.Version) == major).ToList();
-                if (pool.Count == 0) pool = matched;
-                found = MaxVersion(pool.Select(d => d.Version));
+                item.Status = "sem-peca";                  // a ASUS lista as duas opções de Wi-Fi, Bluetooth...
+                return;
             }
+            int major = Major(item.Version);
+            var pool = matched.Where(d => Major(d.Version) == major).ToList();
+            if (pool.Count == 0) pool = matched;
+            found = MaxVersion(pool.Select(d => d.Version));
         }
         else
         {
@@ -219,9 +231,9 @@ public static class DriverUpdates
     }
 
     /// <summary>Sites oficiais aceitos para baixar (o redirecionamento também tem que terminar num deles).</summary>
-    public static readonly string[] OfficialDomains = { "asus.com", "nvidia.com", "intel.com" };
+    public static readonly string[] OfficialDomains = { "asus.com", "nvidia.com" };
 
-    /// <summary>Só links dos sites oficiais da ASUS, da NVIDIA e da Intel, por https.</summary>
+    /// <summary>Só links dos sites oficiais da ASUS e da NVIDIA, por https.</summary>
     public static bool IsOfficialUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
         && OfficialDomains.Any(d => u.Host.Equals(d, StringComparison.OrdinalIgnoreCase)

@@ -86,17 +86,19 @@ instância única, para não brigarem pelo hardware).
   "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
   ao ligar ou tirar da tomada e ao desligar o Windows.
 - Drivers (aba 07): compara drivers e BIOS instalados com o site de quem
-  fabrica a peça. As placas de vídeo vêm direto da NVIDIA (o serviço da página
-  de drivers, pelo nome da placa) e da Intel (a página do driver gráfico: o
-  pacote "11ª a 14ª geração" para UHD e Iris Xe, o principal para Arc). O
-  resto (áudio, rede, chipset, teclado) e a BIOS vêm da página de suporte da
-  ASUS para o modelo, porque esses fabricantes só entregam drivers de notebook
-  por ela. Se o site da NVIDIA ou da Intel não responder, fica o driver da
-  ASUS. "Atualizar tudo" cria um ponto de restauração e instala os drivers
-  novos em ordem (chipset primeiro, utilitários por último) com os
+  fabrica a peça quando dá. A placa NVIDIA vem direto da NVIDIA (o serviço da
+  página de drivers, pelo nome da placa). O resto (Intel, áudio, rede,
+  chipset, teclado) e a BIOS vêm da página de suporte da ASUS para o modelo:
+  esses fabricantes só entregam drivers de notebook por ela, e a Intel
+  bloqueia programas que leem o site dela (erro 403). Se o site da NVIDIA não
+  responder, fica o driver da ASUS. Itens da ASUS sem comparação aparecem
+  explicados: "sem essa peça" (a ASUS lista as peças de todas as versões do
+  modelo), "pela loja" (apps da Microsoft Store) e "não instalado" (apps
+  opcionais). "Atualizar tudo" cria um ponto de restauração e instala os
+  drivers novos em ordem (chipset primeiro, utilitários por último) com os
   instaladores oficiais, esperando cada um terminar; pacotes só com .inf vão
   pelo pnputil. A BIOS fica de fora e é baixada à mão. Só links https da
-  asus.com, nvidia.com e intel.com.
+  asus.com e da nvidia.com.
 - Ajustes (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
   terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e

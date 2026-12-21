@@ -389,14 +389,14 @@
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" FontSize="13"
-                                           Text="Compara os drivers e a BIOS instalados com o site de quem fabrica cada peça: as placas de vídeo direto da NVIDIA e da Intel (versões mais novas que as da ASUS) e o resto (áudio, rede, chipset, teclado) pela página de suporte da ASUS, porque esses fabricantes só entregam drivers de notebook por ela. ATUALIZAR TUDO instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: ela é atualizada à mão, pelo botão BAIXAR da linha dela." />
+                                           Text="Compara os drivers e a BIOS instalados com o site de quem fabrica a peça quando dá: a placa NVIDIA direto da NVIDIA (versões mais novas que as da ASUS) e o resto (Intel, áudio, rede, chipset, teclado) pela página de suporte da ASUS, porque esses fabricantes só entregam drivers de notebook por ela (e a Intel bloqueia programas que leem o site dela). ATUALIZAR TUDO instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: ela é atualizada à mão, pelo botão BAIXAR da linha dela." />
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button x:Name="BtnDrivers" Style="{StaticResource BtnPrimary}" Content="VERIFICAR AGORA" Click="Drivers_Click" />
                                     <Button x:Name="BtnDriversUpdateAll" Style="{StaticResource Btn}" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DriversUpdateAll_Click" />
                                     <Button x:Name="BtnDriversStop" Style="{StaticResource Btn}" Content="PARAR DEPOIS DESTE" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DriversStop_Click" />
-                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="MOSTRAR TAMBÉM OS NÃO DETECTADOS"
+                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="MOSTRAR TAMBÉM OS QUE NÃO SE APLICAM"
                                             Margin="10,0,0,0" Visibility="Collapsed" Click="DriversAll_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="DriversStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
