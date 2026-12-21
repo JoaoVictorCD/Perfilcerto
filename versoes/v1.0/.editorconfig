@@ -1,13 +1,16 @@
+# Avisos de código sem uso no build (ver Directory.Build.props e PRINCIPIOS.md)
 root = true
+
 [*.cs]
-dotnet_diagnostic.IDE0051.severity = warning
-dotnet_diagnostic.IDE0052.severity = warning
-dotnet_diagnostic.IDE0060.severity = warning
-dotnet_diagnostic.IDE0005.severity = warning
-dotnet_diagnostic.IDE0059.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning   # using sem uso
+dotnet_diagnostic.IDE0051.severity = warning   # membro privado sem uso
+dotnet_diagnostic.IDE0052.severity = warning   # membro privado nunca lido
+dotnet_diagnostic.IDE0059.severity = warning   # valor atribuído e nunca usado
+dotnet_diagnostic.IDE0060.severity = warning   # parâmetro sem uso
+# Comentários de documentação: só onde ajudam, sem exigir em tudo
 dotnet_diagnostic.CS1591.severity = none
-dotnet_diagnostic.CS1573.severity = none
-dotnet_diagnostic.CS1572.severity = none
-dotnet_diagnostic.CS1574.severity = none
 dotnet_diagnostic.CS1570.severity = none
+dotnet_diagnostic.CS1572.severity = none
+dotnet_diagnostic.CS1573.severity = none
+dotnet_diagnostic.CS1574.severity = none
 dotnet_diagnostic.CS1587.severity = none

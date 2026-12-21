@@ -28,15 +28,6 @@ jobs:
         working-directory: .
       - name: Testes
         run: dotnet test tests/PerfilCerto.Tests -c Release
-      - name: TEMPORARIO usings sem uso
-        if: github.ref != 'refs/heads/main'
-        shell: pwsh
-        run: |
-          foreach ($p in "src/PerfilCerto.Core/PerfilCerto.Core.csproj","src/PerfilCerto.Aparencia/PerfilCerto.Aparencia.csproj","src/PerfilCerto/PerfilCerto.csproj","tests/PerfilCerto.Tests/PerfilCerto.Tests.csproj") { dotnet format style $p --diagnostics IDE0005 --severity info }
-          git -c core.autocrlf=false diff --no-color -- . | Out-File -Encoding utf8 ../../usings.diff
-          "=== INICIO DIFF ==="
-          git -c core.autocrlf=false diff --no-color -- .
-          "=== FIM DIFF ==="
       - name: Publicar (um .exe só, com o .NET embutido)
         run: >
           dotnet publish src/PerfilCerto -c Release -r win-x64 --self-contained true

@@ -15,7 +15,12 @@ Toda mudança passa por esta lista.
 - O `App` é dividido por assunto: abertura e eventos (`App.xaml.cs`),
   atualização (`App.Update.cs`) e testes (`App.Tests.cs`). A janela também é
   dividida, uma parte por aba (`MainWindow.<Aba>.cs`).
-- Um arquivo por classe pública. Acima de ~500 linhas, separe.
+- Um arquivo por classe pública. Acima de ~500 linhas, separe: em classes
+  menores ou, quando é uma classe só, em partes por assunto (`partial`), como
+  `Diagnostics.Checks.cs`, `Optimizer.Decisions.cs`, `ShellMac.Menus.cs` e
+  `DockJanela.Lugar.cs`.
+- A Aparência (o MacShell) segue a mesma regra: pastas `Inicio`, `Config`,
+  `Dados`, `Sistema` e `Interface`, um arquivo por classe.
 
 **O — Aberto para extensão, fechado para modificação.**
 - Os critérios de nota de um tipo de perfil ficam num `case` só de
@@ -52,6 +57,9 @@ por isso é testada sem notebook. O código que só fala com o hardware
 - "Já tem um teste rodando?": `App.TestRunning`.
 - Limites de segurança (offsets, temperaturas, margens): só em `Limits` e
   nas constantes nomeadas de cada classe. Nenhum número mágico repetido.
+- Chamadas do Windows da Aparência: em `Native` (as de uma classe só podem
+  ficar nela). Borda do Windows 11: `JanelaUtil.BordaDoWindows11`. Miniatura
+  do Explorador: `Icones.Miniatura`, usada também pela galeria de papéis.
 
 ## KISS — o mais simples que resolve
 
@@ -67,6 +75,11 @@ por isso é testada sem notebook. O código que só fala com o hardware
   camada para outras marcas: ela entra quando for compartilhar o programa.
 - Código sem uso é apagado. O que só a versão Python faz (editor do Manual)
   não é copiado antes de ser pedido.
+- O build avisa o que sobrou sem uso (usings, membros privados, parâmetros e
+  atribuições): regras no `.editorconfig`, ligadas pelo `Directory.Build.props`.
+  O CI tem que sair sem esses avisos.
+- Modos de teste (como os do papel animado) saem quando o teste acaba: fica só
+  o jeito que funcionou.
 
 ## Antes de publicar
 

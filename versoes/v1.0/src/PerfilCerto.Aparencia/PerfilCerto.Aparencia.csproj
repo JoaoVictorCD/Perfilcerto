@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Aparência: o MacShell (dock, barra superior, busca e widgets no estilo do macOS) dentro do
        PerfilCerto. Roda num processo separado, o mesmo .exe aberto com a opção "aparencia", para que um
-       travamento de um nunca derrube o outro. O código veio do MacShell (C# 5, .NET Framework) quase
-       sem mudanças; por isso fica num projeto próprio, sem os avisos de nulos do resto. -->
+       travamento de um nunca derrube o outro. O código veio do MacShell (C# 5, .NET Framework), hoje
+       um arquivo por classe em pastas por assunto; fica num projeto próprio, sem os avisos de nulos do resto. -->
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>

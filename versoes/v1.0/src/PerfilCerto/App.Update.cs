@@ -1,8 +1,5 @@
 using System;
-using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
-using PerfilCerto.App.UI;
 using PerfilCerto.Core;
 using PerfilCerto.Core.Agent;
 

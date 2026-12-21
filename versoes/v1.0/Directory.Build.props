@@ -1,4 +1,7 @@
 <Project>
+  <!-- Código sem uso vira aviso no build (PRINCIPIOS.md, YAGNI): usings, membros privados nunca lidos,
+       parâmetros e atribuições sem efeito. As regras ficam no .editorconfig. O IDE0005 (usings)
+       precisa do arquivo de documentação ligado; os avisos de documentação incompleta ficam desligados. -->
   <PropertyGroup>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

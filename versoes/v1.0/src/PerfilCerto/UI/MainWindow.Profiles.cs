@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
-using PerfilCerto.App.Tray;
 using PerfilCerto.Core;
 
 namespace PerfilCerto.App.UI;
