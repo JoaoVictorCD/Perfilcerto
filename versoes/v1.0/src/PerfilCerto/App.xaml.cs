@@ -105,6 +105,7 @@ public partial class App : Application
         _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
         Profiles = new ProfileService(_asus, _gpu);
         Sensors = new SensorMonitor(_asus, _gpu);
+        StartStatusFeed();                              // outros programas (MacShell) leem daqui em vez de medir de novo
         Tray = new TrayIcon(this);
         if (!trayOnly)
             ShowMainWindow();
@@ -255,9 +256,13 @@ public partial class App : Application
     {
         Window?.OnSwitchStarted(name);
         Tray.Refresh(switching: true);
+        _switchingTo = name;
         return Task.Run(() =>
         {
+            PublishStatus();
             var r = Profiles.Apply(name);
+            _switchingTo = null;
+            PublishStatus();
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 Tray.Refresh();
@@ -320,6 +325,7 @@ public partial class App : Application
         Sensors.Dispose();
         _gpu?.Dispose();
         _asus?.Dispose();
+        StopStatusFeed();
         _agent?.Quit();                    // nada com administrador fica rodando depois de "Sair"
         _agent?.Dispose();
         _mutex?.ReleaseMutex();

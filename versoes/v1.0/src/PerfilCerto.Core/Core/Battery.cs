@@ -114,6 +114,13 @@ public static class Battery
     [DllImport("kernel32.dll")]
     private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
 
+    /// <summary>Só porcentagem, tomada e carregando (sem WMI): para leituras frequentes.</summary>
+    public static (int? Percent, bool Ac, bool Charging) Quick()
+    {
+        if (!GetSystemPowerStatus(out var s)) return (null, false, false);
+        return (s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : null, s.ACLineStatus == 1, (s.BatteryFlag & 8) != 0);
+    }
+
     public static BatteryInfo Info()
     {
         int? pct = null;

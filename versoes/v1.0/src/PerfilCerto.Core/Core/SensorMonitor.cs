@@ -31,7 +31,25 @@ public sealed class SensorMonitor : IDisposable
     private DateTime _fansAt = DateTime.MinValue;
     private readonly Dictionary<string, DateTime> _slowLogged = new();
 
+    private readonly object _sampleGate = new();
+    private Reading? _last;
+
+    /// <summary>
+    /// A leitura mais recente: quem pedir de novo em menos de 0,9 s (a janela e o canal de estado)
+    /// recebe a mesma, sem medir duas vezes. Uma medição por vez (o uso da CPU é a diferença entre
+    /// duas leituras seguidas: duas pessoas lendo ao mesmo tempo estragariam a conta).
+    /// </summary>
     public Reading Sample()
+    {
+        lock (_sampleGate)
+        {
+            if (_last is not null && DateTime.Now - _last.Time < TimeSpan.FromMilliseconds(900)) return _last;
+            _last = SampleNow();
+            return _last;
+        }
+    }
+
+    private Reading SampleNow()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var (util, mhz, watts) = _cpu.Sample();

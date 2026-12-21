@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading;
+
+namespace PerfilCerto.Core;
+
+/// <summary>
+/// Canal de estado: o PerfilCerto publica o que ele já mede (perfil, bateria, sensores, testes)
+/// para outros programas do usuário, como o MacShell, não medirem tudo de novo. Só sai dado: o
+/// pipe é de mão única e ninguém consegue mandar comando por ele. Uma linha JSON por publicação
+/// (ver StatusSnapshot e CANAL-DE-ESTADO.md). Quem conecta recebe a última na hora.
+/// </summary>
+public sealed class StatusFeed : IDisposable
+{
+    public static string PipeName { get; } = "PerfilCerto.estado." + UserSid();
+
+    private readonly object _gate = new();
+    private readonly List<(NamedPipeServerStream Pipe, StreamWriter Writer)> _clients = new();
+    private readonly CancellationTokenSource _stop = new();
+    private string? _last;
+
+    public bool HasClients
+    {
+        get { lock (_gate) return _clients.Count > 0; }
+    }
+
+    public void Start() => new Thread(AcceptLoop) { IsBackground = true, Name = "canal-estado" }.Start();
+
+    /// <summary>Manda para todos. Quem não ler a tempo (programa travado) é desconectado.</summary>
+    public void Publish(JsonObject snapshot)
+    {
+        string line = snapshot.ToJsonString();
+        lock (_gate)
+        {
+            _last = line;
+            for (int i = _clients.Count - 1; i >= 0; i--)
+                if (!Send(_clients[i].Writer, line))
+                {
+                    _clients[i].Writer.Dispose();
+                    _clients[i].Pipe.Dispose();
+                    _clients.RemoveAt(i);
+                }
+        }
+    }
+
+    private static bool Send(StreamWriter writer, string line)
+    {
+        try { return writer.WriteLineAsync(line).Wait(TimeSpan.FromMilliseconds(250)); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or AggregateException) { return false; }
+    }
+
+    private void AcceptLoop()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe;
+            try { pipe = CreatePipe(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error("Canal de estado: não foi possível abrir o pipe", ex);
+                if (_stop.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(10))) return;
+                continue;
+            }
+            try { pipe.WaitForConnectionAsync(_stop.Token).GetAwaiter().GetResult(); }
+            catch (Exception)
+            {
+                pipe.Dispose();
+                return;
+            }
+            var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
+            lock (_gate)
+            {
+                if (_last is null || Send(writer, _last)) _clients.Add((pipe, writer));
+                else
+                {
+                    writer.Dispose();
+                    pipe.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>Só o próprio usuário lê (nada pela rede). Mão única: o PerfilCerto escreve, os outros leem.</summary>
+    private static NamedPipeServerStream CreatePipe()
+    {
+        var security = new PipeSecurity();
+        using (var id = WindowsIdentity.GetCurrent())
+            if (id.User is { } user)
+                security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Deny));
+        return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.Out, NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 64 * 1024, security);
+    }
+
+    private static string UserSid()
+    {
+        try
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return id.User?.Value ?? "sem-usuario";
+        }
+        catch (Exception) { return "sem-usuario"; }
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        lock (_gate)
+        {
+            foreach (var (pipe, writer) in _clients)
+            {
+                try { writer.Dispose(); } catch (IOException) { }
+                pipe.Dispose();
+            }
+            _clients.Clear();
+        }
+    }
+}
+
+/// <summary>
+/// A mensagem do canal de estado, versão 1. Campos que o PerfilCerto não sabe agora saem como
+/// null (por exemplo, a GPU desligada no modo Eco não tem temperatura). Quem lê deve ignorar
+/// campos que não conhece: versões novas só acrescentam.
+/// </summary>
+public static class StatusSnapshot
+{
+    public const int Version = 1;
+
+    public static JsonObject Build(string programVersion, Reading? r, string? profile, string source, string? switching,
+                                   string? test, (int? Percent, bool Ac, bool Charging) power, int? chargeLimit)
+    {
+        string gpuState = r is null ? "desconhecida" : r.GpuOff ? "desligada" : r.GpuTemp is null && r.GpuMhz is null ? "sem-leitura" : "ligada";
+        return new JsonObject
+        {
+            ["v"] = Version,
+            ["programa"] = "PerfilCerto",
+            ["versao"] = programVersion,
+            ["hora"] = (r?.Time ?? DateTime.Now).ToString("yyyy-MM-ddTHH:mm:ss"),
+            ["perfil"] = profile,
+            ["perfil_nome"] = profile is null ? null : ProfileNames.Label(profile, source),
+            ["fonte"] = source,
+            ["trocando_para"] = switching,
+            ["teste"] = test,
+            ["energia"] = new JsonObject
+            {
+                ["tomada"] = power.Ac, ["bateria"] = power.Percent, ["carregando"] = power.Charging, ["limite"] = chargeLimit,
+            },
+            ["cpu"] = new JsonObject
+            {
+                ["temp"] = r?.CpuTemp, ["uso"] = Round(r?.CpuUtil), ["mhz"] = r?.CpuMhz, ["w"] = Round(r?.CpuW),
+            },
+            ["gpu"] = new JsonObject
+            {
+                ["estado"] = gpuState, ["temp"] = r?.GpuTemp, ["uso"] = r?.GpuUtil, ["mhz"] = r?.GpuMhz, ["w"] = Round(r?.GpuW),
+                ["vram_mb"] = r?.Vram?.UsedMb, ["vram_total_mb"] = r?.Vram?.TotalMb,
+            },
+            ["ventoinhas"] = new JsonObject { ["cpu"] = r?.FanCpuRpm, ["gpu"] = r?.FanGpuRpm },
+            ["ram"] = new JsonObject { ["usada_mb"] = r?.Ram?.UsedMb, ["total_mb"] = r?.Ram?.TotalMb },
+        };
+    }
+
+    private static double? Round(double? v) => v is double d ? Math.Round(d, 1) : null;
+}
