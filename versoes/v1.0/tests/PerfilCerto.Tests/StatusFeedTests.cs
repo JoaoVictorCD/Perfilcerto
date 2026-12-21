@@ -71,14 +71,16 @@ public class StatusFeedTests
     public void AReaderThatLeavesDoesNotBreakTheOthers()
     {
         using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
+        feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 0 });
         feed.Start();
         var gone = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
         gone.Connect(5000);
         using var stays = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
         stays.Connect(5000);
         using var reader = new StreamReader(stays);
-        for (int i = 0; i < 50 && !feed.HasClients; i++) System.Threading.Thread.Sleep(50);
-        System.Threading.Thread.Sleep(200);
+        // Os dois só recebem a última mensagem depois de aceitos: lendo, nenhum dos dois fica de fora
+        Assert.Equal(0, (int)JsonNode.Parse(ReadLine(new StreamReader(gone)))!["n"]!);
+        Assert.Equal(0, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
         gone.Dispose();                                 // o MacShell antigo fechando
         for (int n = 1; n <= 3; n++)
         {

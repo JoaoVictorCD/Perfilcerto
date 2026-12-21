@@ -1,20 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -51,7 +47,7 @@ namespace MacShell
 
         string ArquivoPosicao { get { return Path.Combine(Programa.Pasta, "widgets_posicao.txt"); } }
 
-        public WidgetsJanela(Tema tema)
+        public WidgetsJanela(ShellMac shell, Tema tema)
         {
             this.tema = tema;
             Janela = JanelaUtil.Nova("MacShell Widgets", Brushes.Transparent);

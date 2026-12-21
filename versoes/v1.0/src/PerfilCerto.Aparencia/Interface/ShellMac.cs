@@ -1,15 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -81,7 +78,7 @@ namespace MacShell
             {
                 try
                 {
-                    widgets = new WidgetsJanela(tema);
+                    widgets = new WidgetsJanela(this, tema);
                     widgets.Mostrar();
                 }
                 catch (Exception ex) { Programa.Log("Widgets: " + ex); widgets = null; }
