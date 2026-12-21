@@ -15,6 +15,14 @@ public class StatusFeedTests
         gpuOff ? null : 53, gpuOff ? null : 1, gpuOff ? null : 510, gpuOff ? null : 5.94, gpuOff,
         2400, gpuOff ? 0 : 2500, (10_600, 15_900), gpuOff ? null : (300, 8_192));
 
+    /// <summary>Lê uma linha ou falha em 5 s (em vez de travar o teste para sempre).</summary>
+    private static string ReadLine(StreamReader reader)
+    {
+        var t = System.Threading.Tasks.Task.Run(reader.ReadLine);
+        Assert.True(t.Wait(TimeSpan.FromSeconds(5)), "nenhuma mensagem em 5 s");
+        return t.Result!;
+    }
+
     [Fact]
     public void SnapshotCarriesWhatTheMonitorShows()
     {
@@ -52,11 +60,11 @@ public class StatusFeedTests
         using var client = new NamedPipeClientStream(".", StatusFeed.PipeName, PipeDirection.In);
         client.Connect(5000);
         using var reader = new StreamReader(client);
-        Assert.Equal(1, (int)JsonNode.Parse(reader.ReadLine()!)!["n"]!);
+        Assert.Equal(1, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
         for (int i = 0; i < 50 && !feed.HasClients; i++) System.Threading.Thread.Sleep(50);
         Assert.True(feed.HasClients);
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 2 });
-        Assert.Equal(2, (int)JsonNode.Parse(reader.ReadLine()!)!["n"]!);
+        Assert.Equal(2, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
     }
 
     [Fact]
@@ -75,7 +83,7 @@ public class StatusFeedTests
         for (int n = 1; n <= 3; n++)
         {
             feed.Publish(new JsonObject { ["v"] = 1, ["n"] = n });   // não pode lançar
-            Assert.Equal(n, (int)JsonNode.Parse(reader.ReadLine()!)!["n"]!);
+            Assert.Equal(n, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
         }
     }
 }

@@ -48,17 +48,21 @@ public sealed class StatusFeed : IDisposable
         }
     }
 
-    /// <summary>Fecha quem saiu. Com o pipe já quebrado, o StreamWriter reclama ao fechar: não importa.</summary>
+    /// <summary>
+    /// Fecha quem saiu ou travou. Primeiro o pipe (cancela uma escrita ainda pendente); o StreamWriter
+    /// reclama ao fechar depois disso (pipe quebrado, escrita em andamento): não importa.
+    /// </summary>
     private static void Close(NamedPipeServerStream pipe, StreamWriter writer)
     {
-        try { writer.Dispose(); }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
         pipe.Dispose();
+        try { writer.Dispose(); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
 
     private static bool Send(StreamWriter writer, string line)
     {
-        try { return writer.WriteLineAsync(line).Wait(TimeSpan.FromMilliseconds(250)); }
+        // 2 s: tempo de sobra para quem está lendo; quem travou é desconectado em vez de segurar os outros
+        try { return writer.WriteLineAsync(line).Wait(TimeSpan.FromSeconds(2)); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or AggregateException) { return false; }
     }
 
