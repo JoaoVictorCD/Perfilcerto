@@ -270,8 +270,18 @@ namespace MacShell
                 bool pausar = motivoGeral != null || t.Monitor == monitorTelaCheia || t.Monitor == monitorMaximizado;
                 if (pausar == t.Pausado) continue;
                 t.Pausado = pausar;
-                if (pausar) t.Ativo.Pause(); else t.Ativo.Play();
+                if (pausar) t.Ativo.Pause(); else Voltar(t.Ativo);
             }
+        }
+
+        // Depois de um tempo parado (janela maximizada, tela cheia, bateria) o decodificador do Windows
+        // pode ter jogado fora os quadros de referência: continuar dali mostra a imagem cinza e
+        // quadriculada até o próximo quadro-chave. Buscar a posição atual faz ele decodificar de novo
+        // a partir do quadro-chave anterior (os vídeos da galeria têm um a cada 2 s).
+        static void Voltar(MediaElement m)
+        {
+            m.Position = m.Position;
+            m.Play();
         }
 
         // Pausa em todas as telas: na bateria (se escolhido), no perfil Economia ou com teste do PerfilCerto
