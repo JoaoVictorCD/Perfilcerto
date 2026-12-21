@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Threading;
 
 namespace MacShell
 {
@@ -96,11 +97,26 @@ namespace MacShell
             foreach (var d in docks) if (d.Monitor == mon) d.Compactar(max);
         }
 
+        // Maximizar dispara dezenas de avisos de posição durante a animação do Windows. Mexer no dock
+        // ali no meio (ele libera o espaço de baixo, e o Windows redimensiona a janela de novo) dava
+        // uma travadinha na animação. Agora espera a janela parar de mexer (250 ms) e muda uma vez só.
+        DispatcherTimer esperaPosicao;
+
         void AoMudarPosicao(IntPtr gancho, uint evento, IntPtr hwnd, int obj, int filho, uint thread, uint tempo)
         {
             // So interessa a janela da frente (maximizar e restaurar mudam a posicao dela)
             if (obj != 0 || hwnd != Native.GetForegroundWindow()) return;
-            try { VerificarMaximizado(); } catch { }
+            if (esperaPosicao == null)
+            {
+                esperaPosicao = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+                esperaPosicao.Tick += (s, e) =>
+                {
+                    esperaPosicao.Stop();
+                    try { VerificarMaximizado(); } catch (Exception ex) { Programa.Log("Maximizado: " + ex.Message); }
+                };
+            }
+            esperaPosicao.Stop();
+            esperaPosicao.Start();
         }
 
         void VerificarTelaCheia()

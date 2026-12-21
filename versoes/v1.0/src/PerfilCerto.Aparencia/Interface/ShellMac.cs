@@ -97,7 +97,7 @@ namespace MacShell
             {
                 VerificarTelas();
                 VerificarTelaCheia();
-                VerificarMaximizado();
+                if (esperaPosicao == null || !esperaPosicao.IsEnabled) VerificarMaximizado();   // não no meio de uma animação
                 foreach (var d in docks) if (d.Monitor != monitorCheio) d.GarantirReserva();
                 if (barraWinEscondida) ReesconderBarraWindows();
                 if (papelAnimado != null) papelAnimado.Atualizar(emTelaCheia ? monitorCheio : IntPtr.Zero);
