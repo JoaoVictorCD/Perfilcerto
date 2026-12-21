@@ -112,6 +112,23 @@ namespace MacShell
             SetLong(hwnd, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
         }
 
+        // O WPF tira WS_EX_LAYERED de janelas sem AllowsTransparency, e no Progman do 24H2+ só filha
+        // em camadas aparece: barra a remoção e reaplica a opacidade quando o estilo muda.
+        static IntPtr ManterCamadas(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WM_STYLECHANGING = 0x7C, WM_STYLECHANGED = 0x7D;
+            if ((msg == WM_STYLECHANGING || msg == WM_STYLECHANGED) && (int)(long)wParam == GWL_EXSTYLE)
+            {
+                if (msg == WM_STYLECHANGING)
+                {
+                    uint novo = (uint)Marshal.ReadInt32(lParam, 4);
+                    if ((novo & WS_EX_LAYERED) == 0) Marshal.WriteInt32(lParam, 4, (int)(novo | (uint)WS_EX_LAYERED));
+                }
+                else SetLayeredWindowAttributes(hwnd, 0, 255, 2);
+            }
+            return IntPtr.Zero;
+        }
+
         Tela1 CriarGdi(Tela t)
         {
             var f = new System.Windows.Forms.Form
@@ -145,6 +162,7 @@ namespace MacShell
             w.Show();
             var hwnd = new WindowInteropHelper(w).Handle;
             if (software) HwndSource.FromHwnd(hwnd).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+            if (layoutNovo && !transparente) HwndSource.FromHwnd(hwnd).AddHook(ManterCamadas);
             Anexar(hwnd, transparente);
             var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
             a.MediaEnded += (s, e) => Trocar(item);
