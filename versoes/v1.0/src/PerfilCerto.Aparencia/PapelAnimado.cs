@@ -37,7 +37,7 @@ namespace MacShell
 
         // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
         // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public HwndSource Host, Conteudo; public MediaElement A, B, Ativo; public IntPtr Hwnd; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
@@ -81,34 +81,40 @@ namespace MacShell
         static string Assinatura(List<Tela> lista) =>
             string.Join(";", lista.Select(t => t.Area.left + "," + t.Area.top + "," + t.Area.right + "," + t.Area.bottom));
 
+        // Duas janelas por tela: o anfitrião, filho da área de trabalho (em camadas no 24H2+, que é o que o
+        // Windows exige ali), e dentro dele uma filha comum onde o WPF desenha o vídeo. O WPF não consegue
+        // apresentar o que desenha numa janela em camadas criada assim; numa filha comum, consegue.
         Tela1 Criar(Tela t)
         {
             var a = Tocador();
             var b = Tocador();
             b.Opacity = 0;
-            var grade = new Grid();
+            var grade = new Grid { Background = Brushes.Black };
             grade.Children.Add(b);
             grade.Children.Add(a);
-            var w = new Window
+
+            long exHost = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | (layoutNovo ? WS_EX_LAYERED : 0);
+            var host = new HwndSource(new HwndSourceParameters("MacShell Papel Animado")
             {
-                WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
-                Background = Brushes.Black, Content = grade, Title = "MacShell Papel Animado",
-                Left = -32000, Top = -32000, Width = 10, Height = 10,
-            };
-            w.Show();                                   // fora da tela; depois vira filha da área de trabalho
-            var hwnd = new WindowInteropHelper(w).Handle;
-            long estilo = (long)GetLong(hwnd, GWL_STYLE);
-            estilo = (estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_DISABLED;
-            SetLong(hwnd, GWL_STYLE, (IntPtr)estilo);
-            long ex = (long)GetLong(hwnd, GWL_EXSTYLE);
-            ex = (ex & ~WS_EX_APPWINDOW) | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-            // 24H2+ ("área de trabalho elevada"): o Windows só compõe filhas do Progman que sejam janelas
-            // em camadas; opacidade total, definida antes de virar filha
-            if (layoutNovo) ex |= WS_EX_LAYERED;
-            SetLong(hwnd, GWL_EXSTYLE, (IntPtr)ex);
-            if (layoutNovo) SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // LWA_ALPHA
-            SetParent(hwnd, pai);
-            var item = new Tela1 { Monitor = t.H, Area = t.Area, Janela = w, A = a, B = b, Ativo = a, Hwnd = hwnd };
+                WindowStyle = unchecked((int)WS_POPUP), ExtendedWindowStyle = (int)exHost,
+                PositionX = -32000, PositionY = -32000, Width = 16, Height = 16,
+            });
+            IntPtr hh = host.Handle;
+            if (layoutNovo) SetLayeredWindowAttributes(hh, 0, 255, 2);    // opacidade total, antes de virar filha
+            SetParent(hh, pai);
+            long estilo = (long)GetLong(hh, GWL_STYLE);
+            SetLong(hh, GWL_STYLE, (IntPtr)((estilo & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME)) | WS_CHILD | WS_VISIBLE | WS_DISABLED));
+
+            int w = t.Area.right - t.Area.left, h = t.Area.bottom - t.Area.top;
+            var conteudo = new HwndSource(new HwndSourceParameters("MacShell Papel Animado Video")
+            {
+                WindowStyle = unchecked((int)(WS_CHILD | WS_VISIBLE | WS_DISABLED)), ParentWindow = hh,
+                PositionX = 0, PositionY = 0, Width = w, Height = h,
+            });
+            conteudo.CompositionTarget.BackgroundColor = Colors.Black;
+            conteudo.RootVisual = grade;
+
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Host = host, Conteudo = conteudo, A = a, B = b, Ativo = a, Hwnd = hh };
             a.MediaEnded += (s, e) => Trocar(item);
             b.MediaEnded += (s, e) => Trocar(item);
             Posicionar(item);
@@ -151,6 +157,8 @@ namespace MacShell
             // 24H2+: logo abaixo da camada dos ícones; clássico: no topo do WorkerW
             IntPtr depois = layoutNovo && defView != IntPtr.Zero ? defView : IntPtr.Zero;
             Native.SetWindowPos(t.Hwnd, depois, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            if (t.Conteudo != null)
+                Native.SetWindowPos(t.Conteudo.Handle, IntPtr.Zero, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | 0x0004);
         }
 
         static IntPtr AcharPai(out IntPtr defView, out bool novo)
@@ -222,7 +230,7 @@ namespace MacShell
                     Native.GetWindowRect(t.Hwnd, out r);
                     linhas.Append("\n   tela " + t.Area.left + "," + t.Area.top + ": janela (" + r.left + "," + r.top + ")-(" + r.right + "," + r.bottom + ")" +
                                   " visível=" + Native.IsWindowVisible(t.Hwnd) + " filha de " + Classe(GetParentW(t.Hwnd)) +
-                                  " vídeo=" + (t.A.HasVideo ? t.A.NaturalVideoWidth + "x" + t.A.NaturalVideoHeight : "não carregou"));
+                                  " conteúdo=" + (t.Conteudo != null && Native.IsWindowVisible(t.Conteudo.Handle) ? "visível" : "oculto") + " vídeo=" + (t.A.HasVideo ? t.A.NaturalVideoWidth + "x" + t.A.NaturalVideoHeight : "não carregou"));
                 }
                 Programa.Log(linhas.ToString());
             }
@@ -275,7 +283,8 @@ namespace MacShell
             {
                 try { t.A.Close(); } catch { }
                 try { t.B.Close(); } catch { }
-                try { t.Janela.Close(); } catch { }
+                try { t.Conteudo.Dispose(); } catch { }
+                try { t.Host.Dispose(); } catch { }
             }
             bool havia = telas.Count > 0;
             telas.Clear();
