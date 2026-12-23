@@ -94,18 +94,24 @@
                                         <TextBlock Style="{StaticResource PanelHead}" Text="PROCESSADOR" />
                                         <TextBlock x:Name="CpuName" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
-                                    <UniformGrid Columns="4" Margin="12,0,12,6">
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="CpuTemp" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="CpuUtil" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="CpuMhz" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="CpuW" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                    </UniformGrid>
+                                    <Grid Margin="12,0,12,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="0.95*" />
+                                            <ColumnDefinition Width="0.8*" />
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="1*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="CpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="CpuUtil" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="CpuMhz" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="CpuW" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                    </Grid>
                                     <StackPanel Orientation="Horizontal" Margin="12,4,12,0">
                                         <TextBlock Text="— temperatura (°C)" FontSize="11" Foreground="{DynamicResource Accent}" Margin="0,0,14,0" />
                                         <TextBlock Text="— uso (%)" FontSize="11" Foreground="{DynamicResource Dim}" Margin="0,0,14,0" />
                                         <TextBlock Text="escala 0 a 100, últimos 2 min" FontSize="11" Foreground="{DynamicResource Faint}" />
                                     </StackPanel>
-                                    <Canvas x:Name="CpuChart" Height="120" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="CpuChart" Height="96" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource PanelBox}">
@@ -114,18 +120,24 @@
                                         <TextBlock Style="{StaticResource PanelHead}" Text="PLACA DE VÍDEO" />
                                         <TextBlock x:Name="GpuName" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
-                                    <UniformGrid Columns="4" Margin="12,0,12,6">
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="GpuTemp" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="GpuUtil" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="GpuMhz" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="GpuW" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                    </UniformGrid>
+                                    <Grid Margin="12,0,12,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="0.95*" />
+                                            <ColumnDefinition Width="0.8*" />
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="1*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="GpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="GpuUtil" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="GpuMhz" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="GpuW" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                    </Grid>
                                     <StackPanel Orientation="Horizontal" Margin="12,4,12,0">
                                         <TextBlock Text="— temperatura (°C)" FontSize="11" Foreground="{DynamicResource Accent}" Margin="0,0,14,0" />
                                         <TextBlock Text="— uso (%)" FontSize="11" Foreground="{DynamicResource Dim}" Margin="0,0,14,0" />
                                         <TextBlock Text="escala 0 a 100, últimos 2 min" FontSize="11" Foreground="{DynamicResource Faint}" />
                                     </StackPanel>
-                                    <Canvas x:Name="GpuChart" Height="120" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="GpuChart" Height="96" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -150,10 +162,10 @@
                                         <TextBlock x:Name="PowerSource" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
                                     <UniformGrid Columns="2" Margin="12,0,12,6">
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="CPU + placa de vídeo" /><TextBlock x:Name="PowerChips" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
-                                        <StackPanel><TextBlock x:Name="PowerSystemLabel" Style="{StaticResource Label}" Text="Notebook inteiro" /><TextBlock x:Name="PowerSystem" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
+                                        <StackPanel><TextBlock Style="{StaticResource Label}" Foreground="{DynamicResource Ok}" Text="— CPU + placa de vídeo" /><TextBlock x:Name="PowerChips" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
+                                        <StackPanel><TextBlock x:Name="PowerSystemLabel" Style="{StaticResource Label}" Text="— Notebook inteiro" /><TextBlock x:Name="PowerSystem" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
                                     </UniformGrid>
-                                    <Canvas x:Name="PowerChart" Height="90" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="PowerChart" Height="100" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource PanelBox}">
@@ -167,9 +179,6 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
-                        <TextBlock Style="{StaticResource Note}">
-                            <Run Foreground="{DynamicResource Accent}">━</Run> temperatura (0 a 100 °C)   <Run Foreground="{DynamicResource Dim}">━</Run> uso (0 a 100%)   <Run Foreground="{DynamicResource Ok}">━</Run> consumo (W), últimos 2 minutos
-                        </TextBlock>
                     </StackPanel>
 
                     <!-- 02 Perfis -->

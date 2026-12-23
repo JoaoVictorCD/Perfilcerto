@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using PerfilCerto.Core;
@@ -161,15 +160,22 @@ public partial class MainWindow
         DockPanel.SetDock(action, Dock.Bottom);
         dock.Children.Add(action);
 
-        var rows = new UniformGrid { Columns = 2, Margin = new Thickness(12, 2, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+        // A coluna da esquerda é um pouco mais larga: nela fica "Eficiente agressivo", o valor mais comprido.
+        var rows = new Grid { Margin = new Thickness(12, 2, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+        rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) });
+        rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (p is null)
-            rows.Children.Add(new TextBlock
+        {
+            var missing = new TextBlock
             {
                 Text = name == ProfileNames.Manual
                     ? "Ainda não configurado. Configure na versão Python (aba Perfis > Editar)."
                     : "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
                 Style = (Style)FindResource("Note"), Margin = new Thickness(0, 8, 0, 8),
-            });
+            };
+            Grid.SetColumnSpan(missing, 2);
+            rows.Children.Add(missing);
+        }
         else if (factory)
         {
             AddRow(rows, "Modo da ASUS", AsusModes.Display(p.AsusMode));
@@ -194,15 +200,18 @@ public partial class MainWindow
         return card;
     }
 
-    /// <summary>Um dado do cartão: rótulo pequeno em cima, valor embaixo (duas colunas, sem quebrar linha).</summary>
-    private void AddRow(Panel rows, string label, string value)
+    /// <summary>Um dado do cartão: rótulo pequeno em cima, valor embaixo, em duas colunas. O que não couber quebra a linha, sem cortar.</summary>
+    private void AddRow(Grid rows, string label, string value)
     {
         var cell = new StackPanel { Margin = new Thickness(0, 0, 8, 12) };
         cell.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("Label"), TextTrimming = TextTrimming.CharacterEllipsis });
-        var v = new TextBlock { Text = value, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = value };
-        v.SetResourceReference(TextBlock.FontFamilyProperty, "Mono");
+        var v = new TextBlock { Text = value, FontSize = 12, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
         v.SetResourceReference(TextBlock.ForegroundProperty, "Text");
         cell.Children.Add(v);
+        int index = rows.Children.Count;
+        if (index % 2 == 0) rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(cell, index / 2);
+        Grid.SetColumn(cell, index % 2);
         rows.Children.Add(cell);
     }
 }

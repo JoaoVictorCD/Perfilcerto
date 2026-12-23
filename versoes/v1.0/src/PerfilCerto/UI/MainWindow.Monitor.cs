@@ -98,9 +98,16 @@ public partial class MainWindow
         tb.Inlines.Add(new Run(text));
     }
 
+    /// <summary>O número fica laranja quando esquenta e vermelho perto do limite.</summary>
+    private static void ShowHeat(TextBlock tb, HeatLevel level) =>
+        tb.SetResourceReference(TextBlock.ForegroundProperty,
+                                level switch { HeatLevel.Hot => "Bad", HeatLevel.Warm => "Warn", _ => "Text" });
+
     private void ShowReading(Reading r)
     {
         Show(CpuTemp, r.CpuTemp, "°C");
+        ShowHeat(CpuTemp, Heat.Cpu(r.CpuTemp));
+        ShowHeat(GpuTemp, r.GpuOff ? HeatLevel.Normal : Heat.Gpu(r.GpuTemp));
         Show(CpuUtil, r.CpuUtil, "%");
         Show(CpuMhz, r.CpuMhz, "MHz");
         Show(CpuW, r.CpuW, "W", "0.0");
@@ -206,7 +213,7 @@ public partial class MainWindow
         if (_power.Count > 120) _power.RemoveAt(0);
         Show(PowerChips, chips, "W", "0.0");
         Show(PowerSystem, system, "W", "0.0");
-        PowerSystemLabel.Text = _battery?.OnAc == false ? "Notebook inteiro (pela bateria)" : "Notebook inteiro (só na bateria)";
+        PowerSystemLabel.Text = _battery?.OnAc == false ? "— Notebook inteiro" : "— Notebook (só na bateria)";
         PowerSource.Text = _battery is null ? "" : _battery.OnAc ? "NA TOMADA" : "NA BATERIA";
         DrawPowerChart();
     }
