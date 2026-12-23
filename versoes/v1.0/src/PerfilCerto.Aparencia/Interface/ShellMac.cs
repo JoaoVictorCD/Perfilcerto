@@ -62,7 +62,12 @@ namespace MacShell
                     papelAnimado = new PapelAnimado(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);
                     papelAnimado.Iniciar();
                 }
-                catch (Exception ex) { Programa.Log("Papel animado: " + ex); papelAnimado = null; }
+                catch (Exception ex)
+                {
+                    Programa.Log("Papel animado: " + ex);
+                    if (papelAnimado != null) papelAnimado.Parar();
+                    papelAnimado = null;
+                }
             }
             if (cfg.Widgets)
             {

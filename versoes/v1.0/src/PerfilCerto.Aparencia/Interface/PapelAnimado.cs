@@ -14,7 +14,8 @@ namespace MacShell
     // ------------------------------------------------------------------ Papel de parede animado
     // Um vídeo em loop atrás dos ícones da área de trabalho, uma janela por monitor, sem som.
     // Para quando ninguém vê (jogo ou vídeo em tela cheia, janela maximizada na frente) e para
-    // economizar (na bateria, no perfil Economia e durante os testes do PerfilCerto): fica o quadro parado.
+    // economizar (tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
+    // PerfilCerto): fica o quadro parado.
     // Atrás dos ícones: no Windows 11 24H2 em diante, filha do Progman logo abaixo do SHELLDLL_DefView;
     // antes, filha do WorkerW que o Progman cria ao receber a mensagem 0x052C.
     class PapelAnimado
@@ -25,9 +26,10 @@ namespace MacShell
                    WS_EX_LAYERED = 0x80000, WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
 
-        // Dois tocadores por tela: enquanto um toca, o outro espera parado no primeiro quadro. No fim, o
-        // que esperava assume na hora (sem a pausa que o Windows faz ao voltar o vídeo para o começo).
-        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement A, B, Ativo; public IntPtr Hwnd, Interna; public bool Pausado; }
+        // Um tocador por tela. Pouco antes do fim ele volta ao primeiro quadro ainda tocando: esperar o fim
+        // (MediaEnded) congela a imagem por 115 a 145 ms; antes dele, 66 a 96 ms, perto dos 51 a 83 ms de
+        // quando havia um segundo tocador à espera, que custava uns 310 MB por tela (medido em 22/12/2026).
+        class Tela1 { public IntPtr Monitor; public Native.RECT Area; public Window Janela; public System.Windows.Forms.Form Forma; public MediaElement Video; public DispatcherTimer Emenda; public IntPtr Hwnd, Interna; public bool Pausado; }
 
         readonly string video;
         readonly bool pausarNaBateria;
@@ -36,6 +38,13 @@ namespace MacShell
         bool layoutNovo;
         string assinatura = "";
         DateTime ultimaVerificacao = DateTime.MinValue;
+        IntPtr telaCheia;
+        VigiaDaTela vigia;
+
+        // Quanto antes do fim o vídeo volta ao começo: um quadro e meio a 30 por segundo
+        internal static readonly TimeSpan AntesDoFim = TimeSpan.FromMilliseconds(50);
+        // Se o vídeo travar perto do fim, o relógio da emenda não dispara sem parar
+        internal static readonly TimeSpan EsperaMinima = TimeSpan.FromMilliseconds(15);
 
         public PapelAnimado(string video, bool pausarNaBateria)
         {
@@ -45,6 +54,8 @@ namespace MacShell
 
         public void Iniciar()
         {
+            vigia = new VigiaDaTela();
+            vigia.Mudou += AoMudarATela;
             if (!File.Exists(video)) { Programa.Log("Papel animado: o vídeo não existe: " + video); return; }
             Montar();
         }
@@ -77,12 +88,10 @@ namespace MacShell
         Tela1 Criar(Tela t) => CriarForma(t);
 
 
-        Window JanelaDoVideo(MediaElement a, MediaElement b)
+        Window JanelaDoVideo(MediaElement m)
         {
-            b.Opacity = 0;
             var grade = new Grid { Background = Brushes.Black };
-            grade.Children.Add(b);
-            grade.Children.Add(a);
+            grade.Children.Add(m);
             return new Window
             {
                 WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
@@ -93,11 +102,12 @@ namespace MacShell
 
         void Iniciar(Tela1 item)
         {
-            item.A.MediaEnded += (s, e) => Trocar(item);
-            item.B.MediaEnded += (s, e) => Trocar(item);
+            item.Emenda = new DispatcherTimer(DispatcherPriority.Normal);
+            item.Emenda.Tick += (s, e) => { if (EsperaAteEmenda(item.Video, item.Video.Position) == TimeSpan.Zero) VoltarAoComeco(item); else AgendarEmenda(item, item.Video.Position); };
+            item.Video.MediaOpened += (s, e) => AgendarEmenda(item, item.Video.Position);
+            item.Video.MediaEnded += (s, e) => VoltarAoComeco(item);     // reserva: o relógio atrasou ou o vídeo não diz a duração
             Posicionar(item);
-            item.A.Play();
-            item.B.Play(); item.B.Pause(); item.B.Position = TimeSpan.Zero;
+            item.Video.Play();
         }
 
         // Transforma uma janela de topo em filha sem foco, sem clique e fora do Alt+Tab. Em camadas
@@ -124,12 +134,12 @@ namespace MacShell
             };
             f.Show();
             VirarFilha(f.Handle, pai, layoutNovo);
-            var a = Tocador(); var b = Tocador();
-            var w = JanelaDoVideo(a, b);
+            var m = Tocador();
+            var w = JanelaDoVideo(m);
             w.Show();
             var hw = new WindowInteropHelper(w).Handle;
             VirarFilha(hw, f.Handle, false);
-            var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Janela = w, Hwnd = f.Handle, Interna = hw, A = a, B = b, Ativo = a };
+            var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Janela = w, Hwnd = f.Handle, Interna = hw, Video = m };
             Iniciar(item);
             return item;
         }
@@ -145,19 +155,35 @@ namespace MacShell
             return m;
         }
 
-        // O último quadro do vídeo emenda no primeiro: o outro tocador, já no quadro 0, continua dali
-        void Trocar(Tela1 t)
+        // O último quadro do vídeo emenda no primeiro
+        static void VoltarAoComeco(Tela1 t)
         {
-            var velho = t.Ativo;
-            var novo = velho == t.A ? t.B : t.A;
-            novo.Opacity = 1;
-            Panel.SetZIndex(novo, 1);
-            if (!t.Pausado) novo.Play();
-            velho.Opacity = 0;
-            Panel.SetZIndex(velho, 0);
-            velho.Pause();
-            velho.Position = TimeSpan.Zero;
-            t.Ativo = novo;
+            t.Video.Position = TimeSpan.Zero;
+            if (!t.Pausado) t.Video.Play();
+            AgendarEmenda(t, TimeSpan.Zero);
+        }
+
+        // Um relógio que dispara uma vez por volta do vídeo, não uma checagem repetida. A posição vem de
+        // quem chama: logo depois de uma busca, MediaElement.Position responde 0 por um instante.
+        static void AgendarEmenda(Tela1 t, TimeSpan posicao)
+        {
+            t.Emenda.Stop();
+            TimeSpan? espera = EsperaAteEmenda(t.Video, posicao);
+            if (t.Pausado || espera == null) return;
+            t.Emenda.Interval = espera.Value;
+            t.Emenda.Start();
+        }
+
+        static TimeSpan? EsperaAteEmenda(MediaElement m, TimeSpan posicao) =>
+            m.NaturalDuration.HasTimeSpan ? EsperaAteEmenda(m.NaturalDuration.TimeSpan, posicao) : null;
+
+        // Quanto falta para a emenda; zero: é agora; null: vídeo curto demais, fica com o MediaEnded
+        internal static TimeSpan? EsperaAteEmenda(TimeSpan duracao, TimeSpan posicao)
+        {
+            if (duracao < TimeSpan.FromSeconds(1)) return null;
+            TimeSpan falta = duracao - AntesDoFim - posicao;
+            if (falta <= TimeSpan.Zero) return TimeSpan.Zero;
+            return falta > EsperaMinima ? falta : EsperaMinima;
         }
 
         // A área do monitor, em coordenadas da janela-mãe (que começa no canto da área virtual)
@@ -241,7 +267,7 @@ namespace MacShell
                     Native.GetWindowRect(t.Hwnd, out r);
                     linhas.Append("\n   tela " + t.Area.left + "," + t.Area.top + ": janela (" + r.left + "," + r.top + ")-(" + r.right + "," + r.bottom + ")" +
                                   " visível=" + Native.IsWindowVisible(t.Hwnd) + " filha de " + Classe(Native.GetParent(t.Hwnd)) +
-                                  " conteúdo=" + (t.Interna != IntPtr.Zero && Native.IsWindowVisible(t.Interna) ? "visível" : "oculto") + " vídeo=" + (t.A.HasVideo ? t.A.NaturalVideoWidth + "x" + t.A.NaturalVideoHeight : "não carregou"));
+                                  " conteúdo=" + (t.Interna != IntPtr.Zero && Native.IsWindowVisible(t.Interna) ? "visível" : "oculto") + " vídeo=" + (t.Video.HasVideo ? t.Video.NaturalVideoWidth + "x" + t.Video.NaturalVideoHeight : "não carregou"));
                 }
                 Programa.Log(linhas.ToString());
             }
@@ -257,20 +283,35 @@ namespace MacShell
         {
             if (DateTime.Now - ultimaVerificacao < TimeSpan.FromSeconds(2)) return;
             ultimaVerificacao = DateTime.Now;
+            telaCheia = monitorTelaCheia;
             if (telas.Count == 0 || !Native.IsWindow(pai) || telas.Any(t => !Native.IsWindow(t.Hwnd)) || Assinatura(Tela.Listar()) != assinatura)
             {
                 if (File.Exists(video)) Montar();
                 return;
             }
+            AplicarPausas();
+        }
+
+        // Aviso do Windows (bloqueou, apagou): pausa ou volta na hora, sem esperar a próxima verificação
+        void AoMudarATela()
+        {
+            try { AplicarPausas(); }
+            catch (Exception ex) { Programa.Log("Papel animado, tela bloqueada ou apagada: " + ex); }
+        }
+
+        void AplicarPausas()
+        {
             string motivoGeral = MotivoParaPausar();
             IntPtr frente = Native.GetForegroundWindow();
             IntPtr monitorMaximizado = frente != IntPtr.Zero && Native.IsZoomed(frente) ? Native.MonitorFromWindow(frente, 2) : IntPtr.Zero;
             foreach (var t in telas)
             {
-                bool pausar = motivoGeral != null || t.Monitor == monitorTelaCheia || t.Monitor == monitorMaximizado;
+                bool pausar = motivoGeral != null || t.Monitor == telaCheia || t.Monitor == monitorMaximizado;
                 if (pausar == t.Pausado) continue;
                 t.Pausado = pausar;
-                if (pausar) t.Ativo.Pause(); else Voltar(t.Ativo);
+                TimeSpan posicao = t.Video.Position;
+                if (pausar) t.Video.Pause(); else Voltar(t.Video);
+                AgendarEmenda(t, posicao);
             }
         }
 
@@ -284,9 +325,12 @@ namespace MacShell
             m.Play();
         }
 
-        // Pausa em todas as telas: na bateria (se escolhido), no perfil Economia ou com teste do PerfilCerto
+        // Pausa em todas as telas: tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
+        // ou com teste do PerfilCerto
         string MotivoParaPausar()
         {
+            if (vigia != null && vigia.Bloqueada) return "tela bloqueada";
+            if (vigia != null && vigia.Apagada) return "tela apagada";
             Native.SYSTEM_POWER_STATUS ps;
             if (pausarNaBateria && Native.GetSystemPowerStatus(out ps) && ps.ACLineStatus == 0) return "bateria";
             var pc = CanalPerfilCerto.Atual;
@@ -295,14 +339,20 @@ namespace MacShell
             return null;
         }
 
-        public void Parar() => Desmontar(true);
+        public void Parar()
+        {
+            try { if (vigia != null) vigia.Dispose(); }
+            catch (Exception ex) { Programa.Log("Papel animado, fechar o vigia da tela: " + ex); }   // o papel de parede do Windows tem que voltar
+            vigia = null;
+            Desmontar(true);
+        }
 
         void Desmontar(bool redesenhar)
         {
             foreach (var t in telas)
             {
-                try { t.A.Close(); } catch { }
-                try { t.B.Close(); } catch { }
+                if (t.Emenda != null) t.Emenda.Stop();
+                try { t.Video.Close(); } catch { }
                 try { if (t.Janela != null) t.Janela.Close(); } catch { }
                 try { if (t.Forma != null) t.Forma.Close(); } catch { }
             }
