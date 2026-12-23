@@ -107,6 +107,10 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 
     public bool RescanDevices() => (bool)Call(AgentProtocol.Request(AgentProtocol.Rescan))["r"]!;
 
+    // Sem repetir: se a resposta se perder, a placa não é reiniciada duas vezes.
+    public GpuRestart RestartGpu() =>
+        (GpuRestart)(int)Call(AgentProtocol.Request(AgentProtocol.GpuRestart), retry: false)["r"]!;
+
     public void NvServicesStop() => Call(AgentProtocol.Request(AgentProtocol.ServicesStop));
 
     public void NvServicesRestart() => Call(AgentProtocol.Request(AgentProtocol.ServicesRestart));

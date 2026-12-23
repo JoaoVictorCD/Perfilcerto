@@ -25,6 +25,8 @@ public interface ISystemWriter
     bool PowerWrite(Guid scheme, Guid setting, int value);
     Guid? PowerCreate(string name);
     bool RescanDevices();
+    /// <summary>Reinicia a placa NVIDIA (só ela) como dispositivo do Windows.</summary>
+    GpuRestart RestartGpu();
     void NvServicesStop();
     void NvServicesRestart();
     /// <summary>Desativa os serviços de AsusServices.Safe; devolve o tipo de inicialização de antes.</summary>

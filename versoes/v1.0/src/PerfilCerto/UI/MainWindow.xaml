@@ -74,6 +74,14 @@
                     <!-- 01 Monitor -->
                     <StackPanel x:Name="PageMonitor">
                         <TextBlock Style="{StaticResource H2}" Text="■  MONITOR" />
+                        <Border x:Name="GpuBox" BorderBrush="{DynamicResource Warn}" BorderThickness="1" Padding="14,10" Margin="0,0,0,12"
+                                CornerRadius="{DynamicResource PanelRadius}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="GpuBoxText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
+                                <Button x:Name="BtnGpuRestart" Style="{StaticResource Btn}" Content="REINICIAR PLACA" HorizontalAlignment="Left"
+                                        Margin="0,8,0,0" Click="GpuRestart_Click" />
+                            </StackPanel>
+                        </Border>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

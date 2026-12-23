@@ -16,12 +16,12 @@ public static class ProcessRunner
         };
         using var p = Process.Start(psi) ?? throw new InvalidOperationException($"Não foi possível abrir {exe}.");
         var error = p.StandardError.ReadToEndAsync();
-        string output = p.StandardOutput.ReadToEnd();
+        var output = p.StandardOutput.ReadToEndAsync();     // sem esperar aqui: senão o tempo máximo não valeria
         if (!p.WaitForExit(timeoutMs))
         {
             try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            return (-1, output);
+            return (-1, output.Result);
         }
-        return (p.ExitCode, output + error.Result);
+        return (p.ExitCode, output.Result + error.Result);
     }
 }

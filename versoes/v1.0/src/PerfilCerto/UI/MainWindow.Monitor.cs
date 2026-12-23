@@ -26,6 +26,7 @@ public partial class MainWindow
             _history.Add(r);
             if (_history.Count > 120) _history.RemoveAt(0);
             ShowReading(r);
+            ShowGpuProblem();
             if (DateTime.UtcNow - _conflictsAt > TimeSpan.FromSeconds(10))
             {
                 _conflictsAt = DateTime.UtcNow;
@@ -38,6 +39,37 @@ public partial class MainWindow
         }
         catch (Exception ex) { Log.Error("Erro ao ler os sensores", ex); }
         finally { _sampling = false; }
+    }
+
+    private bool _restartingGpu;
+
+    /// <summary>A placa ligada que não responde (visto ao sair do modo Eco): aviso e botão, em vez de só "—".</summary>
+    private void ShowGpuProblem()
+    {
+        var gpu = _app.Profiles.Gpu;
+        bool show = _restartingGpu || (TestedModel.WritesAllowed && _switching is null && gpu.FailingFor > TimeSpan.FromSeconds(20));
+        GpuBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+        BtnGpuRestart.IsEnabled = !_restartingGpu && !_app.Optimizing && !_app.Benchmarking && !_app.Diagnosing;
+        GpuBoxText.Text = _restartingGpu
+            ? "Reiniciando a placa de vídeo NVIDIA. A tela pode piscar; leva até um minuto."
+            : gpu.RestartFailed
+                ? "A placa NVIDIA foi reiniciada e continua sem responder. Salve o que estiver aberto e reinicie o Windows."
+                : "A placa NVIDIA está ligada, mas o driver não responde. Feche jogos e programas que a usam e reinicie a placa; a tela pode piscar.";
+    }
+
+    private async void GpuRestart_Click(object sender, RoutedEventArgs e)
+    {
+        if (_restartingGpu) return;
+        _restartingGpu = true;
+        ShowGpuProblem();
+        try { await Task.Run(() => _app.Profiles.RestartGpu()); }
+        catch (Exception ex) { Log.Error("Erro ao reiniciar a placa NVIDIA", ex); }
+        finally
+        {
+            _restartingGpu = false;
+            ShowGpuProblem();
+        }
     }
 
     private static string Num(double? v, string format = "0") => v is double d ? d.ToString(format) : "—";

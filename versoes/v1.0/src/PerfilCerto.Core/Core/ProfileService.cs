@@ -91,7 +91,7 @@ public sealed class ProfileService
                     using (Log.Timed("Religar a placa dedicada (modo Eco)"))
                         if (!GpuEco.Disable(Asus!, Gpu))
                             warnings.Add("A placa de vídeo dedicada foi religada, mas ainda não respondeu; " +
-                                         "os ajustes dela serão aplicados na próxima troca de perfil.");
+                                         "os ajustes dela ficam para depois. Veja o aviso na aba Monitor.");
                 }
                 if (wantEco && !ecoNow)
                 {
@@ -141,6 +141,24 @@ public sealed class ProfileService
             Log.Info($"Troca para {name}: {sw.Elapsed.TotalSeconds:0.00} s");
             foreach (var w in warnings) Log.Info($"  aviso: {w}");
             return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings);
+        }
+    }
+
+    /// <summary>Botão "Reiniciar placa" do Monitor: recupera a placa que não responde e reaplica o perfil ativo.</summary>
+    public bool RestartGpu()
+    {
+        if (!TestedModel.WritesAllowed) return false;
+        lock (_switchGate)
+        {
+            if (Gpu.FailingFor is null) return true;     // voltou sozinha (ou foi desligada) enquanto esperava
+            Switching = true;
+            try
+            {
+                if (!GpuEco.Recover(Gpu)) return false;
+            }
+            finally { Switching = false; }
+            if (Config.Load().ActiveProfile is string active) Apply(active, allowEco: false);
+            return true;
         }
     }
 

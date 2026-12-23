@@ -218,6 +218,11 @@ public sealed class AgentServer
             case AgentProtocol.Rescan:
                 return Result(DeviceRescan.RunHere());
 
+            case AgentProtocol.GpuRestart:             // sem argumentos: o agente acha a placa sozinho
+                if (!TestedModel.WritesAllowed) return AgentProtocol.Fail(TestedModel.BlockedText);
+                ReleaseNvml();
+                return AgentProtocol.Ok(new JsonObject { ["r"] = (int)NvidiaDevice.RestartHere() });
+
             case AgentProtocol.ServicesStop:
                 ReleaseNvml();
                 NvServices.StopAllHere();

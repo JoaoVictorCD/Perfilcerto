@@ -9,7 +9,7 @@ namespace PerfilCerto.Hardware;
 public sealed class NvmlException : Exception
 {
     public int Code { get; }
-    public NvmlException(string function, int code) : base($"{function} falhou com código NVML {code}") => Code = code;
+    public NvmlException(string function, int code) : base($"{function} falhou com código NVML {code}{Nvml.Explain(code)}") => Code = code;
     /// <summary>O mesmo erro, repassado pelo agente com a mensagem original.</summary>
     public NvmlException(int code, string message) : base(message) => Code = code;
     public bool NotSupported => Code == Nvml.ErrorNotSupported;
@@ -27,6 +27,16 @@ public sealed class Nvml : IDisposable
 {
     public const int ClockGraphics = 0, ClockMem = 2;
     public const int ErrorNotSupported = 3, ErrorInsufficientSize = 7, ErrorGpuIsLost = 15, ErrorUnknown = 999;
+
+    /// <summary>O que os códigos que importam querem dizer (lista oficial da NVIDIA, nvmlReturn_t).</summary>
+    public static string Explain(int code) => code switch
+    {
+        4 => ": sem permissão para falar com o driver",
+        9 => ": driver da NVIDIA não carregado",
+        ErrorGpuIsLost => ": placa inacessível",
+        16 => ": a placa precisa ser reiniciada",
+        _ => "",
+    };
 
     private static readonly object Gate = new();
     private IntPtr _dev;

@@ -184,6 +184,7 @@ pede a confirmação de administrador uma vez. Antes de abrir,
 | `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python |
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |
 | `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |
+| `src/PerfilCerto.Core/Hardware/NvidiaDevice.cs` | Reiniciar a placa NVIDIA quando ela volta do Eco sem responder |
 | `src/PerfilCerto/` | O aplicativo WPF: `App.xaml.cs`, janela em `UI/`, ícone em `Tray/` |
 | `src/PerfilCerto.Aparencia/` | O MacShell (aparência do Mac), aberto com `--aparencia` por `Program.cs`. Pastas: `Inicio` (abertura e vigia), `Config` (config.txt, dock.txt, tema), `Dados` (sensores, canal de estado, apps instalados), `Sistema` (chamadas do Windows, janelas, monitores, ícones) e `Interface` (barra, dock, widgets, menus, busca, papel animado) |
 | `src/PerfilCerto.Core/Core/MacShellHost.cs`, `StatusFeed.cs` | Ligar, desligar e reabrir o MacShell; canal de estado |

@@ -26,6 +26,17 @@ public sealed class GpuHolder : IDisposable
 
     private DateTime? _failingSince;
     private DateTime _lastRescan = DateTime.MinValue;
+    private int _rescans;
+    private const int MaxRescans = 5;                  // em 21/12/2026 foram 138 seguidas, sem efeito
+
+    /// <summary>Há quanto tempo a placa ligada não responde (null = responde ou está desligada no Eco).</summary>
+    public TimeSpan? FailingFor
+    {
+        get { lock (_gate) return DateTime.UtcNow - _failingSince; }
+    }
+
+    /// <summary>A placa já foi reiniciada e continuou sem responder: só resta reiniciar o Windows.</summary>
+    public bool RestartFailed { get; set; }
 
     public Nvml? Get()
     {
@@ -51,6 +62,8 @@ public sealed class GpuHolder : IDisposable
             if (_failingSince is DateTime since)
                 Log.Info($"Placa de vídeo NVIDIA respondeu de novo depois de {(now - since).TotalSeconds:0} s");
             _failingSince = null;
+            _rescans = 0;
+            RestartFailed = false;
             return;
         }
         if (_failingSince is null)
@@ -58,9 +71,11 @@ public sealed class GpuHolder : IDisposable
             _failingSince = now;
             Log.Info($"Placa de vídeo NVIDIA não respondeu: {Nvml.LastOpenError}");
         }
-        else if (now - _failingSince > TimeSpan.FromMinutes(1) && now - _lastRescan > TimeSpan.FromMinutes(2))
+        else if (now - _failingSince > TimeSpan.FromMinutes(1) && now - _lastRescan > TimeSpan.FromMinutes(2)
+                 && _rescans < MaxRescans)
         {
             _lastRescan = now;
+            _rescans++;
             bool ok = DeviceRescan.Run();
             Log.Info($"Placa de vídeo NVIDIA ausente há {(now - _failingSince.Value).TotalMinutes:0} min " +
                      $"({Nvml.LastOpenError}); procurando alterações de hardware: {(ok ? "feito" : "falhou")}");
@@ -74,6 +89,9 @@ public sealed class GpuHolder : IDisposable
             _nvml?.Dispose();
             _nvml = null;
             Parked = true;
+            _failingSince = null;
+            _rescans = 0;
+            RestartFailed = false;
         }
     }
 
@@ -190,11 +208,30 @@ public static class GpuEco
         DeviceRescan.Run();
         NvServices.RestartAll();
         if (holder.Acquire() is not null) return true;
-        // Às vezes o Windows demora a enumerar a placa de novo: procura o hardware e espera mais.
-        Log.Info($"A placa dedicada não respondeu depois de religar ({Nvml.LastOpenError}); procurando o hardware de novo");
-        DeviceRescan.Run();
-        Thread.Sleep(2000);
-        NvServices.RestartAll();
-        return holder.Acquire(new[] { 2, 3, 5, 5 }) is not null;
+        Log.Info($"A placa dedicada não respondeu depois de religar ({Nvml.LastOpenError})");
+        return Recover(holder);
+    }
+
+    /// <summary>
+    /// A placa está ligada, mas o driver não responde: procura o hardware e reinicia o dispositivo dela,
+    /// uma vez só. Insistir não ajuda; se falhar, o Monitor pede para reiniciar o Windows.
+    /// </summary>
+    public static bool Recover(GpuHolder holder)
+    {
+        try
+        {
+            DeviceRescan.Run();
+            Thread.Sleep(2000);
+            var result = NvidiaDevice.Restart();
+            Log.Info($"Placa NVIDIA reiniciada como dispositivo: {result}");
+        }
+        catch (Exception ex) when (ex is Agent.AgentException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error("Não foi possível reiniciar a placa NVIDIA", ex);
+        }
+        finally { NvServices.RestartAll(); }           // o reinício da placa para os serviços
+        bool ok = holder.Acquire(new[] { 1, 2, 3, 5 }) is not null;
+        holder.RestartFailed = !ok;
+        return ok;
     }
 }
