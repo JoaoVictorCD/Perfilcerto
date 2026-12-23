@@ -23,6 +23,26 @@ public class AnimatedWallpaperTests
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowEx(int exStyle, string className, string? name, int style, int x, int y, int width, int height,
+                                                IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+
+    /// <summary>O Windows cria outra camada do papel de parede por cima do vídeo ao trocar a imagem.</summary>
+    [Fact]
+    public void FindsOnlyTheWindowsWallpaperLayersAboveTheVideo() => OnStaThread(() =>
+    {
+        using var desktop = new HwndSource(new HwndSourceParameters("teste") { WindowStyle = 0, Width = 10, Height = 10 });
+        IntPtr Child(string className) =>                                          // cada uma nasce abaixo das anteriores
+            CreateWindowEx(0, className, null, 0x40000000, 0, 0, 1, 1, desktop.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        IntPtr first = Child("Static"), icons = Child("Button"), video = Child("Edit"), last = Child("Static");
+        Assert.All(new[] { first, icons, video, last }, h => Assert.NotEqual(IntPtr.Zero, h));
+
+        var above = PapelAnimado.FundosPorCima(new[] { video }, "Static");
+        Assert.Single(above);
+        Assert.Contains(first, above);
+        Assert.Empty(PapelAnimado.FundosPorCima(new[] { first }, "Static"));
+    });
+
     [Fact]
     public void LoopsJustBeforeTheEnd()
     {

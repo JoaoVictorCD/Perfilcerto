@@ -292,7 +292,29 @@ namespace MacShell
                 if (File.Exists(video)) Montar();
                 return;
             }
+            if (layoutNovo) BaixarFundo();
             AplicarPausas();
+        }
+
+        // Ao trocar o papel de parede, o Windows cria outra camada (WorkerW) por cima do vídeo: aparece a
+        // imagem comum e o vídeo parece pausado (visto em 23/12/2026). Volta com ela para baixo de tudo.
+        void BaixarFundo()
+        {
+            foreach (IntPtr fundo in FundosPorCima(telas.Select(t => t.Hwnd), "WorkerW"))
+            {
+                bool ok = Native.SetWindowPos(fundo, (IntPtr)1, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE);   // HWND_BOTTOM
+                Programa.Log("Papel animado: o Windows pôs o papel de parede por cima do vídeo; " + (ok ? "de volta para baixo" : "não consegui baixar"));
+            }
+        }
+
+        // As camadas do papel de parede do Windows que estão acima de alguma destas janelas irmãs
+        internal static HashSet<IntPtr> FundosPorCima(IEnumerable<IntPtr> janelas, string classe)
+        {
+            var fundos = new HashSet<IntPtr>();
+            foreach (IntPtr janela in janelas)
+                for (IntPtr h = Native.GetWindow(janela, 3); h != IntPtr.Zero; h = Native.GetWindow(h, 3))   // GW_HWNDPREV
+                    if (Classe(h) == classe) fundos.Add(h);
+            return fundos;
         }
 
         // Aviso do Windows (bloqueou, apagou): pausa ou volta na hora, sem esperar a próxima verificação
@@ -308,12 +330,15 @@ namespace MacShell
             var cobertos = Janelas.MonitoresCobertos();
             foreach (var t in telas)
             {
-                bool pausar = motivoGeral != null || t.Monitor == telaCheia || cobertos.Contains(t.Monitor);
+                string motivo = motivoGeral ?? (t.Monitor == telaCheia ? "tela cheia" : cobertos.Contains(t.Monitor) ? "janela maximizada" : null);
+                bool pausar = motivo != null;
                 if (pausar == t.Pausado) continue;
                 t.Pausado = pausar;
                 TimeSpan posicao = t.Video.Position;
                 if (pausar) t.Video.Pause(); else Voltar(t.Video);
                 AgendarEmenda(t, posicao);
+                // Para saber, num vídeo parado, se foi pausa ou o tocador que travou
+                Programa.Log("Papel animado, tela " + t.Area.left + "," + t.Area.top + ": " + (pausar ? "pausado (" + motivo + ")" : "tocando"));
             }
         }
 
