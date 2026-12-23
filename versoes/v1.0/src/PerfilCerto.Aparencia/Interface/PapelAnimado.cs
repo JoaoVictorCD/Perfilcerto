@@ -13,7 +13,7 @@ namespace MacShell
 {
     // ------------------------------------------------------------------ Papel de parede animado
     // Um vídeo em loop atrás dos ícones da área de trabalho, uma janela por monitor, sem som.
-    // Para quando ninguém vê (jogo ou vídeo em tela cheia, janela maximizada na frente) e para
+    // Para quando ninguém vê (jogo ou vídeo em tela cheia, janela maximizada naquele monitor) e para
     // economizar (tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
     // PerfilCerto): fica o quadro parado.
     // Atrás dos ícones: no Windows 11 24H2 em diante, filha do Progman logo abaixo do SHELLDLL_DefView;
@@ -302,11 +302,10 @@ namespace MacShell
         void AplicarPausas()
         {
             string motivoGeral = MotivoParaPausar();
-            IntPtr frente = Native.GetForegroundWindow();
-            IntPtr monitorMaximizado = frente != IntPtr.Zero && Native.IsZoomed(frente) ? Native.MonitorFromWindow(frente, 2) : IntPtr.Zero;
+            var cobertos = Janelas.MonitoresCobertos();
             foreach (var t in telas)
             {
-                bool pausar = motivoGeral != null || t.Monitor == telaCheia || t.Monitor == monitorMaximizado;
+                bool pausar = motivoGeral != null || t.Monitor == telaCheia || cobertos.Contains(t.Monitor);
                 if (pausar == t.Pausado) continue;
                 t.Pausado = pausar;
                 TimeSpan posicao = t.Video.Position;

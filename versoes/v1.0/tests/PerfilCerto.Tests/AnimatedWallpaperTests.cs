@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
 using MacShell;
 using Xunit;
 
@@ -11,6 +13,15 @@ public class AnimatedWallpaperTests
 {
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 
     [Fact]
     public void LoopsJustBeforeTheEnd()
@@ -26,6 +37,38 @@ public class AnimatedWallpaperTests
         Assert.Null(PapelAnimado.EsperaAteEmenda(TimeSpan.FromMilliseconds(500), TimeSpan.Zero));   // curto demais
         Assert.Null(PapelAnimado.EsperaAteEmenda(TimeSpan.Zero, TimeSpan.Zero));
     }
+
+    [Fact]
+    public void OnlyAMaximizedWindowInSightCoversTheMonitor() => OnStaThread(() =>
+    {
+        var window = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Opacity = 0,          // não pisca na tela
+            ShowActivated = false, ShowInTaskbar = false, Width = 200, Height = 200,
+        };
+        window.Show();
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        const int ExStyle = -20, NoActivate = 0x08000000, ClickThrough = 0x20;
+        int style = GetWindowLong(handle, ExStyle) | NoActivate;       // maximizar não tira o foco de quem usa o PC
+        SetWindowLong(handle, ExStyle, style);
+        try
+        {
+            Assert.False(Janelas.CobreOMonitor(handle));
+            window.WindowState = WindowState.Maximized;
+            Assert.True(Janelas.CobreOMonitor(handle));
+            Assert.Contains(MonitorFromWindow(handle, 2), Janelas.MonitoresCobertos());
+            SetWindowLong(handle, ExStyle, style | ClickThrough);      // sobreposição: a área de trabalho aparece atrás
+            Assert.False(Janelas.CobreOMonitor(handle));
+            SetWindowLong(handle, ExStyle, style);
+            window.WindowState = WindowState.Minimized;
+            Assert.False(Janelas.CobreOMonitor(handle));
+            window.WindowState = WindowState.Maximized;
+            window.Hide();
+            Assert.False(Janelas.CobreOMonitor(handle));
+        }
+        finally { window.Close(); }
+        Assert.False(Janelas.CobreOMonitor(handle));                   // janela que já fechou
+    });
 
     [Fact]
     public void ScreenLockAndDisplayOffAreReportedOnceEach() => OnStaThread(() =>

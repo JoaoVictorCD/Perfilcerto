@@ -31,8 +31,7 @@ namespace MacShell
                     if (Native.GetWindow(h, 4) != IntPtr.Zero) return true;            // GW_OWNER
                     int ex = Native.GetWindowLong(h, -20);
                     if ((ex & 0x80) != 0) return true;                                 // WS_EX_TOOLWINDOW
-                    int oculta;
-                    if (Native.DwmGetWindowAttribute(h, 14, out oculta, 4) == 0 && oculta != 0) return true; // DWMWA_CLOAKED
+                    if (Encoberta(h)) return true;
                     if (Native.GetWindowTextLength(h) == 0) return true;
                     string cls = Native.Classe(h);
                     if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return true;
@@ -61,6 +60,31 @@ namespace MacShell
                 return true;
             }, IntPtr.Zero);
             return lista;
+        }
+
+        // Visivel para o Windows, mas fora da tela: app da Store suspenso ou outra área de trabalho virtual
+        static bool Encoberta(IntPtr h)
+        {
+            int oculta;
+            return Native.DwmGetWindowAttribute(h, 14, out oculta, 4) == 0 && oculta != 0;   // DWMWA_CLOAKED
+        }
+
+        // Maximizada e à vista, mesmo que não seja a janela da frente. As que deixam o clique passar
+        // (WS_EX_TRANSPARENT) são sobreposições: a área de trabalho continua aparecendo atrás delas.
+        public static bool CobreOMonitor(IntPtr h) =>
+            Native.IsZoomed(h) && Native.IsWindowVisible(h) && !Native.IsIconic(h)
+            && (Native.GetWindowLong(h, -20) & 0x20) == 0 && !Encoberta(h);
+
+        // Os monitores em que a área de trabalho está atrás de uma janela maximizada
+        public static HashSet<IntPtr> MonitoresCobertos()
+        {
+            var monitores = new HashSet<IntPtr>();
+            Native.EnumWindows((h, p) =>
+            {
+                if (CobreOMonitor(h)) monitores.Add(Native.MonitorFromWindow(h, 2));   // MONITOR_DEFAULTTONEAREST
+                return true;
+            }, IntPtr.Zero);
+            return monitores;
         }
 
         public static string CaminhoDaJanela(IntPtr h)
