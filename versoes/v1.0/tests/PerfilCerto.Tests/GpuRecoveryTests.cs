@@ -1,4 +1,3 @@
-using System;
 using PerfilCerto.Core;
 using PerfilCerto.Hardware;
 using Xunit;
