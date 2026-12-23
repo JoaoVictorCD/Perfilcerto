@@ -405,8 +405,15 @@
                         <TextBlock Style="{StaticResource H2}" Text="■  DRIVERS E BIOS" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Note}" FontSize="13"
-                                           Text="Compara os drivers e a BIOS instalados com o site de quem fabrica a peça quando dá: a placa NVIDIA direto da NVIDIA (versões mais novas que as da ASUS) e o resto (Intel, áudio, rede, chipset, teclado) pela página de suporte da ASUS, porque esses fabricantes só entregam drivers de notebook por ela (e a Intel bloqueia programas que leem o site dela). ATUALIZAR TUDO instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: ela é atualizada à mão, pelo botão BAIXAR da linha dela." />
+                                <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
+                                           Text="Compara os drivers e a BIOS instalados com os sites oficiais da NVIDIA e da ASUS. A BIOS é sempre atualizada à mão." />
+                                <ToggleButton x:Name="HowDrivers" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
+                                <StackPanel Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowDrivers, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource Note}"
+                                               Text="A placa NVIDIA é comparada direto com a NVIDIA, que tem versões mais novas que as da ASUS. O resto (Intel, áudio, rede, chipset, teclado) vem da página de suporte da ASUS, porque esses fabricantes só entregam drivers de notebook por ela (e a Intel bloqueia programas que leem o site dela)." />
+                                    <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
+                                               Text="ATUALIZAR TUDO instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: use o botão BAIXAR da linha dela." />
+                                </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button x:Name="BtnDrivers" Style="{StaticResource BtnPrimary}" Content="VERIFICAR AGORA" Click="Drivers_Click" />
                                     <Button x:Name="BtnDriversUpdateAll" Style="{StaticResource Btn}" Margin="10,0,0,0"
@@ -551,8 +558,10 @@
                                         <Button Style="{StaticResource Btn}" Content="APAGAR" Margin="10,0,0,0" Click="DeleteToken_Click" />
                                     </StackPanel>
                                     <TextBlock x:Name="TokenState" Style="{StaticResource Note}" Margin="0,6,0,0" />
-                                    <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
-                                               Text="Como criar: GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Em Repository access, escolha só o Perfilcerto; em Permissions > Contents, Read-only. A chave fica só neste PC, criptografada pelo Windows, e nunca vai dentro do programa. Se o repositório virar público, ela não é mais necessária." />
+                                    <ToggleButton x:Name="HowToken" Style="{StaticResource HowToggle}" Content="Como criar a chave" Margin="0,4,0,0" />
+                                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                                               Visibility="{Binding IsChecked, ElementName=HowToken, Converter={StaticResource BoolToVis}}"
+                                               Text="No GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Em Repository access, escolha só o Perfilcerto; em Permissions > Contents, Read-only. A chave fica só neste PC, criptografada pelo Windows, e nunca vai dentro do programa. Se o repositório virar público, ela não é mais necessária." />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -568,6 +577,9 @@
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="AboutText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
+                                <ToggleButton x:Name="HowAbout" Style="{StaticResource HowToggle}" Content="Mais detalhes" Margin="0,4,0,0" />
+                                <TextBlock x:Name="AboutDetails" Style="{StaticResource Note}" Margin="0,4,0,0"
+                                           Visibility="{Binding IsChecked, ElementName=HowAbout, Converter={StaticResource BoolToVis}}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                     <Button Style="{StaticResource Btn}" Content="ABRIR A PASTA DE DADOS" Click="OpenData_Click" />
                                 </StackPanel>

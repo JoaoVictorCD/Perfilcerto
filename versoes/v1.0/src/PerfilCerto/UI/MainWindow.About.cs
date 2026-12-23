@@ -12,17 +12,18 @@ public partial class MainWindow
     private void RefreshAbout()
     {
         AboutText.Text =
-            $"PerfilCerto {App.Version}: versão nativa em C# (WPF), com ícone na bandeja. Versão de teste (alpha).\n\n" +
-            $"TESTADO SÓ NO {TestedModel.Name.ToUpperInvariant()}. Em outros ASUS ficam liberados só os perfis de fábrica e o " +
-            "limite de carga; em outras marcas o programa só lê sensores e roda o diagnóstico. Ventoinhas, modo Eco e " +
-            "clocks da placa só no modelo testado." +
-            (TestedModel.WritesAllowed ? "" : $" Este notebook é outro modelo: {TestedModel.BlockedText}") + "\n\n" +
+            $"PerfilCerto {App.Version}, versão de teste (alpha). Testado só no {TestedModel.Name}." +
+            (TestedModel.WritesAllowed ? "" : $" Este notebook é outro modelo: {TestedModel.BlockedText}") + "\n" +
+            "Software livre (GPL-3.0), sem garantia: use por sua conta e risco.";
+        AboutDetails.Text =
+            "Em outros ASUS ficam liberados só os perfis de fábrica e o limite de carga; em outras marcas o programa só lê " +
+            "sensores e roda o diagnóstico. Ventoinhas, modo Eco e clocks da placa só no modelo testado.\n\n" +
             "Monitor, troca de perfil (do PerfilCerto e de fábrica), modo Eco, otimização da GPU e curva da CPU, pontuação 3D " +
             "e teste de estresse, diagnóstico, limite de carga da bateria e drivers (a placa NVIDIA pela NVIDIA, o resto pela ASUS). Tudo fala direto com o Windows, " +
             "a BIOS e o driver, sem abrir nenhum programa.\n\n" +
             "Ainda só na versão Python (0.5.4): edição do perfil Manual. " +
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
-            "Software livre (GPL-3.0), sem garantia: use por sua conta e risco. Registro de eventos: perfilcerto.log na pasta de dados.";
+            "Registro de eventos: perfilcerto.log na pasta de dados.";
         RefreshStartup();
     }
 
