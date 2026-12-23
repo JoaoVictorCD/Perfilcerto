@@ -28,6 +28,7 @@ instância única, para não brigarem pelo hardware).
   da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
+  Um erro que se repete sai completo uma vez e depois só contado.
 - Otimização da GPU (aba 03): o mesmo teste CUDA (kernels PTX idênticos) da
   versão Python, com busca em duas etapas: clock de fábrica, núcleo de 30 em
   30 MHz até +300 e memória de 100 em 100 até +1000; na primeira falha, refina
