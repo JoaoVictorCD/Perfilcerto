@@ -146,8 +146,9 @@ instância única, para não brigarem pelo hardware).
   bloqueio, com "voltar ao anterior"). Papel de parede animado: um vídeo em
   loop, sem som, atrás dos ícones de todas as telas (desenhado pelo MacShell,
   `Interface/PapelAnimado.cs`; no Windows 11 24H2 em diante, dentro de uma
-  moldura em camadas, o mesmo lugar que o Lively Wallpaper usa); fica parado com um jogo aberto
-  (os que o Windows reconhece e os das pastas da Steam, Epic e Ubisoft, onde qualquer programa conta: `Sistema/Jogos.cs`), tela bloqueada
+  moldura em camadas, o mesmo lugar que o Lively Wallpaper usa); roda num processo
+  próprio (`Inicio/ProcessoDoPapel.cs`), que fecha com um jogo aberto para devolver a memória e volta depois dele
+  (jogos: os que o Windows reconhece e os das pastas da Steam, Epic e Ubisoft, onde qualquer programa conta: `Sistema/Jogos.cs`); fica parado com a tela bloqueada
   ou apagada, tela cheia, janela maximizada (só na tela dela), perfil Economia, testes do PerfilCerto e, se escolhido, na bateria.
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
@@ -190,7 +191,7 @@ pede a confirmação de administrador uma vez. Antes de abrir,
 | `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |
 | `src/PerfilCerto.Core/Hardware/NvidiaDevice.cs` | Reiniciar a placa NVIDIA quando ela volta do Eco sem responder |
 | `src/PerfilCerto/` | O aplicativo WPF: `App.xaml.cs`, janela em `UI/`, ícone em `Tray/` |
-| `src/PerfilCerto.Aparencia/` | O MacShell (aparência do Mac), aberto com `--aparencia` por `Program.cs`. Pastas: `Inicio` (abertura e vigia), `Config` (config.txt, dock.txt, tema), `Dados` (sensores, canal de estado, apps instalados), `Sistema` (chamadas do Windows, janelas, monitores, ícones) e `Interface` (barra, dock, widgets, menus, busca, papel animado) |
+| `src/PerfilCerto.Aparencia/` | O MacShell (aparência do Mac), aberto com `--aparencia` por `Program.cs`. Pastas: `Inicio` (abertura, vigia e processo do papel animado), `Config` (config.txt, dock.txt, tema), `Dados` (sensores, canal de estado, apps instalados), `Sistema` (chamadas do Windows, janelas, monitores, ícones) e `Interface` (barra, dock, widgets, menus, busca, papel animado) |
 | `src/PerfilCerto.Core/Core/MacShellHost.cs`, `StatusFeed.cs` | Ligar, desligar e reabrir o MacShell; canal de estado |
 | `tests/PerfilCerto.Tests/` | Testes (protocolo da BIOS igual ao da versão Python, config, regras) |
 

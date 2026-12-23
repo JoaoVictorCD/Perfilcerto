@@ -50,6 +50,10 @@ namespace MacShell
                 return 0;
             }
 
+            // "--aparencia --papel" e o processo do papel de parede animado, aberto pela barra
+            if (args.Length >= 3 && args[0] == ProcessoDoPapel.Modo)
+                return ProcessoDoPapel.Rodar(args[1], args[2]);
+
             // "--aparencia --sair" fecha a copia que esta rodando (o sinal e o mesmo do MacShell.exe antigo e do Desfazer.ps1)
             if (args.Length > 0 && args[0] == "--sair")
             {
@@ -115,9 +119,19 @@ namespace MacShell
                     if (File.Exists(velho)) File.Delete(velho);
                     File.Move(arq, velho);
                 }
-                File.AppendAllText(arq, DateTime.Now.ToString("s") + " " + msg + Environment.NewLine);
+                Acrescentar(arq, DateTime.Now.ToString("s") + " " + msg + Environment.NewLine);
             }
             catch { }
+        }
+
+        // A barra, o vigia e o papel animado escrevem no mesmo arquivo: espera a vez em vez de perder a linha
+        static void Acrescentar(string arq, string linha)
+        {
+            for (int tentativa = 1; ; tentativa++)
+            {
+                try { File.AppendAllText(arq, linha); return; }
+                catch (IOException) when (tentativa < 4) { Thread.Sleep(5 * tentativa); }
+            }
         }
     }
 }

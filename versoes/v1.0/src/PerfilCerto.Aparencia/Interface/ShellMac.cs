@@ -20,7 +20,7 @@ namespace MacShell
         MenuApps apps;
         Busca busca;
         bool emTelaCheia, limpo, barraWinEscondida, modoSobreposto;
-        PapelAnimado papelAnimado;
+        ProcessoDoPapel papelAnimado;
         readonly Jogos jogos = new Jogos();
         int estadoBarraOriginal = -1;
         Native.WinEventProc procEvento;
@@ -57,19 +57,7 @@ namespace MacShell
             modoSobreposto = barras.Any(x => x.Sobreposta);
             CanalPerfilCerto.Iniciar(); // usa o que o PerfilCerto ja mede, quando ele estiver aberto
             if (!string.IsNullOrWhiteSpace(cfg.PapelAnimado))
-            {
-                try
-                {
-                    papelAnimado = new PapelAnimado(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);
-                    papelAnimado.Iniciar();
-                }
-                catch (Exception ex)
-                {
-                    Programa.Log("Papel animado: " + ex);
-                    if (papelAnimado != null) papelAnimado.Parar();
-                    papelAnimado = null;
-                }
-            }
+                papelAnimado = new ProcessoDoPapel(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);   // o relógio de 1 s abre
             if (cfg.Widgets)
             {
                 try
@@ -146,10 +134,10 @@ namespace MacShell
             }
             try { if (busca != null) busca.Desregistrar(); } catch { }
             try { if (widgets != null) widgets.Fechar(); } catch { }
-            try { if (papelAnimado != null) papelAnimado.Parar(); } catch { }
             try { if (teclaWindows != null) teclaWindows.Parar(); } catch { }
             try { if (barraWinEscondida || estadoBarraOriginal >= 0) RestaurarBarraWindows(true); } catch { }
             Vigia.MarcarSaidaLimpa();
+            try { if (papelAnimado != null) papelAnimado.Parar(); } catch { }   // por último: pode esperar o vídeo fechar
         }
 
         // ---- tecla Windows sozinha abre o menu de apps (atalhos como Win+E continuam normais)
@@ -157,7 +145,7 @@ namespace MacShell
 
         public void AtualizarBandejaAgora()
         {
-            var lista = Janelas.SegundoPlano(meuPid);
+            var lista = Janelas.SegundoPlano(meuPid, papelAnimado != null ? papelAnimado.Pid : 0);
             foreach (var b in barras) b.AtualizarBandeja(lista);
         }
 

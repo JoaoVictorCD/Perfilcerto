@@ -14,8 +14,8 @@ namespace MacShell
     // ------------------------------------------------------------------ Papel de parede animado
     // Um vídeo em loop atrás dos ícones da área de trabalho, uma janela por monitor, sem som.
     // Para quando ninguém vê (vídeo em tela cheia, janela maximizada naquele monitor) e para
-    // economizar (jogo aberto, tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
-    // PerfilCerto): fica o quadro parado.
+    // economizar (tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
+    // PerfilCerto): fica o quadro parado. Roda num processo próprio, que fecha com um jogo aberto (ProcessoDoPapel).
     // Atrás dos ícones: no Windows 11 24H2 em diante, filha do Progman logo abaixo do SHELLDLL_DefView;
     // antes, filha do WorkerW que o Progman cria ao receber a mensagem 0x052C.
     class PapelAnimado
@@ -25,6 +25,9 @@ namespace MacShell
                    WS_DISABLED = 0x08000000, WS_EX_TRANSPARENT = 0x20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000,
                    WS_EX_LAYERED = 0x80000, WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+
+        // Reabrir o vídeo depois de um jogo não pode tirar o foco do programa em uso
+        sealed class Moldura : System.Windows.Forms.Form { protected override bool ShowWithoutActivation => true; }
 
         // Um tocador por tela. Pouco antes do fim ele volta ao primeiro quadro ainda tocando: esperar o fim
         // (MediaEnded) congela a imagem por 115 a 145 ms; antes dele, 66 a 96 ms, perto dos 51 a 83 ms de
@@ -40,7 +43,6 @@ namespace MacShell
         DateTime ultimaVerificacao = DateTime.MinValue;
         IntPtr telaCheia;
         VigiaDaTela vigia;
-        string jogo;      // o programa do jogo aberto, ou null
 
         // Quanto antes do fim o vídeo volta ao começo: um quadro e meio a 30 por segundo
         internal static readonly TimeSpan AntesDoFim = TimeSpan.FromMilliseconds(50);
@@ -127,7 +129,7 @@ namespace MacShell
 
                 Tela1 CriarForma(Tela t)
         {
-            var f = new System.Windows.Forms.Form
+            var f = new Moldura
             {
                 FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, ShowInTaskbar = false,
                 StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-32000, -32000),
@@ -277,7 +279,7 @@ namespace MacShell
 
 
         /// <summary>
-        /// A cada segundo, pelo MacShell. Reconstrói se o Explorador reiniciou ou os monitores mudaram,
+        /// A cada segundo, pelo processo do vídeo. Reconstrói se o Explorador reiniciou ou os monitores mudaram,
         /// e pausa ou volta a tocar cada tela.
         /// </summary>
         public void Atualizar(IntPtr monitorTelaCheia)
@@ -290,15 +292,6 @@ namespace MacShell
                 if (File.Exists(video)) Montar();
                 return;
             }
-            AplicarPausas();
-        }
-
-        // Um jogo abriu ou fechou: pausa ou volta em todas as telas, mesmo com o jogo em janela ou minimizado
-        public void DefinirJogo(string programa)
-        {
-            if (programa == jogo) return;
-            jogo = programa;
-            Programa.Log("Papel animado: " + (jogo != null ? "jogo aberto, pausado: " + Path.GetFileName(jogo) : "jogo fechado"));
             AplicarPausas();
         }
 
@@ -334,13 +327,12 @@ namespace MacShell
             m.Play();
         }
 
-        // Pausa em todas as telas: jogo aberto, tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
+        // Pausa em todas as telas: tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
         // ou com teste do PerfilCerto
-        internal string MotivoParaPausar()
+        string MotivoParaPausar()
         {
             if (vigia != null && vigia.Bloqueada) return "tela bloqueada";
             if (vigia != null && vigia.Apagada) return "tela apagada";
-            if (jogo != null) return "jogo";
             Native.SYSTEM_POWER_STATUS ps;
             if (pausarNaBateria && Native.GetSystemPowerStatus(out ps) && ps.ACLineStatus == 0) return "bateria";
             var pc = CanalPerfilCerto.Atual;
@@ -349,12 +341,13 @@ namespace MacShell
             return null;
         }
 
-        public void Parar()
+        // regravarFundo: não com um jogo, porque regravar troca imagens diferentes por monitor por uma só
+        public void Parar(bool regravarFundo)
         {
             try { if (vigia != null) vigia.Dispose(); }
             catch (Exception ex) { Programa.Log("Papel animado, fechar o vigia da tela: " + ex); }   // o papel de parede do Windows tem que voltar
             vigia = null;
-            Desmontar(true);
+            Desmontar(regravarFundo);
         }
 
         void Desmontar(bool redesenhar)

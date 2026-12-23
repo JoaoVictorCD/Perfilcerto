@@ -163,7 +163,7 @@ namespace MacShell
         };
 
         // Programas rodando sem janela visivel (normalmente os que ficam na bandeja do Windows)
-        public static List<string> SegundoPlano(uint meuPid)
+        public static List<string> SegundoPlano(uint meuPid, uint pidDoPapel)
         {
             var visiveis = new HashSet<string>(Listar(meuPid).Where(j => j.Caminho != null).Select(j => j.Caminho), StringComparer.OrdinalIgnoreCase);
             var pids = new HashSet<uint>();
@@ -181,7 +181,7 @@ namespace MacShell
             var ocultos = Ocultos();
             foreach (uint pid in pids)
             {
-                if (pid == meuPid || pid == 0) continue;
+                if (pid == meuPid || pid == pidDoPapel || pid == 0) continue;
                 string cam = Native.CaminhoProcesso(pid);
                 if (cam == null || visiveis.Contains(cam) || achados.Contains(cam)) continue;
                 if (cam.StartsWith(windir, StringComparison.OrdinalIgnoreCase)) continue;

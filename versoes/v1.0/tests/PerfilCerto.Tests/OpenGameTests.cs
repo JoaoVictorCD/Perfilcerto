@@ -5,7 +5,7 @@ using Xunit;
 
 namespace PerfilCerto.Tests;
 
-/// <summary>Reconhecer um jogo aberto, para pausar o papel animado.</summary>
+/// <summary>Reconhecer um jogo aberto, para fechar o papel animado.</summary>
 public class OpenGameTests
 {
     private static readonly HashSet<string> KnownToWindows =
@@ -66,16 +66,5 @@ public class OpenGameTests
     {
         var games = new Jogos(() => throw new UnauthorizedAccessException(), _ => false);
         Assert.Equal(GameA.Caminho, games.Aberto(new[] { Explorer, GameA }));
-    }
-
-    [Fact]
-    public void AnOpenGamePausesTheWallpaper()
-    {
-        var wallpaper = new PapelAnimado("nenhum.mp4", pausarNaBateria: false);
-        Assert.NotEqual("jogo", wallpaper.MotivoParaPausar());
-        wallpaper.DefinirJogo(GameA.Caminho);
-        Assert.Equal("jogo", wallpaper.MotivoParaPausar());
-        wallpaper.DefinirJogo(null);
-        Assert.NotEqual("jogo", wallpaper.MotivoParaPausar());
     }
 }

@@ -286,7 +286,7 @@ public partial class MainWindow
                 Log.Info(path is null ? "Aparência: papel de parede animado desligado" : $"Aparência: papel de parede animado {System.IO.Path.GetFileName(path)}");
                 if (!Config.Load().MacShell || exe is null)
                     return "Gravado no config.txt. Vale quando a barra do MacShell abrir pelo PerfilCerto.";
-                return MacShellHost.Restart(exe) ?? (path is null ? "Desligado." : "Pronto: o vídeo já está atrás dos ícones.");
+                return MacShellHost.Restart(exe) ?? (path is null ? "Desligado." : "Pronto: o vídeo aparece em instantes atrás dos ícones (com um jogo aberto, só depois dele).");
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

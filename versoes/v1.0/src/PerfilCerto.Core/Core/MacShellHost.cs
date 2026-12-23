@@ -103,7 +103,7 @@ public static class MacShellHost
                         using var p = Process.GetProcessById(pid);
                         p.Kill();
                         p.WaitForExit(3000);
-                        Log.Info($"Aparência: a barra (processo {pid}) não fechou ao pedido; encerrada");
+                        Log.Info($"Aparência: {(cmd.Contains("--papel", StringComparison.Ordinal) ? "o papel animado" : "a barra")} (processo {pid}) não fechou ao pedido; encerrada");
                     }
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 }

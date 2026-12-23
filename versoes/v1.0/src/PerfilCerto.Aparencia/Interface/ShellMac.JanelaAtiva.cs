@@ -61,7 +61,7 @@ namespace MacShell
         IntPtr ganchoPosicao;
         uint threadSeguida;
 
-        // Os docks e a pausa por jogo aberto usam a mesma lista de janelas
+        // Os docks e o papel animado, que fecha com um jogo aberto, usam a mesma lista de janelas
         void AtualizarDocks()
         {
             var janelas = Janelas.Listar(meuPid);
