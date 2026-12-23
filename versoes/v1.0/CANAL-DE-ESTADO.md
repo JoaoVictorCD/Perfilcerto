@@ -51,7 +51,7 @@ em vez de medir de novo.
 | `cpu.temp` | °C (sensor da BIOS da ASUS) |
 | `cpu.uso`, `cpu.mhz`, `cpu.w` | % de uso, clock médio e consumo do processador |
 | `gpu.estado` | `ligada`, `desligada` (modo Eco: placa NVIDIA desligada de verdade), `sem-leitura` (ligada, mas o driver não respondeu) ou `desconhecida` |
-| `gpu.temp`, `gpu.uso`, `gpu.mhz`, `gpu.w` | Da placa NVIDIA; `null` quando desligada ou quando o driver não respondeu. Se a placa demora a responder (está dormindo), cada valor é relido só a cada 20 s, para não acordá-la, e o anterior se repete. Só a NVIDIA: a placa da Intel não entra aqui. |
+| `gpu.temp`, `gpu.uso`, `gpu.mhz`, `gpu.w` | Da placa NVIDIA; `null` quando desligada ou quando o driver não respondeu. Com a placa dormindo (ligada, sem uso), `uso` e `mhz` são 0 e `w` é `null`: o PerfilCerto não pergunta à placa, para não acordá-la. Se mesmo assim uma leitura demorar, o valor dela se repete por até 20 s. Só a NVIDIA: a placa da Intel não entra aqui. |
 | `gpu.vram_mb`, `gpu.vram_total_mb` | Memória de vídeo da NVIDIA |
 | `ventoinhas.cpu`, `ventoinhas.gpu` | RPM (lidas a cada 3 s) |
 | `ram.usada_mb`, `ram.total_mb` | Memória do sistema |

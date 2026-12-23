@@ -13,7 +13,7 @@ public sealed record Reading(
     (int UsedMb, int TotalMb)? Ram, (int UsedMb, int TotalMb)? Vram);
 
 /// <summary>Lê os sensores sob demanda (a janela pede uma vez por segundo, só
-/// enquanto está aberta: na bandeja, a GPU pode dormir).</summary>
+/// enquanto está aberta, e o canal de estado a cada 2 s, se houver alguém ouvindo).</summary>
 public sealed class SensorMonitor : IDisposable
 {
     private readonly AsusAcpi? _asus;
@@ -84,9 +84,8 @@ public sealed class SensorMonitor : IDisposable
             try
             {
                 gT = _gpuTemp.Read(() => nv.Temperature(), Slow);
-                gU = _gpuUtil.Read(() => nv.UtilizationPct(), Slow);
-                gM = _gpuClock.Read(() => nv.ClockMhz(), Slow);
-                gW = _gpuPower.Read(() => nv.PowerW(), Slow);
+                (gU, gM, gW) = _gpuLoad.Read(NvidiaDevice.IsAsleep(), gT is not null,
+                                             () => nv.UtilizationPct(), () => nv.ClockMhz(), () => nv.PowerW(), Slow);
                 vram = _gpuVram.Read(() => nv.MemoryMb(), Slow);
             }
             catch (Exception) { }
@@ -95,35 +94,9 @@ public sealed class SensorMonitor : IDisposable
                            CpuSensors.Ram(), vram);
     }
 
-    // Cada leitura da NVIDIA por conta própria. Com a placa parada, o Windows a deixa dormir, e ler
-    // uso, clock ou consumo a acorda (~0,5 s cada; a temperatura e a memória não). Ler isso todo
-    // segundo deixava a placa sempre acordada (gasto e possíveis engasgos). A leitura que demora
-    // passa a ser feita a cada 20 s, tempo para a placa voltar a dormir; quando a placa está em uso
-    // a leitura é rápida e volta a ser a cada segundo.
-    private readonly Paced<int?> _gpuTemp = new("temperatura da placa (NVML)");
-    private readonly Paced<int?> _gpuUtil = new("uso da placa (NVML)");
-    private readonly Paced<int?> _gpuClock = new("clock da placa (NVML)");
-    private readonly Paced<double?> _gpuPower = new("consumo da placa (NVML)");
-    private readonly Paced<(int, int)?> _gpuVram = new("memória da placa (NVML)");
-
-    private sealed class Paced<T>(string name)
-    {
-        private const double SlowMs = 150;
-        private const int SlowEverySeconds = 20;
-        private T _value = default!;
-        private DateTime _next = DateTime.MinValue;
-
-        public T Read(Func<T> read, Action<string, System.Diagnostics.Stopwatch> slow)
-        {
-            if (DateTime.UtcNow < _next) return _value;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            _value = read();
-            bool isSlow = clock.Elapsed.TotalMilliseconds >= SlowMs;
-            _next = DateTime.UtcNow + TimeSpan.FromSeconds(isSlow ? SlowEverySeconds : 0);
-            slow(name + (isSlow ? $" (placa dormindo?); próxima em {SlowEverySeconds} s" : ""), clock);
-            return _value;
-        }
-    }
+    private readonly GpuLoadReader _gpuLoad = new();
+    private readonly PacedRead<int?> _gpuTemp = new("temperatura da placa (NVML)");
+    private readonly PacedRead<(int, int)?> _gpuVram = new("memória da placa (NVML)");
 
     /// <summary>Anota no registro uma leitura que demorou (no máximo uma vez por minuto para cada uma).</summary>
     private void Slow(string what, System.Diagnostics.Stopwatch clock)

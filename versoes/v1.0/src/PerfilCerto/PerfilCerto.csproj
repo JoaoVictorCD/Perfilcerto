@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\perfilcerto.ico</ApplicationIcon>
     <Version>1.0.0</Version>
-    <InformationalVersion>1.0.0-alpha.62</InformationalVersion>
+    <InformationalVersion>1.0.0-alpha.63</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>PerfilCerto</Product>
     <Description>PerfilCerto - perfis de energia e desempenho</Description>

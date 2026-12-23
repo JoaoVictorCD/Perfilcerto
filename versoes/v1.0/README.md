@@ -17,7 +17,9 @@ instância única, para não brigarem pelo hardware).
 
 - Monitor: CPU (temperatura real da BIOS ASUS, uso, clock, consumo), GPU
   NVIDIA (temperatura, uso, clock, consumo), ventoinhas, RAM e memória de vídeo,
-  com gráficos dos últimos 2 minutos. Só lê os sensores com a janela aberta.
+  com gráficos dos últimos 2 minutos. Só lê os sensores com a janela aberta
+  ou o MacShell ligado. Com a placa NVIDIA dormindo, não pergunta nada que a acorde: o clock
+  aparece como "parada" e o consumo, como "—".
 - Troca de perfil pela janela e pelo ícone: Economia, Equilibrado,
   Desempenho e Manual; chave **Perfis do PerfilCerto × Perfis de fábrica
   (ASUS)**; modo Eco (placa dedicada desligada no Economia); curvas de
