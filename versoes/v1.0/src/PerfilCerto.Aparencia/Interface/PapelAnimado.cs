@@ -15,7 +15,7 @@ namespace MacShell
     // Um vídeo em loop atrás dos ícones da área de trabalho, uma janela por monitor, sem som.
     // Para quando ninguém vê (vídeo em tela cheia, janela maximizada naquele monitor) e para
     // economizar (tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
-    // PerfilCerto): fica o quadro parado. Roda num processo próprio, que fecha com um jogo aberto (ProcessoDoPapel).
+    // PerfilCerto): fica o quadro parado. Roda num processo próprio, que fecha com um jogo aberto ou com tudo coberto (ProcessoDoPapel).
     // Atrás dos ícones: no Windows 11 24H2 em diante, filha do Progman logo abaixo do SHELLDLL_DefView;
     // antes, filha do WorkerW que o Progman cria ao receber a mensagem 0x052C.
     class PapelAnimado
@@ -366,7 +366,7 @@ namespace MacShell
             return null;
         }
 
-        // regravarFundo: não com um jogo, porque regravar troca imagens diferentes por monitor por uma só
+        // regravarFundo: só quando a barra fecha, porque regravar troca imagens diferentes por monitor por uma só
         public void Parar(bool regravarFundo)
         {
             try { if (vigia != null) vigia.Dispose(); }

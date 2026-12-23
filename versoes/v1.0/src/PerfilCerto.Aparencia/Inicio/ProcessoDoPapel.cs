@@ -10,7 +10,7 @@ using System.Windows.Threading;
 namespace MacShell
 {
     // O papel animado roda num processo próprio (o mesmo .exe com "--aparencia --papel"), que fecha
-    // enquanto um jogo estiver aberto. Fechar o vídeo dentro da barra não devolve a memória: o Windows
+    // enquanto um jogo estiver aberto ou quando ninguém vê a área de trabalho há alguns minutos. Fechar o vídeo dentro da barra não devolve a memória: o Windows
     // prendia de 500 a 1.100 MB, mais a cada reabertura (medido em 23/12/2026). O fim do processo devolve tudo.
     // A barra manda uma linha com o canto do monitor em tela cheia ("0,0", vazia se nenhum). O fim da
     // entrada fecha o processo: vale também se a barra cair, então ele nunca fica sozinho.
@@ -18,10 +18,12 @@ namespace MacShell
     {
         public const string Modo = "--papel";
         const string PausarNaBateria = "pausar-na-bateria", TocarNaBateria = "tocar-na-bateria";
-        const string FecharParaOJogo = "jogo";
+        const string FecharAgora = "fechar";      // sem regravar o papel de parede do Windows
 
         // Depois do jogo: tempo de a abertura dele dar lugar à janela do jogo, sem abrir o vídeo no meio
         internal static readonly TimeSpan EsperaDepoisDoJogo = TimeSpan.FromSeconds(3);
+        // Todas as telas cobertas por este tempo: fecha. Curto demais, o papel comum apareceria toda hora na volta
+        internal static readonly TimeSpan TempoCobertoParaFechar = TimeSpan.FromMinutes(3);
         internal static readonly TimeSpan PrimeiraEsperaDeFalha = TimeSpan.FromSeconds(5);
         internal const int MaximoDeFalhas = 5;
         // Aberto há mais que isto, uma queda não se soma às anteriores
@@ -35,6 +37,7 @@ namespace MacShell
         Process filho;
         string jogo;                 // o programa do jogo aberto, ou null
         string ultimaLinha;
+        DateTime? cobertoDesde;      // todas as telas cobertas desde então, ou null
         DateTime podeAbrirEm, abertoEm = DateTime.MinValue;
         int falhas;
         bool parado;
@@ -68,18 +71,29 @@ namespace MacShell
             return Process.Start(info);
         }
 
-        /// <summary>A cada segundo, pela barra: abre o processo quando pode e avisa qual monitor está em tela cheia.</summary>
-        public void Atualizar(IntPtr monitorTelaCheia)
+        /// <summary>
+        /// A cada segundo, pela barra: abre o processo quando pode, avisa qual monitor está em tela cheia
+        /// e fecha se todas as telas estão cobertas há alguns minutos.
+        /// </summary>
+        public void Atualizar(IntPtr monitorTelaCheia, bool tudoCoberto)
         {
             if (parado || jogo != null) return;
+            if (!tudoCoberto) cobertoDesde = null;
+            else if (cobertoDesde == null) cobertoDesde = agora();
             if (filho != null && filho.HasExited) AoCair("código " + filho.ExitCode);
             if (filho == null)
             {
-                if (parado || agora() < podeAbrirEm) return;
+                if (parado || tudoCoberto || agora() < podeAbrirEm) return;
                 try { filho = abrir(); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { AoCair(ex.Message); return; }
                 abertoEm = agora();
                 ultimaLinha = null;
+            }
+            if (tudoCoberto && agora() - cobertoDesde >= TempoCobertoParaFechar)
+            {
+                Programa.Log("Papel animado: todas as telas cobertas há " + TempoCobertoParaFechar.TotalMinutes + " min, vídeo fechado");
+                Fechar();
+                return;
             }
             Mandar(CantoDoMonitor(monitorTelaCheia));
         }
@@ -92,8 +106,14 @@ namespace MacShell
             Programa.Log("Papel animado: " + (jogo != null ? "jogo aberto, vídeo fechado: " + Path.GetFileName(jogo) : "jogo fechado"));
             if (jogo == null) { podeAbrirEm = agora() + EsperaDepoisDoJogo; return; }
             falhas = 0;
+            Fechar();
+        }
+
+        void Fechar()
+        {
             if (filho == null) return;
-            Mandar(FecharParaOJogo);
+            EsquecerFalhasAntigas();
+            Mandar(FecharAgora);
             Process saindo = filho;
             filho = null;
             Task.Run(() => Encerrar(saindo));     // sem segurar a barra
@@ -112,7 +132,7 @@ namespace MacShell
         {
             if (filho != null)
             {
-                if (agora() - abertoEm > TempoQueZeraAsFalhas) falhas = 0;
+                EsquecerFalhasAntigas();
                 filho.Dispose();
             }
             filho = null;
@@ -121,6 +141,11 @@ namespace MacShell
             podeAbrirEm = agora() + PrimeiraEsperaDeFalha * (1 << (falhas - 1));
             Programa.Log("Papel animado: o processo do vídeo fechou sozinho (" + motivo + ")" +
                          (parado ? "; desisti depois de " + falhas + " vezes. Recarregue a barra para tentar de novo" : ""));
+        }
+
+        void EsquecerFalhasAntigas()
+        {
+            if (agora() - abertoEm > TempoQueZeraAsFalhas) falhas = 0;
         }
 
         void Mandar(string linha)
@@ -197,10 +222,10 @@ namespace MacShell
             return app.Run();
         }
 
-        // Até a barra fechar a entrada (ou cair). O papel do Windows só é regravado se não for por um jogo.
+        // Até a barra fechar a entrada (ou cair). O papel do Windows só é regravado quando a barra fecha.
         static void Ouvir(Dispatcher tela, Action<string> aoReceber, Action<bool> aoTerminar)
         {
-            bool porJogo = false;
+            bool semRegravar = false;
             try
             {
                 using (var entrada = new StreamReader(Console.OpenStandardInput()))
@@ -208,14 +233,14 @@ namespace MacShell
                     string linha;
                     while ((linha = entrada.ReadLine()) != null)
                     {
-                        if (linha == FecharParaOJogo) { porJogo = true; break; }
+                        if (linha == FecharAgora) { semRegravar = true; break; }
                         string recebida = linha;
                         tela.BeginInvoke(() => aoReceber(recebida));
                     }
                 }
             }
             catch (IOException ex) { Programa.Log("Papel animado, avisos da barra: " + ex.Message); }
-            tela.BeginInvoke(() => aoTerminar(!porJogo));
+            tela.BeginInvoke(() => aoTerminar(!semRegravar));
             // A thread da tela travou: sai assim mesmo, porque a barra pode já não existir para encerrar
             Thread.Sleep(PrazoParaSairMs);
             Programa.Log("Papel animado: o processo do vídeo não terminou em " + PrazoParaSairMs / 1000 + " s; encerrando");

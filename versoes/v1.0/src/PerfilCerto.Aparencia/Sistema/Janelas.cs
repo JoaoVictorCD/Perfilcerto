@@ -87,6 +87,14 @@ namespace MacShell
             return monitores;
         }
 
+        // Ninguém vê a área de trabalho: cada monitor tem uma janela maximizada, ou o programa da frente em
+        // tela cheia. Tela cheia que não está na frente não conta: o vídeo só deixa de fechar.
+        public static bool TudoCoberto(IntPtr monitorTelaCheia) =>
+            TudoCoberto(Tela.Listar().Select(t => t.H), MonitoresCobertos(), monitorTelaCheia);
+
+        internal static bool TudoCoberto(IEnumerable<IntPtr> monitores, HashSet<IntPtr> cobertos, IntPtr monitorTelaCheia) =>
+            monitores.All(m => m == monitorTelaCheia || cobertos.Contains(m));
+
         public static string CaminhoDaJanela(IntPtr h)
         {
             if (h == IntPtr.Zero) return null;

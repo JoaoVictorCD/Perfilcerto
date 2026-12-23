@@ -94,7 +94,11 @@ namespace MacShell
                 if (esperaPosicao == null || !esperaPosicao.IsEnabled) VerificarMaximizado();   // não no meio de uma animação
                 foreach (var d in docks) if (d.Monitor != monitorCheio) d.GarantirReserva();
                 if (barraWinEscondida) ReesconderBarraWindows();
-                if (papelAnimado != null) papelAnimado.Atualizar(emTelaCheia ? monitorCheio : IntPtr.Zero);
+                if (papelAnimado != null)
+                {
+                    IntPtr cheia = emTelaCheia ? monitorCheio : IntPtr.Zero;
+                    papelAnimado.Atualizar(cheia, Janelas.TudoCoberto(cheia));
+                }
             });
             CriarTimer(2000, () => { foreach (var b in barras) if (b.Monitor != monitorCheio) b.AtualizarRelogio(); });
             CriarTimer(1500, AtualizarDocks);
