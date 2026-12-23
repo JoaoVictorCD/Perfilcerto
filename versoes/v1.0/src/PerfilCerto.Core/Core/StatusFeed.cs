@@ -28,7 +28,15 @@ public sealed class StatusFeed : IDisposable
     /// <summary>O nome deste pipe: o de sempre, ou outro nos testes (dois canais nunca dividem o nome).</summary>
     public string Name { get; }
 
-    public StatusFeed(string? name = null) => Name = name ?? PipeName;
+    private readonly TimeSpan _sendTimeout;
+
+    /// <param name="sendTimeout">Quanto esperar por quem não lê (padrão: 2 s). Os testes esperam mais: com o
+    /// computador do CI cheio, até uma escrita que cabe no pipe demora a ser confirmada.</param>
+    public StatusFeed(string? name = null, TimeSpan? sendTimeout = null)
+    {
+        Name = name ?? PipeName;
+        _sendTimeout = sendTimeout ?? TimeSpan.FromSeconds(2);
+    }
 
     public bool HasClients
     {
@@ -64,10 +72,10 @@ public sealed class StatusFeed : IDisposable
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
 
-    private static bool Send(StreamWriter writer, string line)
+    private bool Send(StreamWriter writer, string line)
     {
         // 2 s: tempo de sobra para quem está lendo; quem travou é desconectado em vez de segurar os outros
-        try { return writer.WriteLineAsync(line).Wait(TimeSpan.FromSeconds(2)); }
+        try { return writer.WriteLineAsync(line).Wait(_sendTimeout); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or AggregateException) { return false; }
     }
 

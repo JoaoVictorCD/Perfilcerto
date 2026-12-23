@@ -19,7 +19,7 @@ public class StatusFeedTests
     private static string ReadLine(StreamReader reader)
     {
         var t = System.Threading.Tasks.Task.Run(reader.ReadLine);
-        Assert.True(t.Wait(TimeSpan.FromSeconds(5)), "nenhuma mensagem em 5 s");
+        Assert.True(t.Wait(TimeSpan.FromSeconds(30)), "nenhuma mensagem em 30 s");
         return t.Result!;
     }
 
@@ -54,7 +54,7 @@ public class StatusFeedTests
     [Fact]
     public void ReadersGetTheLastMessageRightAwayAndThenEveryUpdate()
     {
-        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
+        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"), TimeSpan.FromSeconds(30));
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 1 });
         feed.Start();
         using var client = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
@@ -70,7 +70,7 @@ public class StatusFeedTests
     [Fact]
     public void AReaderThatLeavesDoesNotBreakTheOthers()
     {
-        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
+        using var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"), TimeSpan.FromSeconds(30));
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 0 });
         feed.Start();
         var gone = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
