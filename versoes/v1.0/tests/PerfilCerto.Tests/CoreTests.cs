@@ -330,7 +330,10 @@ public sealed class TestedModelTests
         Assert.False(TestedModel.IsTested("FA507NV.310", "ASUS TUF Gaming A15 FA507NV"));
         Assert.False(TestedModel.IsTested("GA403UV.304", "ROG Zephyrus G14"));
         Assert.False(TestedModel.IsTested(null, null));                           // sem como saber: só leitura
-        Assert.Contains("FX608JHR", TestedModel.BlockedText);
+        Assert.Contains("FX608JHR", TestedModel.AsusBasicsText);
+        Assert.Contains("FX608JHR", TestedModel.ReadOnlyText);
+        // Vale em qualquer PC: o aviso só fica vazio onde tudo está liberado (o próprio FX608JHR)
+        Assert.Equal(TestedModel.WritesAllowed, TestedModel.BlockedText.Length == 0);
     }
 
     [Fact]
