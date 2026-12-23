@@ -13,8 +13,8 @@ namespace MacShell
 {
     // ------------------------------------------------------------------ Papel de parede animado
     // Um vídeo em loop atrás dos ícones da área de trabalho, uma janela por monitor, sem som.
-    // Para quando ninguém vê (jogo ou vídeo em tela cheia, janela maximizada naquele monitor) e para
-    // economizar (tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
+    // Para quando ninguém vê (vídeo em tela cheia, janela maximizada naquele monitor) e para
+    // economizar (jogo aberto, tela bloqueada ou apagada, na bateria, no perfil Economia e durante os testes do
     // PerfilCerto): fica o quadro parado.
     // Atrás dos ícones: no Windows 11 24H2 em diante, filha do Progman logo abaixo do SHELLDLL_DefView;
     // antes, filha do WorkerW que o Progman cria ao receber a mensagem 0x052C.
@@ -40,6 +40,7 @@ namespace MacShell
         DateTime ultimaVerificacao = DateTime.MinValue;
         IntPtr telaCheia;
         VigiaDaTela vigia;
+        string jogo;      // o programa do jogo aberto, ou null
 
         // Quanto antes do fim o vídeo volta ao começo: um quadro e meio a 30 por segundo
         internal static readonly TimeSpan AntesDoFim = TimeSpan.FromMilliseconds(50);
@@ -292,6 +293,15 @@ namespace MacShell
             AplicarPausas();
         }
 
+        // Um jogo abriu ou fechou: pausa ou volta em todas as telas, mesmo com o jogo em janela ou minimizado
+        public void DefinirJogo(string programa)
+        {
+            if (programa == jogo) return;
+            jogo = programa;
+            Programa.Log("Papel animado: " + (jogo != null ? "jogo aberto, pausado: " + Path.GetFileName(jogo) : "jogo fechado"));
+            AplicarPausas();
+        }
+
         // Aviso do Windows (bloqueou, apagou): pausa ou volta na hora, sem esperar a próxima verificação
         void AoMudarATela()
         {
@@ -324,12 +334,13 @@ namespace MacShell
             m.Play();
         }
 
-        // Pausa em todas as telas: tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
+        // Pausa em todas as telas: jogo aberto, tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
         // ou com teste do PerfilCerto
-        string MotivoParaPausar()
+        internal string MotivoParaPausar()
         {
             if (vigia != null && vigia.Bloqueada) return "tela bloqueada";
             if (vigia != null && vigia.Apagada) return "tela apagada";
+            if (jogo != null) return "jogo";
             Native.SYSTEM_POWER_STATUS ps;
             if (pausarNaBateria && Native.GetSystemPowerStatus(out ps) && ps.ACLineStatus == 0) return "bateria";
             var pc = CanalPerfilCerto.Atual;

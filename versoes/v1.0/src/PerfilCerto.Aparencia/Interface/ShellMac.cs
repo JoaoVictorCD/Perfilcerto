@@ -21,6 +21,7 @@ namespace MacShell
         Busca busca;
         bool emTelaCheia, limpo, barraWinEscondida, modoSobreposto;
         PapelAnimado papelAnimado;
+        readonly Jogos jogos = new Jogos();
         int estadoBarraOriginal = -1;
         Native.WinEventProc procEvento;
         IntPtr ganchoEvento;

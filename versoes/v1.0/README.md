@@ -146,7 +146,8 @@ instância única, para não brigarem pelo hardware).
   bloqueio, com "voltar ao anterior"). Papel de parede animado: um vídeo em
   loop, sem som, atrás dos ícones de todas as telas (desenhado pelo MacShell,
   `Interface/PapelAnimado.cs`; no Windows 11 24H2 em diante, dentro de uma
-  moldura em camadas, o mesmo lugar que o Lively Wallpaper usa); fica parado com a tela bloqueada
+  moldura em camadas, o mesmo lugar que o Lively Wallpaper usa); fica parado com um jogo aberto
+  (os que o Windows reconhece e os das pastas da Steam, Epic e Ubisoft, onde qualquer programa conta: `Sistema/Jogos.cs`), tela bloqueada
   ou apagada, tela cheia, janela maximizada (só na tela dela), perfil Economia, testes do PerfilCerto e, se escolhido, na bateria.
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica

@@ -61,10 +61,11 @@ namespace MacShell
         IntPtr ganchoPosicao;
         uint threadSeguida;
 
-        // Os docks usam a mesma lista de janelas (antes cada monitor fazia a sua)
+        // Os docks e a pausa por jogo aberto usam a mesma lista de janelas
         void AtualizarDocks()
         {
             var janelas = Janelas.Listar(meuPid);
+            if (papelAnimado != null) papelAnimado.DefinirJogo(jogos.Aberto(janelas));
             foreach (var d in docks) if (d.Monitor != monitorCheio) d.AtualizarIndicadores(janelas);
         }
 

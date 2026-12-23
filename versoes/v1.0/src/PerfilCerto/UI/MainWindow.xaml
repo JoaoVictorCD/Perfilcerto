@@ -503,7 +503,7 @@
                                     </StackPanel>
                                     <TextBlock x:Name="VideoWallStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
-                                               Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido acima, na bateria. O vídeo é copiado para a pasta do MacShell." />
+                                               Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas. Fica parado (no último quadro) com um jogo aberto (da Steam, Epic, Ubisoft ou reconhecido pelo Windows), com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido acima, na bateria. O vídeo é copiado para a pasta do MacShell." />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
                                                Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
                                 </StackPanel>
