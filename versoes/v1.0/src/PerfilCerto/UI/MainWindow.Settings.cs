@@ -91,14 +91,17 @@ public partial class MainWindow
         {
             message = await Task.Run(() =>
             {
+                var cfg = Config.Load();
+                cfg.EnsureRead();                     // sem o "antes" guardado, não haveria como voltar
                 if (disable)
                 {
                     var before = AsusServices.Disable();
-                    AsusServices.Remember(before);
+                    try { AsusServices.Remember(before); }
+                    catch (Exception) { AsusServices.Restore(before); throw; }
                     Log.Info($"Serviços da ASUS desativados: {string.Join(", ", before.Keys)}");
                     return $"{before.Count} serviço(s) desativado(s). REATIVAR volta como estava.";
                 }
-                var saved = AsusServices.Remembered();
+                var saved = AsusServices.Remembered(cfg);
                 AsusServices.Restore(saved);
                 AsusServices.Forget();
                 Log.Info($"Serviços da ASUS reativados: {string.Join(", ", saved.Keys)}");
