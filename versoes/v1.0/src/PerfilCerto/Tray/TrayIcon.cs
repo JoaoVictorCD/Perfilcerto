@@ -40,11 +40,11 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         foreach (var name in ProfileNames.All)
         {
-            bool usable = name == ProfileNames.Manual ? cfg.Manual is not null : (cfg.HasProfiles || factory);
+            if (name == ProfileNames.Manual && cfg.Manual is null) continue;      // sem editor aqui, seria uma opção morta
             var item = new ToolStripMenuItem(ProfileNames.Display(name))
             {
                 Checked = name == cfg.ActiveProfile,
-                Enabled = usable && !switching,
+                Enabled = cfg.CanChoose(name) && !switching,
             };
             string n = name;
             item.Click += (_, _) => _app.SwitchProfile(n);
@@ -90,7 +90,7 @@ public sealed class TrayIcon : IDisposable
 
     public void NotifyWarnings(SwitchResult r)
     {
-        if (r.Warnings.Count == 0 || (_app.Window?.IsVisible ?? false)) return;
+        if (r.Warnings.Count == 0 || (_app.Window?.ShowsSwitchResult ?? false)) return;
         string msg = string.Join(" ", r.Warnings);
         _icon.ShowBalloonTip(6000, $"PerfilCerto - {ProfileNames.Display(r.Profile)}",
                              msg.Length > 250 ? msg[..250] + "…" : msg, ToolTipIcon.Warning);

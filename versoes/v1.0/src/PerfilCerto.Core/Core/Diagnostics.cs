@@ -24,6 +24,11 @@ public sealed class Check
     /// as funções que dependem dele mantêm o resultado do diagnóstico anterior.</summary>
     public bool NaoTestado { get; set; }
 
+    /// <summary>Separa o que precisa de atenção (falhas antes dos avisos) do resto, que mantém a ordem original.</summary>
+    public static (List<Check> Problems, List<Check> Others) Split(IReadOnlyList<Check> checks) =>
+        (checks.Where(c => c.Estado == Falha).Concat(checks.Where(c => c.Estado == Aviso)).ToList(),
+         checks.Where(c => c.Estado is not (Falha or Aviso)).ToList());
+
     public JsonObject ToJson() => new()
     {
         ["grupo"] = Grupo, ["nome"] = Nome, ["estado"] = Estado, ["detalhe"] = Detalhe,

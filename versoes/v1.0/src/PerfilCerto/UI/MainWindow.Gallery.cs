@@ -178,6 +178,7 @@ public partial class MainWindow
                 message = $"Não foi possível: {ex.Message}";
             }
             _macShellBusy = false;
+            ShowMacShell(MacShellStatus.Text);             // religa também os botões da Barra do Mac
             GalleryStatus.Text = message;
             ShowWallpaper(message);
         }

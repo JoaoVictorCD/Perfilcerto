@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -48,6 +47,9 @@ public partial class MainWindow : Window
         Icon = AppIcon.ForWindow();
         VersionText.Text = $"// v{App.Version} · testado só no {TestedModel.Name}";
         ApplyModelLock();
+        ShowShortcutTips();
+        CpuTempBox.ToolTip = Heat.Explain(Heat.CpuWarmC, Heat.CpuHotC);
+        GpuTempBox.ToolTip = Heat.Explain(Heat.GpuWarmC, Heat.GpuHotC);
         _timer.Tick += async (_, _) => await Tick();
         _watch.Tick += (_, _) => Watch();
         IsVisibleChanged += (_, _) =>
@@ -89,7 +91,7 @@ public partial class MainWindow : Window
         a.ApplyTitleBar(this);
         Root.LayoutTransform = a.Scale == 1.0 ? Transform.Identity : new ScaleTransform(a.Scale, a.Scale);
         RefreshProfiles();                                  // os cartões são montados no código
-        if (_diag is not null) ShowDiagnostic(_diag);
+        if (_diag is not null && !_app.Diagnosing) ShowDiagnostic(_diag);
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -115,7 +117,7 @@ public partial class MainWindow : Window
         if (TestedModel.WritesAllowed) return;
         bool asus = TestedModel.AsusBasicsAllowed;
         ModelBanner.Visibility = Visibility.Visible;
-        ModelBannerTitle.Text = asus ? "ASUS NÃO TESTADO: SÓ PERFIS DE FÁBRICA E LIMITE DE CARGA" : "MODELO NÃO TESTADO: SÓ LEITURA";
+        ModelBannerTitle.Text = asus ? "ASUS não testado: só perfis de fábrica e limite de carga" : "Modelo não testado: só leitura";
         ModelBannerText.Text = TestedModel.BlockedText;
         if (asus)
         {
@@ -146,23 +148,19 @@ public partial class MainWindow : Window
             Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
     }
 
-    private string CurrentPage() =>
-        new[] { NavMonitor, NavProfiles, NavOpt, NavBench, NavDiag, NavBattery, NavDrivers, NavSettings, NavAbout }
-            .FirstOrDefault(n => n.IsChecked == true)?.Content?.ToString()?.Trim() ?? "?";
-
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageMonitor is null) return;   // ainda montando a janela
         var pages = new (RadioButton Nav, FrameworkElement Page, Action? OnOpen)[]
         {
             (NavMonitor, PageMonitor, null),
-            (NavProfiles, PageProfiles, RefreshProfiles),
+            (NavProfiles, PageProfiles, OpenProfiles),
             (NavOpt, PageOpt, () => { if (!_app.Optimizing) RefreshOptimizeIntro(); }),
             (NavBench, PageBench, () => { if (!_app.Benchmarking) ShowLastBenchmark(); }),
             (NavDiag, PageDiag, () => { if (!_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast()); }),
             (NavBattery, PageBattery, RefreshBattery),
-            (NavDrivers, PageDrivers, null),
-            (NavSettings, PageSettings, () => { ShowAppearance(Appearance.Load()); ShowAsusServices(); ShowMacShell(); ShowWindowsTweaks(); LoadGallery(); }),
+            (NavDrivers, PageDrivers, ShowLastDriverCheck),
+            (NavSettings, PageSettings, OpenSettings),
             (NavAbout, PageAbout, RefreshAbout),
         };
         foreach (var (nav, page, onOpen) in pages)
@@ -174,8 +172,9 @@ public partial class MainWindow : Window
                 var clock = Stopwatch.StartNew();
                 onOpen();
                 if (clock.ElapsedMilliseconds > 150)
-                    Log.Info($"Abrir a aba {nav.Content?.ToString()?.Trim()} levou {clock.ElapsedMilliseconds} ms");
+                    Log.Info($"Abrir a aba {nav.Content} levou {clock.ElapsedMilliseconds} ms");
             }
         }
+        ShowRunningTest();
     }
 }

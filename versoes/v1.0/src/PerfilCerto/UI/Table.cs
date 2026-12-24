@@ -42,7 +42,7 @@ internal static class Table
         }
         var border = new Border
         {
-            BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0), Padding = new Thickness(12, 5, 12, 5), Child = g,
+            BorderThickness = new Thickness(0, header ? 0 : 1, 0, 0), Padding = new Thickness(14, 5, 14, 5), Child = g,
         };
         border.SetResourceReference(Border.BorderBrushProperty, "Line");
         return border;

@@ -18,6 +18,7 @@ public partial class MainWindow
     // -- monitor ------------------------------------------------------------
     private async Task Tick()
     {
+        ShowRunningTest();
         if (_sampling) return;
         _sampling = true;
         try
@@ -214,7 +215,7 @@ public partial class MainWindow
         Show(PowerChips, chips, "W", "0.0");
         Show(PowerSystem, system, "W", "0.0");
         PowerSystemLabel.Text = _battery?.OnAc == false ? "— Notebook inteiro" : "— Notebook (só na bateria)";
-        PowerSource.Text = _battery is null ? "" : _battery.OnAc ? "NA TOMADA" : "NA BATERIA";
+        PowerSource.Text = _battery is null ? "" : _battery.OnAc ? "Na tomada" : "Na bateria";
         DrawPowerChart();
     }
 

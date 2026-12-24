@@ -91,6 +91,9 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         _ => throw new ArgumentException(key),
     };
 
+    /// <summary>Uma cor de um visual, mesmo sem ele estar aplicado (miniaturas).</summary>
+    internal static Brush BrushOf(Look look, string key) => Brush(Optional(look, key));
+
     public static readonly Appearance Default = new("grafite", false, false);
 
     /// <summary>O visual escolhido; um nome desconhecido cai no primeiro.</summary>
@@ -136,7 +139,7 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         res["Sans"] = new FontFamily(FontBase, look.Sans);
         res["Mono"] = new FontFamily(FontBase, look.Mono);
         res["PanelMargin"] = Compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 0, 14);
-        res["HeadMargin"] = Compact ? new Thickness(10, 6, 10, 6) : new Thickness(12, 9, 12, 9);
+        res["HeadMargin"] = Compact ? new Thickness(14, 6, 14, 6) : new Thickness(14, 9, 14, 9);
         res["BtnPadding"] = Compact ? new Thickness(12, 5, 12, 5) : new Thickness(16, 8, 16, 8);
         res["NavPadding"] = Compact ? new Thickness(12, 7, 12, 7) : new Thickness(14, 11, 14, 11);
         res["SegPadding"] = Compact ? new Thickness(10, 5, 10, 5) : new Thickness(14, 8, 14, 8);

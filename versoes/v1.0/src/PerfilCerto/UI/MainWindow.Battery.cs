@@ -40,7 +40,7 @@ public partial class MainWindow
         Charge80.IsChecked = limit == 80;
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
-        BtnFullOnce.Content = cfg.ChargeFullOnce ? "CANCELAR A CARGA COMPLETA" : "CARREGAR ATÉ 100% UMA VEZ";
+        BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
         ChargeStatus.Text = !supported
             ? "Este notebook não tem o limite de carga da BIOS da ASUS."
             : cfg.ChargeFullOnce

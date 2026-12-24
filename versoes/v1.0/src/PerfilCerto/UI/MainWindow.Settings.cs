@@ -24,7 +24,11 @@ public partial class MainWindow
         if (VisualChoices.Children.Count == 0)
             foreach (var look in Appearance.Looks)
             {
-                var rb = new RadioButton { Content = look.Name.ToUpperInvariant(), Tag = look.Key, GroupName = "visual", Style = (Style)FindResource("Seg") };
+                var card = new StackPanel();
+                card.Children.Add(LookPreview.Build(look));
+                card.Children.Add(new TextBlock { Text = look.Name, FontSize = 12, Margin = new Thickness(8, 5, 8, 6) });
+                var rb = new RadioButton { Content = card, Tag = look.Key, GroupName = "visual", Style = (Style)FindResource("LookCard") };
+                AutomationProperties_SetName(rb, "Visual " + look.Name);
                 rb.Click += Appearance_Click;
                 VisualChoices.Children.Add(rb);
             }
@@ -73,7 +77,7 @@ public partial class MainWindow
         }
         bool anyActive = states.Any(s => s.StartType != AsusServices.Disabled);
         BtnAsusServices.Visibility = states.Count == 0 || (!anyActive && remembered.Count == 0) ? Visibility.Collapsed : Visibility.Visible;
-        BtnAsusServices.Content = anyActive ? "DESATIVAR OS SERVIÇOS" : "REATIVAR COMO ESTAVA";
+        BtnAsusServices.Content = anyActive ? "Desativar os serviços" : "Reativar como estava";
         BtnAsusServices.IsEnabled = !_asusServicesBusy;
         AsusServicesStatus.Text = message ?? (states.Count == 0
             ? "Nenhum destes serviços está instalado neste notebook."
@@ -96,7 +100,7 @@ public partial class MainWindow
                     var before = AsusServices.Disable();
                     AsusServices.Remember(before);
                     Log.Info($"Serviços da ASUS desativados: {string.Join(", ", before.Keys)}");
-                    return $"{before.Count} serviço(s) desativado(s). REATIVAR volta como estava.";
+                    return $"{before.Count} serviço(s) desativado(s). \"Reativar\" volta como estava.";
                 }
                 var saved = AsusServices.Remembered();
                 AsusServices.Restore(saved);
@@ -122,9 +126,9 @@ public partial class MainWindow
         bool enabled = Config.Load().MacShell;
         bool running = MacShellHost.IsRunning;
         MacShellState.Text = MacShellHost.Describe(enabled);
-        BtnMacShell.Content = enabled ? (running ? "REABRIR A BARRA" : "ABRIR A BARRA")
-                            : MacShellHost.OldRunning || MacShellHost.OldInstalled ? "PASSAR PARA O PERFILCERTO" : "LIGAR";
-        BtnMacShellOff.Content = MacShellHost.OldInstalled ? "VOLTAR PARA O MACSHELL.EXE" : "DESLIGAR";
+        BtnMacShell.Content = enabled ? (running ? "Reabrir a barra" : "Abrir a barra")
+                            : MacShellHost.OldRunning || MacShellHost.OldInstalled ? "Passar para o PerfilCerto" : "Ligar";
+        BtnMacShellOff.Content = MacShellHost.OldInstalled ? "Voltar para o MacShell.exe" : "Desligar";
         BtnMacShellOff.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
         MacShellStatus.Text = message ?? "";
@@ -228,6 +232,7 @@ public partial class MainWindow
             message = $"Não foi possível: {ex.Message}";
         }
         _macShellBusy = false;
+        ShowMacShell(MacShellStatus.Text);                 // religa também os botões da Barra do Mac
         ShowWallpaper(message);
     }
 
@@ -243,6 +248,7 @@ public partial class MainWindow
             message = $"Não foi possível: {ex.Message}";
         }
         _macShellBusy = false;
+        ShowMacShell(MacShellStatus.Text);                 // religa também os botões da Barra do Mac
         ShowWallpaper(message);
     }
 
@@ -314,7 +320,7 @@ public partial class MainWindow
                 group = t.Group;
                 WindowsTweakRows.Children.Add(new TextBlock
                 {
-                    Text = group.ToUpperInvariant(), Style = (Style)FindResource("Label"),
+                    Text = group, Style = (Style)FindResource("Label"),
                     Margin = new Thickness(0, WindowsTweakRows.Children.Count == 0 ? 0 : 10, 0, 4),
                 });
             }
@@ -351,7 +357,7 @@ public partial class MainWindow
             {
                 var button = new Button
                 {
-                    Content = applied ? "DESFAZER" : "APLICAR", Tag = t, Style = (Style)FindResource("Btn"),
+                    Content = applied ? "Desfazer" : "Aplicar", Tag = t, Style = (Style)FindResource("Btn"),
                     VerticalAlignment = VerticalAlignment.Center, IsEnabled = !_tweaksBusy,
                 };
                 button.Click += WindowsTweak_Click;

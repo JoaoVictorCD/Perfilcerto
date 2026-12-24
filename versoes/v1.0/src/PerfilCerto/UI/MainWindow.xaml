@@ -20,11 +20,9 @@
                     <TextBlock x:Name="VersionText" Margin="18,3,0,0" FontFamily="{DynamicResource Mono}" FontSize="11"
                                Foreground="{DynamicResource Faint}" />
                 </StackPanel>
-                <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="10,5"
-                        CornerRadius="{DynamicResource BtnRadius}"
-                        VerticalAlignment="Center">
-                    <TextBlock x:Name="ChipProfile" FontSize="11" Foreground="{DynamicResource Dim}" />
-                </Border>
+                <Button x:Name="ChipProfile" DockPanel.Dock="Right" Style="{StaticResource Btn}" Foreground="{DynamicResource Text}"
+                        BorderBrush="{DynamicResource Line2}" Padding="10,5" VerticalAlignment="Center"
+                        ToolTip="Trocar de perfil" Click="ChipProfile_Click" />
                 <Button x:Name="ChipUpdate" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="10,5" Margin="0,0,10,0"
                         VerticalAlignment="Center" Visibility="Collapsed" Click="ChipUpdate_Click" />
             </DockPanel>
@@ -38,26 +36,37 @@
 
             <!-- Abas -->
             <Border Grid.Column="0" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-                <StackPanel Margin="0,12,0,0">
-                    <RadioButton x:Name="NavMonitor" Style="{StaticResource NavItem}" GroupName="nav" IsChecked="True"
-                                 Content="01   MONITOR" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavProfiles" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="02   PERFIS" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavOpt" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="03   OTIMIZAR" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavBench" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="04   PONTUAÇÃO" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavDiag" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="05   DIAGNÓSTICO" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavBattery" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="06   BATERIA" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="07   DRIVERS" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="08   PERSONALIZAÇÃO" Checked="Nav_Checked" />
-                    <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
-                                 Content="09   SOBRE" Checked="Nav_Checked" />
-                </StackPanel>
+                <DockPanel>
+                    <!-- Teste em andamento: aparece em todas as abas, menos na dele -->
+                    <Button x:Name="TestBox" DockPanel.Dock="Bottom" Style="{StaticResource Btn}" Margin="10,0,10,10" Padding="10,8"
+                            HorizontalContentAlignment="Left" Visibility="Collapsed" Click="TestBox_Click">
+                        <StackPanel>
+                            <TextBlock x:Name="TestTitle" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TestStep" Style="{StaticResource Label}" TextWrapping="Wrap" MaxHeight="58" Margin="0,3,0,0" />
+                            <TextBlock Text="Ver o andamento" FontSize="11" Margin="0,5,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Margin="0,12,0,0">
+                        <RadioButton x:Name="NavMonitor" Style="{StaticResource NavItem}" GroupName="nav" IsChecked="True"
+                                     Tag="{StaticResource IconMonitor}" Content="Monitor" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavProfiles" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconProfiles}" Content="Perfis" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavOpt" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconOptimize}" Content="Otimizar" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavBench" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconBench}" Content="Pontuação" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavDiag" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconDiag}" Content="Diagnóstico" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavBattery" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconBattery}" Content="Bateria" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavDrivers" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconDrivers}" Content="Drivers" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconSettings}" Content="Personalização" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavAbout" Style="{StaticResource NavItem}" GroupName="nav"
+                                     Tag="{StaticResource IconAbout}" Content="Sobre" Checked="Nav_Checked" />
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="20,18,20,8">
@@ -66,19 +75,19 @@
                 <Border x:Name="ModelBanner" BorderBrush="{DynamicResource Bad}" BorderThickness="1" Padding="14,10" Margin="0,0,0,14"
                         CornerRadius="{DynamicResource PanelRadius}" Visibility="Collapsed">
                     <StackPanel>
-                        <TextBlock x:Name="ModelBannerTitle" Text="MODELO NÃO TESTADO: SÓ LEITURA" FontWeight="SemiBold" Foreground="{DynamicResource Bad}" />
+                        <TextBlock x:Name="ModelBannerTitle" Text="Modelo não testado: só leitura" FontWeight="SemiBold" Foreground="{DynamicResource Bad}" />
                         <TextBlock x:Name="ModelBannerText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
                 <Grid>
                     <!-- 01 Monitor -->
                     <StackPanel x:Name="PageMonitor">
-                        <TextBlock Style="{StaticResource H2}" Text="■  MONITOR" />
+                        <TextBlock Style="{StaticResource H2}" Text="Monitor" />
                         <Border x:Name="GpuBox" BorderBrush="{DynamicResource Warn}" BorderThickness="1" Padding="14,10" Margin="0,0,0,12"
                                 CornerRadius="{DynamicResource PanelRadius}" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock x:Name="GpuBoxText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
-                                <Button x:Name="BtnGpuRestart" Style="{StaticResource Btn}" Content="REINICIAR PLACA" HorizontalAlignment="Left"
+                                <Button x:Name="BtnGpuRestart" Style="{StaticResource Btn}" Content="Reiniciar placa" HorizontalAlignment="Left"
                                         Margin="0,8,0,0" Click="GpuRestart_Click" />
                             </StackPanel>
                         </Border>
@@ -91,58 +100,58 @@
                             <Border Grid.Column="0" Style="{StaticResource PanelBox}">
                                 <StackPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource PanelHead}" Text="PROCESSADOR" />
+                                        <TextBlock Style="{StaticResource PanelHead}" Text="Processador" />
                                         <TextBlock x:Name="CpuName" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
-                                    <Grid Margin="12,0,12,6">
+                                    <Grid Margin="14,0,14,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="0.95*" />
                                             <ColumnDefinition Width="0.8*" />
                                             <ColumnDefinition Width="1.2*" />
                                             <ColumnDefinition Width="1*" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="CpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel x:Name="CpuTempBox" Background="Transparent"><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="CpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="CpuUtil" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="CpuMhz" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="CpuW" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="12,4,12,0">
+                                    <StackPanel Orientation="Horizontal" Margin="14,4,14,0">
                                         <TextBlock Text="— temperatura (°C)" FontSize="11" Foreground="{DynamicResource Accent}" Margin="0,0,14,0" />
                                         <TextBlock Text="— uso (%)" FontSize="11" Foreground="{DynamicResource Dim}" Margin="0,0,14,0" />
                                         <TextBlock Text="escala 0 a 100, últimos 2 min" FontSize="11" Foreground="{DynamicResource Faint}" />
                                     </StackPanel>
-                                    <Canvas x:Name="CpuChart" Height="96" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="CpuChart" Height="96" Margin="14,4,14,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource PanelBox}">
                                 <StackPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource PanelHead}" Text="PLACA DE VÍDEO" />
+                                        <TextBlock Style="{StaticResource PanelHead}" Text="Placa de vídeo" />
                                         <TextBlock x:Name="GpuName" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
-                                    <Grid Margin="12,0,12,6">
+                                    <Grid Margin="14,0,14,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="0.95*" />
                                             <ColumnDefinition Width="0.8*" />
                                             <ColumnDefinition Width="1.2*" />
                                             <ColumnDefinition Width="1*" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="GpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
+                                        <StackPanel x:Name="GpuTempBox" Background="Transparent"><TextBlock Style="{StaticResource Label}" Text="Temperatura" /><TextBlock x:Name="GpuTemp" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Label}" Text="Uso" /><TextBlock x:Name="GpuUtil" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Clock" /><TextBlock x:Name="GpuMhz" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                         <StackPanel Grid.Column="3"><TextBlock Style="{StaticResource Label}" Text="Consumo" /><TextBlock x:Name="GpuW" Style="{StaticResource BigValue}" FontSize="20" Text="—" /></StackPanel>
                                     </Grid>
-                                    <StackPanel Orientation="Horizontal" Margin="12,4,12,0">
+                                    <StackPanel Orientation="Horizontal" Margin="14,4,14,0">
                                         <TextBlock Text="— temperatura (°C)" FontSize="11" Foreground="{DynamicResource Accent}" Margin="0,0,14,0" />
                                         <TextBlock Text="— uso (%)" FontSize="11" Foreground="{DynamicResource Dim}" Margin="0,0,14,0" />
                                         <TextBlock Text="escala 0 a 100, últimos 2 min" FontSize="11" Foreground="{DynamicResource Faint}" />
                                     </StackPanel>
-                                    <Canvas x:Name="GpuChart" Height="96" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="GpuChart" Height="96" Margin="14,4,14,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                         </Grid>
                         <Border Style="{StaticResource PanelBox}">
-                            <UniformGrid Columns="4" Margin="12,10">
+                            <UniformGrid Columns="4" Margin="14,10">
                                 <StackPanel><TextBlock Style="{StaticResource Label}" Text="Ventoinha da CPU" /><TextBlock x:Name="FanCpu" Style="{StaticResource BigValue}" FontSize="18" Text="—" /></StackPanel>
                                 <StackPanel><TextBlock Style="{StaticResource Label}" Text="Ventoinha da GPU" /><TextBlock x:Name="FanGpu" Style="{StaticResource BigValue}" FontSize="18" Text="—" /></StackPanel>
                                 <StackPanel><TextBlock Style="{StaticResource Label}" Text="Memória RAM" /><TextBlock x:Name="Ram" Style="{StaticResource BigValue}" FontSize="18" Text="—" /></StackPanel>
@@ -158,20 +167,20 @@
                             <Border Grid.Column="0" Style="{StaticResource PanelBox}">
                                 <StackPanel>
                                     <DockPanel>
-                                        <TextBlock Style="{StaticResource PanelHead}" Text="ENERGIA" />
+                                        <TextBlock Style="{StaticResource PanelHead}" Text="Energia" />
                                         <TextBlock x:Name="PowerSource" Style="{StaticResource PanelHead}" HorizontalAlignment="Right" />
                                     </DockPanel>
-                                    <UniformGrid Columns="2" Margin="12,0,12,6">
+                                    <UniformGrid Columns="2" Margin="14,0,14,6">
                                         <StackPanel><TextBlock Style="{StaticResource Label}" Foreground="{DynamicResource Ok}" Text="— CPU + placa de vídeo" /><TextBlock x:Name="PowerChips" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
                                         <StackPanel><TextBlock x:Name="PowerSystemLabel" Style="{StaticResource Label}" Text="— Notebook inteiro" /><TextBlock x:Name="PowerSystem" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
                                     </UniformGrid>
-                                    <Canvas x:Name="PowerChart" Height="100" Margin="12,4,12,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
+                                    <Canvas x:Name="PowerChart" Height="100" Margin="14,4,14,12" Background="{DynamicResource Panel2}" ClipToBounds="True" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Style="{StaticResource PanelBox}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource PanelHead}" Text="BATERIA E PERFIL" />
-                                    <UniformGrid Columns="2" Margin="12,0,12,6">
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Bateria e perfil" />
+                                    <UniformGrid Columns="2" Margin="14,0,14,6">
                                         <StackPanel><TextBlock Style="{StaticResource Label}" Text="Bateria" /><TextBlock x:Name="BatteryPct" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
                                         <StackPanel><TextBlock Style="{StaticResource Label}" Text="Saúde" /><TextBlock x:Name="BatteryHealthPct" Style="{StaticResource BigValue}" Text="—" /></StackPanel>
                                     </UniformGrid>
@@ -183,12 +192,12 @@
 
                     <!-- 02 Perfis -->
                     <StackPanel x:Name="PageProfiles" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  PERFIS" />
+                        <TextBlock Style="{StaticResource H2}" Text="Perfis" />
                         <DockPanel Margin="0,0,0,12">
                             <Border Style="{StaticResource SegGroup}" DockPanel.Dock="Left">
                                 <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SrcOwn" Style="{StaticResource Seg}" GroupName="src" Content="PERFIS DO PERFILCERTO" Click="Source_Click" />
-                                    <RadioButton x:Name="SrcFactory" Style="{StaticResource Seg}" GroupName="src" Content="PERFIS DE FÁBRICA (ASUS)" Click="Source_Click" />
+                                    <RadioButton x:Name="SrcOwn" Style="{StaticResource Seg}" GroupName="src" Content="Perfis do PerfilCerto" Click="Source_Click" />
+                                    <RadioButton x:Name="SrcFactory" Style="{StaticResource Seg}" GroupName="src" Content="Perfis de fábrica (ASUS)" Click="Source_Click" />
                                 </StackPanel>
                             </Border>
                             <TextBlock x:Name="SourceNote" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="16,0,0,0" />
@@ -205,17 +214,14 @@
                             <TextBlock x:Name="OffsetsText" Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}" />
                         </Border>
                         <UniformGrid x:Name="Cards" Columns="3" />
-                        <Grid x:Name="ManualStrip" Margin="0,0,12,0" Visibility="Collapsed">
-                            <Rectangle Stroke="{DynamicResource Line2}" StrokeThickness="1" StrokeDashArray="4 3" RadiusX="{Binding CornerRadius.TopLeft, ElementName=OffsetsBox}"
-                                       RadiusY="{Binding CornerRadius.TopLeft, ElementName=OffsetsBox}" />
-                            <TextBlock Style="{StaticResource Note}" FontSize="13" Margin="14,10"
-                                       Text="P-4 · MANUAL   Ainda não configurado: o editor do perfil Manual está só na versão Python (0.5.4), que usa a mesma pasta." />
-                        </Grid>
+                        <TextBlock x:Name="ScoreNote" Style="{StaticResource Note}" />
+                        <ToggleButton x:Name="ProfileDetails" Style="{StaticResource HowToggle}" Content="Detalhes técnicos" Margin="0,4,0,0"
+                                      Click="ProfileDetails_Click" />
                     </StackPanel>
 
                     <!-- 03 Otimizar -->
                     <StackPanel x:Name="PageOpt" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  OTIMIZAÇÃO DA GPU" />
+                        <TextBlock Style="{StaticResource H2}" Text="Otimização da GPU" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
@@ -225,21 +231,21 @@
                                     <TextBlock Style="{StaticResource Note}"
                                                Text="Acha o maior aumento de clock estável da placa de vídeo: sobe em passos largos (núcleo 30 MHz, memória 100 MHz) e, na primeira falha, refina com passos cada vez menores até o passo fino (núcleo 15 MHz, memória 25 MHz), deixando 2 passos finos de margem e mede o desempenho por watt em 7 limites de clock para montar o Economia e o Equilibrado. Tudo dentro da faixa do driver e dos limites do fabricante: nada de voltagem, potência ou temperatura máxima. Durante o teste a placa fica em carga total, a ASUS no modo Turbo e a tela pode piscar se o driver reiniciar (isso é esperado e tratado)." />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
-                                               Text="Depois da GPU vem a curva da CPU: mede a CPU nos modos Equilibrado e Silencioso da ASUS (esfriando antes de cada medição) e decide qual modo o perfil Equilibrado usa. Por fim, valida a CPU em carga no perfil Desempenho. O botão SÓ A CURVA DA CPU refaz só essa parte, sem mexer no ajuste da GPU." />
+                                               Text="Depois da GPU vem a curva da CPU: mede a CPU nos modos Equilibrado e Silencioso da ASUS (esfriando antes de cada medição) e decide qual modo o perfil Equilibrado usa. Por fim, valida a CPU em carga no perfil Desempenho. O botão Só a curva da CPU refaz só essa parte, sem mexer no ajuste da GPU." />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource Label}" Text="DURAÇÃO" Margin="0,14,0,6" />
+                                <TextBlock Style="{StaticResource Label}" Text="Duração" Margin="0,14,0,6" />
                                 <Border Style="{StaticResource SegGroup}">
                                     <StackPanel Orientation="Horizontal">
-                                        <RadioButton x:Name="OptFast" Style="{StaticResource Seg}" GroupName="optmode" IsChecked="True" Content="RÁPIDA · ~30 MIN" />
-                                        <RadioButton x:Name="OptFull" Style="{StaticResource Seg}" GroupName="optmode" Content="COMPLETA · ~50 MIN" />
+                                        <RadioButton x:Name="OptFast" Style="{StaticResource Seg}" GroupName="optmode" IsChecked="True" Content="Rápida · ~30 min" />
+                                        <RadioButton x:Name="OptFull" Style="{StaticResource Seg}" GroupName="optmode" Content="Completa · ~50 min" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button x:Name="BtnOpt" Style="{StaticResource BtnPrimary}" Content="INICIAR OTIMIZAÇÃO" Click="Opt_Click" />
-                                    <Button x:Name="BtnCpuCurve" Style="{StaticResource Btn}" Content="SÓ A CURVA DA CPU" Margin="10,0,0,0" Click="CpuCurve_Click" />
-                                    <Button x:Name="BtnOptCancel" Style="{StaticResource Btn}" Content="CANCELAR" Margin="10,0,0,0"
+                                    <Button x:Name="BtnOpt" Style="{StaticResource BtnPrimary}" Content="Iniciar otimização" Click="Opt_Click" />
+                                    <Button x:Name="BtnCpuCurve" Style="{StaticResource Btn}" Content="Só a curva da CPU" Margin="10,0,0,0" Click="CpuCurve_Click" />
+                                    <Button x:Name="BtnOptCancel" Style="{StaticResource Btn}" Content="Cancelar" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="OptCancel_Click" />
-                                    <Button x:Name="BtnOptTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
+                                    <Button x:Name="BtnOptTxt" Style="{StaticResource Btn}" Content="Abrir relatório (.txt)" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="OptTxt_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="OptStatus" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,12,0,0" />
@@ -247,26 +253,26 @@
                         </Border>
                         <Border x:Name="OptStepsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="PASSOS TESTADOS" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Passos testados" />
                                 <StackPanel x:Name="OptRows" Margin="0,0,0,6" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="OptPointsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="VARREDURA DE EFICIÊNCIA" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Varredura de eficiência" />
                                 <StackPanel x:Name="OptPoints" Margin="0,0,0,6" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="OptCpuBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="CURVA DA CPU" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Curva da CPU" />
                                 <StackPanel x:Name="OptCpuRows" Margin="0,0,0,6" />
                             </StackPanel>
                         </Border>
                         <Border x:Name="OptLogBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="REGISTRO" />
-                                <TextBox x:Name="OptLog" Height="180" Margin="12,0,12,12" IsReadOnly="True" TextWrapping="Wrap"
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Registro" />
+                                <TextBox x:Name="OptLog" Height="180" Margin="14,0,14,12" IsReadOnly="True" TextWrapping="Wrap"
                                          VerticalScrollBarVisibility="Auto" Background="{DynamicResource Panel2}" Foreground="{DynamicResource Dim}"
                                          BorderBrush="{DynamicResource Line}" FontFamily="{DynamicResource Mono}" FontSize="11" />
                             </StackPanel>
@@ -275,7 +281,7 @@
 
                     <!-- 04 Pontuação 3D -->
                     <StackPanel x:Name="PageBench" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  PONTUAÇÃO 3D" />
+                        <TextBlock Style="{StaticResource H2}" Text="Pontuação 3D" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
@@ -283,26 +289,26 @@
                                 <ToggleButton x:Name="HowBench" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
                                 <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowBench, Converter={StaticResource BoolToVis}}"
                                            Text="Mede cada perfil no estilo do 3DMark: aquecimento que não conta, teste gráfico 1 (geometria: 1,6 milhão de triângulos e 16 luzes), teste gráfico 2 (sombreamento: ray marching com sombras, oclusão e reflexo) e teste de CPU, numa cena própria em Direct3D 11 a 2560x1440, fora da tela. A pontuação final junta gráficos (85%) e CPU (15%) por média harmônica. A ordem alterna perfil do PerfilCerto e de fábrica, e a completa mede tudo duas vezes (ida e volta) para dar a margem de erro. Antes dos testes pesados, com o notebook ainda frio, roda a tarefa leve: 60 FPS travados a 1280x720 na placa integrada e uma conta curta da CPU a cada meio segundo, medindo o consumo e o tempo de resposta. Depois de cada troca de perfil, o teste espera 10 s para o modo assentar e o notebook esfriar (placa até 60 °C e CPU até 70 °C, no máximo 1 min na rápida e 2 min na completa), para o perfil anterior não esquentar o seguinte. A cada 2 s um quadro fixo é conferido pixel a pixel (artefato). Só para se a placa chegar perto do limite de desaceleração da NVIDIA. No fim, o perfil de antes volta." />
-                                <TextBlock Style="{StaticResource Label}" Text="DURAÇÃO" Margin="0,14,0,6" />
+                                <TextBlock Style="{StaticResource Label}" Text="Duração" Margin="0,14,0,6" />
                                 <Border Style="{StaticResource SegGroup}">
                                     <StackPanel Orientation="Horizontal">
-                                        <RadioButton x:Name="BenchFast" Style="{StaticResource Seg}" GroupName="benchmode" IsChecked="True" Content="RÁPIDA · ~5 MIN" />
-                                        <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="COMPLETA · IDA E VOLTA" />
+                                        <RadioButton x:Name="BenchFast" Style="{StaticResource Seg}" GroupName="benchmode" IsChecked="True" Content="Rápida · ~5 min" />
+                                        <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="Completa · ida e volta" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Style="{StaticResource Label}" Text="PERFIS" Margin="0,12,0,6" />
+                                <TextBlock Style="{StaticResource Label}" Text="Perfis" Margin="0,12,0,6" />
                                 <Border Style="{StaticResource SegGroup}">
                                     <StackPanel Orientation="Horizontal">
-                                        <RadioButton x:Name="BenchOwn" Style="{StaticResource Seg}" GroupName="benchset" IsChecked="True" Content="SÓ DO PERFILCERTO" />
-                                        <RadioButton x:Name="BenchBoth" Style="{StaticResource Seg}" GroupName="benchset" Content="COM OS DE FÁBRICA" />
+                                        <RadioButton x:Name="BenchOwn" Style="{StaticResource Seg}" GroupName="benchset" IsChecked="True" Content="Só do PerfilCerto" />
+                                        <RadioButton x:Name="BenchBoth" Style="{StaticResource Seg}" GroupName="benchset" Content="Com os de fábrica" />
                                     </StackPanel>
                                 </Border>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button x:Name="BtnBench" Style="{StaticResource BtnPrimary}" Content="INICIAR PONTUAÇÃO" Click="Bench_Click" />
-                                    <Button x:Name="BtnStress" Style="{StaticResource Btn}" Content="TESTE DE ESTRESSE (5 MIN)" Margin="10,0,0,0" Click="Stress_Click" />
-                                    <Button x:Name="BtnBenchCancel" Style="{StaticResource Btn}" Content="CANCELAR" Margin="10,0,0,0"
+                                    <Button x:Name="BtnBench" Style="{StaticResource BtnPrimary}" Content="Iniciar pontuação" Click="Bench_Click" />
+                                    <Button x:Name="BtnStress" Style="{StaticResource Btn}" Content="Teste de estresse (5 min)" Margin="10,0,0,0" Click="Stress_Click" />
+                                    <Button x:Name="BtnBenchCancel" Style="{StaticResource Btn}" Content="Cancelar" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="BenchCancel_Click" />
-                                    <Button x:Name="BtnBenchTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
+                                    <Button x:Name="BtnBenchTxt" Style="{StaticResource Btn}" Content="Abrir relatório (.txt)" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="BenchTxt_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="BenchStatus" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,12,0,0" />
@@ -310,8 +316,8 @@
                         </Border>
                         <Border x:Name="BenchPreviewBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="CENA (ATUALIZA A CADA 1 S)" />
-                                <Image x:Name="BenchPreview" Height="240" Margin="12,0,12,12" Stretch="Uniform" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Cena (atualiza a cada 1 s)" />
+                                <Image x:Name="BenchPreview" Height="240" Margin="14,0,14,12" Stretch="Uniform" />
                             </StackPanel>
                         </Border>
                         <WrapPanel x:Name="BenchHighlights" Visibility="Collapsed" />
@@ -320,7 +326,7 @@
                         </Border>
                         <Border x:Name="GoalsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="NOTAS POR OBJETIVO" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Notas por objetivo" />
                                 <TextBlock Style="{StaticResource Note}" Margin="14,0,14,6"
                                            Text="Cada perfil é julgado pelo que promete, e o de fábrica com o mesmo nome pelos mesmos critérios. Cada critério compara com o melhor valor da rodada (o melhor vale 100%). Passe o mouse na nota para ver os critérios." />
                                 <StackPanel x:Name="GoalRows" Margin="0,0,0,6" />
@@ -328,7 +334,7 @@
                         </Border>
                         <Border x:Name="StressBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock x:Name="StressHead" Style="{StaticResource PanelHead}" Text="TESTE DE ESTRESSE" />
+                                <TextBlock x:Name="StressHead" Style="{StaticResource PanelHead}" Text="Teste de estresse" />
                                 <TextBlock x:Name="StressStatus" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="14,0,14,10" />
                                 <Grid Height="110" Margin="14,0,14,4">
                                     <Border x:Name="StressLine" VerticalAlignment="Top" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Faint}" />
@@ -341,25 +347,30 @@
 
                     <!-- 05 Diagnóstico -->
                     <StackPanel x:Name="PageDiag" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  DIAGNÓSTICO" />
+                        <TextBlock Style="{StaticResource H2}" Text="Diagnóstico" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" FontSize="13"
                                            Text="Confere quais funções do PerfilCerto funcionam neste notebook. Leva uns 20 segundos (8 com a CPU em carga total e 4 com a placa de vídeo) e não otimiza nada: só lê, ou regrava o valor que já estava em uso. O resultado libera ou desliga funções, e vale também para a versão Python." />
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button x:Name="BtnDiag" Style="{StaticResource BtnPrimary}" Content="RODAR DIAGNÓSTICO" Click="Diag_Click" />
-                                    <Button x:Name="BtnDiagTxt" Style="{StaticResource Btn}" Content="ABRIR RELATÓRIO (.TXT)" Margin="10,0,0,0"
+                                    <Button x:Name="BtnDiag" Style="{StaticResource BtnPrimary}" Content="Rodar diagnóstico" Click="Diag_Click" />
+                                    <Button x:Name="BtnDiagTxt" Style="{StaticResource Btn}" Content="Abrir relatório (.txt)" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DiagTxt_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="DiagSummary" Style="{StaticResource Note}" Margin="0,10,0,0" />
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource PanelBox}">
-                            <StackPanel x:Name="DiagRows" Margin="0,0,0,6" />
+                        <Border x:Name="DiagBox" Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <StackPanel x:Name="DiagRows" Margin="0,0,0,6" />
+                                <ToggleButton x:Name="DiagRestToggle" Style="{StaticResource HowToggle}" Margin="14,2,14,8" Visibility="Collapsed" />
+                                <StackPanel x:Name="DiagRest" Margin="0,0,0,6"
+                                            Visibility="{Binding IsChecked, ElementName=DiagRestToggle, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
                         </Border>
                         <Border x:Name="DiagCapsBox" Style="{StaticResource PanelBox}" Visibility="Collapsed">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="FUNÇÕES LIBERADAS NESTE PC" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Funções liberadas neste PC" />
                                 <UniformGrid x:Name="DiagCaps" Columns="3" Margin="14,0,14,12" />
                             </StackPanel>
                         </Border>
@@ -367,33 +378,33 @@
 
                     <!-- 06 Bateria -->
                     <StackPanel x:Name="PageBattery" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  BATERIA" />
+                        <TextBlock Style="{StaticResource H2}" Text="Bateria" />
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="AGORA" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Agora" />
                                 <StackPanel Margin="14,0,14,14">
                                     <TextBlock x:Name="BatteryNow" Style="{StaticResource BigValue}" Text="—" />
                                     <TextBlock x:Name="BatteryHealth" Style="{StaticResource Note}" Margin="0,6,0,0" />
-                                    <Button Style="{StaticResource Btn}" Content="RELATÓRIO DA BATERIA DO WINDOWS" HorizontalAlignment="Left"
+                                    <Button Style="{StaticResource Btn}" Content="Relatório da bateria do Windows" HorizontalAlignment="Left"
                                             Margin="0,10,0,0" Click="BatteryReport_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="LIMITE DE CARGA" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Limite de carga" />
                                 <StackPanel Margin="14,0,14,14">
                                     <TextBlock Style="{StaticResource Note}" FontSize="13"
                                                Text="Para de carregar antes de 100%. Bateria de lítio que fica cheia e quente na tomada envelhece mais rápido; com o notebook quase sempre ligado na tomada, 60% ou 80% prolongam a vida dela. São os mesmos três valores do MyASUS, gravados na BIOS." />
                                     <Border Style="{StaticResource SegGroup}" Margin="0,12,0,0">
                                         <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="Charge60" Style="{StaticResource Seg}" GroupName="charge" Tag="60" Content="60% · MÁXIMA VIDA ÚTIL" Checked="Charge_Checked" />
-                                            <RadioButton x:Name="Charge80" Style="{StaticResource Seg}" GroupName="charge" Tag="80" Content="80% · EQUILIBRADO" Checked="Charge_Checked" />
-                                            <RadioButton x:Name="Charge100" Style="{StaticResource Seg}" GroupName="charge" Tag="100" Content="100% · CAPACIDADE TOTAL" Checked="Charge_Checked" />
+                                            <RadioButton x:Name="Charge60" Style="{StaticResource Seg}" GroupName="charge" Tag="60" Content="60% · máxima vida útil" Checked="Charge_Checked" />
+                                            <RadioButton x:Name="Charge80" Style="{StaticResource Seg}" GroupName="charge" Tag="80" Content="80% · equilibrado" Checked="Charge_Checked" />
+                                            <RadioButton x:Name="Charge100" Style="{StaticResource Seg}" GroupName="charge" Tag="100" Content="100% · capacidade total" Checked="Charge_Checked" />
                                         </StackPanel>
                                     </Border>
                                     <Button x:Name="BtnFullOnce" Style="{StaticResource Btn}" HorizontalAlignment="Left" Margin="0,10,0,0"
-                                            Content="CARREGAR ATÉ 100% UMA VEZ" Click="FullOnce_Click" />
+                                            Content="Carregar até 100% uma vez" Click="FullOnce_Click" />
                                     <TextBlock x:Name="ChargeStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
                                 </StackPanel>
                             </StackPanel>
@@ -402,7 +413,7 @@
 
                     <!-- 07 Drivers -->
                     <StackPanel x:Name="PageDrivers" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  DRIVERS E BIOS" />
+                        <TextBlock Style="{StaticResource H2}" Text="Drivers e BIOS" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
@@ -412,15 +423,15 @@
                                     <TextBlock Style="{StaticResource Note}"
                                                Text="A placa NVIDIA é comparada direto com a NVIDIA, que tem versões mais novas que as da ASUS. O resto (Intel, áudio, rede, chipset, teclado) vem da página de suporte da ASUS, porque esses fabricantes só entregam drivers de notebook por ela (e a Intel bloqueia programas que leem o site dela)." />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
-                                               Text="ATUALIZAR TUDO instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: use o botão BAIXAR da linha dela." />
+                                               Text="Atualizar tudo instala os drivers novos um de cada vez, na ordem recomendada (chipset primeiro, utilitários por último), com os instaladores oficiais e um ponto de restauração do Windows antes. A BIOS fica de fora: use o botão Baixar da linha dela." />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                    <Button x:Name="BtnDrivers" Style="{StaticResource BtnPrimary}" Content="VERIFICAR AGORA" Click="Drivers_Click" />
+                                    <Button x:Name="BtnDrivers" Style="{StaticResource BtnPrimary}" Content="Verificar agora" Click="Drivers_Click" />
                                     <Button x:Name="BtnDriversUpdateAll" Style="{StaticResource Btn}" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DriversUpdateAll_Click" />
-                                    <Button x:Name="BtnDriversStop" Style="{StaticResource Btn}" Content="PARAR DEPOIS DESTE" Margin="10,0,0,0"
+                                    <Button x:Name="BtnDriversStop" Style="{StaticResource Btn}" Content="Parar depois deste" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DriversStop_Click" />
-                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="MOSTRAR TAMBÉM OS QUE NÃO SE APLICAM"
+                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="Mostrar também os que não se aplicam"
                                             Margin="10,0,0,0" Visibility="Collapsed" Click="DriversAll_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="DriversStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
@@ -435,129 +446,173 @@
 
                     <!-- 08 Personalização -->
                     <StackPanel x:Name="PageSettings" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  PERSONALIZAÇÃO" />
-                        <Border Style="{StaticResource PanelBox}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="APARÊNCIA" />
-                                <Grid Margin="14,0,14,14">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition /><RowDefinition /><RowDefinition />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Style="{StaticResource Label}" Text="Visual" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="0" Grid.Column="1"  Margin="0,0,0,8">
-                                        <StackPanel x:Name="VisualChoices" Orientation="Horizontal" />
-                                    </Border>
-                                    <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Espaçamento" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="1" Grid.Column="1"  Margin="0,0,0,8">
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="DensityNormal" Style="{StaticResource Seg}" GroupName="density" Content="NORMAL" Click="Appearance_Click" />
-                                            <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="COMPACTO" Click="Appearance_Click" />
+                        <TextBlock Style="{StaticResource H2}" Text="Personalização" />
+                        <!-- Uma parte por vez (MainWindow.SettingsParts.cs) -->
+                        <Border Style="{StaticResource SegGroup}" Margin="0,0,0,14">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" IsChecked="True" Click="SettingsPart_Click" />
+                                <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Barra do Mac" Click="SettingsPart_Click" />
+                                <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Click="SettingsPart_Click" />
+                                <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Click="SettingsPart_Click" />
+                                <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Click="SettingsPart_Click" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="PartLook">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Aparência" />
+                                    <Grid Margin="14,0,14,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition /><RowDefinition /><RowDefinition />
+                                        </Grid.RowDefinitions>
+                                        <WrapPanel x:Name="VisualChoices" Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,-12,4" />
+                                        <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Espaçamento" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource SegGroup}" Grid.Row="1" Grid.Column="1"  Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="DensityNormal" Style="{StaticResource Seg}" GroupName="density" Content="Normal" Click="Appearance_Click" />
+                                                <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="Compacto" Click="Appearance_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
+                                        <Border Style="{StaticResource SegGroup}" Grid.Row="2" Grid.Column="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="Normal" Click="Appearance_Click" />
+                                                <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="Maior" Click="Appearance_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PartMacBar" Visibility="Collapsed">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Barra do Mac (MacShell)" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
+                                        <ToggleButton x:Name="HowMacBar" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowMacBar, Converter={StaticResource BoolToVis}}"
+                                                   Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="BtnMacShell" Style="{StaticResource BtnPrimary}" Click="MacShell_Click" />
+                                            <Button x:Name="BtnMacShellOff" Style="{StaticResource Btn}" Margin="10,0,0,0" Click="MacShellOff_Click" />
                                         </StackPanel>
-                                    </Border>
-                                    <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SegGroup}" Grid.Row="2" Grid.Column="1">
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="NORMAL" Click="Appearance_Click" />
-                                            <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="MAIOR" Click="Appearance_Click" />
+                                        <TextBlock x:Name="MacShellStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                        <TextBlock Style="{StaticResource Label}" Text="Barra e dock" Margin="0,18,0,6" />
+                                        <StackPanel x:Name="MacShellOptionRows" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
+                                                   Text="Cada mudança grava no config.txt e reabre a barra (leva uns 3 segundos). Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps." />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PartWallpaper" Visibility="Collapsed">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Galeria" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock x:Name="GalleryFolder" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource Btn}" Content="Escolher pasta..." Click="GalleryFolder_Click" />
+                                            <Button Style="{StaticResource Btn}" Content="Atualizar" Margin="10,0,0,0" Click="GalleryRefresh_Click" />
                                         </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                        <TextBlock Style="{StaticResource Note}" Text="Grafite: escuro, ciano e cantos suaves. Terminal: preto, verde e tudo em fonte de terminal. Papel: claro, azul e cantos redondos. Vidro (claro ou escuro): inspirado no macOS, com a aba escolhida em azul. As mudanças valem na hora e ficam guardadas no config.json." />
-                        <Border Style="{StaticResource PanelBox}" Margin="0,14,0,0">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="SERVIÇOS DA ASUS" />
-                                <StackPanel Margin="14,0,14,14">
-                                    <TextBlock Style="{StaticResource Note}"
-                                               Text="Telemetria, propaganda e atualização de apps da ASUS, que rodam o tempo todo e não fazem falta para usar o notebook. Ficam de fora os que fazem algo no dia a dia: ASUS Optimization (teclas Fn, teclado iluminado, tela), AsusAppService (MyASUS), Armoury Crate e os drivers da BIOS. Desativar para e impede de abrirem de novo; reativar volta cada um exatamente como estava." />
-                                    <StackPanel x:Name="AsusServiceRows" Margin="0,10,0,0" />
-                                    <Button x:Name="BtnAsusServices" Style="{StaticResource BtnPrimary}" Margin="0,12,0,0"
-                                            HorizontalAlignment="Left" Click="AsusServices_Click" />
-                                    <TextBlock x:Name="AsusServicesStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                        <WrapPanel x:Name="GalleryItems" Margin="0,12,-12,0" />
+                                        <TextBlock x:Name="GalleryStatus" Style="{StaticResource Note}" />
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource PanelBox}" Margin="0,14,0,0">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="APARÊNCIA DO MAC (MACSHELL)" />
-                                <StackPanel Margin="14,0,14,14">
-                                    <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <Button x:Name="BtnMacShell" Style="{StaticResource BtnPrimary}" Click="MacShell_Click" />
-                                        <Button x:Name="BtnMacShellOff" Style="{StaticResource Btn}" Margin="10,0,0,0" Click="MacShellOff_Click" />
+                            </Border>
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Imagem" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock x:Name="WallpaperState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button x:Name="BtnWallpaper" Style="{StaticResource Btn}" Content="Escolher imagem..." Click="Wallpaper_Click" />
+                                            <Button x:Name="BtnWallpaperBack" Style="{StaticResource Btn}" Content="Voltar ao anterior" Margin="10,0,0,0" Click="WallpaperBack_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="WallpaperStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
                                     </StackPanel>
-                                    <TextBlock x:Name="MacShellStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
-                                    <TextBlock Style="{StaticResource Label}" Text="BARRA E DOCK" Margin="0,18,0,6" />
-                                    <StackPanel x:Name="MacShellOptionRows" />
-                                    <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
-                                               Text="Cada mudança grava no config.txt e reabre a barra (leva uns 3 segundos). Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps." />
-                                    <TextBlock Style="{StaticResource Label}" Text="GALERIA" Margin="0,18,0,6" />
-                                    <TextBlock x:Name="GalleryFolder" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button Style="{StaticResource Btn}" Content="ESCOLHER PASTA..." Click="GalleryFolder_Click" />
-                                        <Button Style="{StaticResource Btn}" Content="ATUALIZAR" Margin="10,0,0,0" Click="GalleryRefresh_Click" />
-                                    </StackPanel>
-                                    <WrapPanel x:Name="GalleryItems" Margin="0,12,-12,0" />
-                                    <TextBlock x:Name="GalleryStatus" Style="{StaticResource Note}" />
-                                    <TextBlock Style="{StaticResource Label}" Text="PAPEL DE PAREDE" Margin="0,18,0,6" />
-                                    <TextBlock x:Name="WallpaperState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button x:Name="BtnWallpaper" Style="{StaticResource Btn}" Content="ESCOLHER IMAGEM..." Click="Wallpaper_Click" />
-                                        <Button x:Name="BtnWallpaperBack" Style="{StaticResource Btn}" Content="VOLTAR AO ANTERIOR" Margin="10,0,0,0" Click="WallpaperBack_Click" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="WallpaperStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
-                                    <TextBlock Style="{StaticResource Label}" Text="PAPEL DE PAREDE ANIMADO" Margin="0,18,0,6" />
-                                    <TextBlock x:Name="VideoWallState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button x:Name="BtnVideoWall" Style="{StaticResource Btn}" Content="ESCOLHER VÍDEO..." Click="VideoWall_Click" />
-                                        <Button x:Name="BtnVideoWallOff" Style="{StaticResource Btn}" Content="DESLIGAR" Margin="10,0,0,0" Click="VideoWallOff_Click" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="VideoWallStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
-                                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
-                                               Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas. Com um jogo aberto (da Steam, Epic, Ubisoft ou reconhecido pelo Windows), ele fecha para liberar a memória, aparece o papel de parede comum, e volta depois do jogo. Também fecha com todas as telas cobertas há 3 minutos por janelas maximizadas (ou pelo programa em uso em tela cheia), e volta quando uma aparecer. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido acima, na bateria. O vídeo é copiado para a pasta do MacShell." />
-                                    <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
-                                               Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource PanelBox}" Margin="0,14,0,0">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="AJUSTES DO WINDOWS" />
-                                <StackPanel Margin="14,0,14,14">
-                                    <TextBlock Style="{StaticResource Note}"
-                                               Text="Os ajustes que o instalador do MacShell fazia, um por um. Ao aplicar, o valor de antes fica guardado no backup.json do MacShell (o mesmo do instalador e do DESFAZER.bat); desfazer volta exatamente a ele. Nada de antivírus, Windows Update, serviços ou plano de energia." />
-                                    <StackPanel x:Name="WindowsTweakRows" Margin="0,10,0,0" />
-                                    <TextBlock x:Name="WindowsTweaksStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                            </Border>
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Vídeo (papel animado)" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock Style="{StaticResource Note}" Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas." />
+                                        <TextBlock x:Name="VideoWallState" Margin="0,8,0,0" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button x:Name="BtnVideoWall" Style="{StaticResource Btn}" Content="Escolher vídeo..." Click="VideoWall_Click" />
+                                            <Button x:Name="BtnVideoWallOff" Style="{StaticResource Btn}" Content="Desligar" Margin="10,0,0,0" Click="VideoWallOff_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="VideoWallStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                        <ToggleButton x:Name="HowVideo" Style="{StaticResource HowToggle}" Content="Quando ele para ou fecha" Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowVideo, Converter={StaticResource BoolToVis}}"
+                                                   Text="Com um jogo aberto (da Steam, Epic, Ubisoft ou reconhecido pelo Windows), ele fecha para liberar a memória, aparece o papel de parede comum, e volta depois do jogo. Também fecha com todas as telas cobertas há 3 minutos por janelas maximizadas (ou pelo programa em uso em tela cheia), e volta quando uma aparecer. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido em Barra do Mac, na bateria. O vídeo é copiado para a pasta do MacShell." />
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PartWindows" Visibility="Collapsed">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Ajustes do Windows" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock Style="{StaticResource Note}" Text="Aplicado por aqui, cada ajuste guarda o valor de antes e pode ser desfeito." />
+                                        <ToggleButton x:Name="HowTweaks" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowTweaks, Converter={StaticResource BoolToVis}}"
+                                                   Text="Os ajustes que o instalador do MacShell fazia, um por um. Ao aplicar, o valor de antes fica guardado no backup.json do MacShell (o mesmo do instalador e do DESFAZER.bat); desfazer volta exatamente a ele. Nada de antivírus, Windows Update, serviços ou plano de energia." />
+                                        <StackPanel x:Name="WindowsTweakRows" Margin="0,10,0,0" />
+                                        <TextBlock x:Name="WindowsTweaksStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PartAsus" Visibility="Collapsed">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Serviços da ASUS" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock Style="{StaticResource Note}" Text="Telemetria, propaganda e atualização de apps da ASUS: rodam o tempo todo e não fazem falta para usar o notebook." />
+                                        <ToggleButton x:Name="HowAsus" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowAsus, Converter={StaticResource BoolToVis}}"
+                                                   Text="Ficam de fora os que fazem algo no dia a dia: ASUS Optimization (teclas Fn, teclado iluminado, tela), AsusAppService (MyASUS), Armoury Crate e os drivers da BIOS. Desativar para e impede de abrirem de novo; reativar volta cada um exatamente como estava." />
+                                        <StackPanel x:Name="AsusServiceRows" Margin="0,10,0,0" />
+                                        <Button x:Name="BtnAsusServices" Style="{StaticResource BtnPrimary}" Margin="0,12,0,0"
+                                                HorizontalAlignment="Left" Click="AsusServices_Click" />
+                                        <TextBlock x:Name="AsusServicesStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- 09 Sobre -->
                     <StackPanel x:Name="PageAbout" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource H2}" Text="■  SOBRE" />
+                        <TextBlock Style="{StaticResource H2}" Text="Sobre" />
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="ATUALIZAÇÕES" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Atualizações" />
                                 <StackPanel Margin="14,0,14,14">
                                     <TextBlock x:Name="UpdateStatusText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                         <Button x:Name="BtnUpdate" Style="{StaticResource BtnPrimary}" Visibility="Collapsed" Margin="0,0,10,0" Click="Update_Click" />
-                                        <Button x:Name="BtnCheck" Style="{StaticResource Btn}" Content="VERIFICAR AGORA" Click="Check_Click" />
+                                        <Button x:Name="BtnCheck" Style="{StaticResource Btn}" Content="Verificar agora" Click="Check_Click" />
                                     </StackPanel>
                                     <TextBlock Style="{StaticResource Label}" Text="Chave de leitura do GitHub (o repositório é privado)" Margin="0,16,0,4" />
-                                    <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="TokenState" Style="{StaticResource Note}" />
+                                    <StackPanel x:Name="TokenSaved" Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Style="{StaticResource Btn}" Content="Trocar a chave" Click="ChangeToken_Click" />
+                                        <Button Style="{StaticResource Btn}" Content="Apagar" Margin="10,0,0,0" Click="DeleteToken_Click" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="TokenEdit" Orientation="Horizontal" Margin="0,8,0,0">
                                         <PasswordBox x:Name="TokenBox" Width="380" Background="{DynamicResource Panel2}" Foreground="{DynamicResource Text}"
                                                      BorderBrush="{DynamicResource Line2}" Padding="6,5" FontFamily="{DynamicResource Mono}" />
-                                        <Button Style="{StaticResource Btn}" Content="SALVAR CHAVE" Margin="10,0,0,0" Click="SaveToken_Click" />
-                                        <Button Style="{StaticResource Btn}" Content="APAGAR" Margin="10,0,0,0" Click="DeleteToken_Click" />
+                                        <Button Style="{StaticResource Btn}" Content="Salvar chave" Margin="10,0,0,0" Click="SaveToken_Click" />
                                     </StackPanel>
-                                    <TextBlock x:Name="TokenState" Style="{StaticResource Note}" Margin="0,6,0,0" />
                                     <ToggleButton x:Name="HowToken" Style="{StaticResource HowToggle}" Content="Como criar a chave" Margin="0,4,0,0" />
                                     <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
                                                Visibility="{Binding IsChecked, ElementName=HowToken, Converter={StaticResource BoolToVis}}"
@@ -567,7 +622,7 @@
                         </Border>
                         <Border Style="{StaticResource PanelBox}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource PanelHead}" Text="INICIAR COM O WINDOWS" />
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Iniciar com o Windows" />
                                 <StackPanel Margin="14,0,14,14">
                                     <TextBlock x:Name="StartupText" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
                                     <Button x:Name="BtnStartup" Style="{StaticResource Btn}" HorizontalAlignment="Left" Margin="0,10,0,0" Click="Startup_Click" />
@@ -581,7 +636,7 @@
                                 <TextBlock x:Name="AboutDetails" Style="{StaticResource Note}" Margin="0,4,0,0"
                                            Visibility="{Binding IsChecked, ElementName=HowAbout, Converter={StaticResource BoolToVis}}" />
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                    <Button Style="{StaticResource Btn}" Content="ABRIR A PASTA DE DADOS" Click="OpenData_Click" />
+                                    <Button Style="{StaticResource Btn}" Content="Abrir a pasta de dados" Click="OpenData_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

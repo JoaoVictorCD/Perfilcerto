@@ -25,6 +25,8 @@ public partial class MainWindow
             "As duas versões usam a mesma pasta de dados, mas não rodam ao mesmo tempo.\n\n" +
             "Registro de eventos: perfilcerto.log na pasta de dados.";
         RefreshStartup();
+        TokenBox.Clear();                                  // uma troca de chave largada no meio não fica aberta
+        ShowToken(editing: !Updater.HasToken);
     }
 
     // -- iniciar com o Windows ----------------------------------------------------
@@ -39,17 +41,17 @@ public partial class MainWindow
         {
             StartupText.Text = "Desligado. Ligado, o PerfilCerto abre na bandeja ao entrar no Windows e aplica o último perfil, " +
                                "também na bateria e sem pedir confirmação de administrador.";
-            BtnStartup.Content = "LIGAR";
+            BtnStartup.Content = "Ligar";
         }
         else if (_startupOk)
         {
             StartupText.Text = "Ligado: ao entrar no Windows, esta versão abre na bandeja e aplica o último perfil.";
-            BtnStartup.Content = "DESLIGAR";
+            BtnStartup.Content = "Desligar";
         }
         else
         {
             StartupText.Text = $"Ligado para outra versão: {cmd}";
-            BtnStartup.Content = "ABRIR ESTA VERSÃO AO ENTRAR NO WINDOWS";
+            BtnStartup.Content = "Abrir esta versão ao entrar no Windows";
         }
         if (error is not null) StartupText.Text += "\n" + error;
     }
@@ -84,10 +86,29 @@ public partial class MainWindow
         var info = _app.AvailableUpdate;
         UpdateStatusText.Text = $"Versão instalada: {App.Version}. {_app.UpdateStatus}";
         BtnUpdate.Visibility = info is null ? Visibility.Collapsed : Visibility.Visible;
-        BtnUpdate.Content = info is null ? "" : $"ATUALIZAR PARA {info.Version}";
+        BtnUpdate.Content = info is null ? "" : $"Atualizar para {info.Version}";
         ChipUpdate.Visibility = BtnUpdate.Visibility;
-        ChipUpdate.Content = info is null ? "" : $"VERSÃO {info.Version} DISPONÍVEL";
+        ChipUpdate.Content = info is null ? "" : $"Versão {info.Version} disponível";
+        ShowToken(editing: _tokenEditing || !Updater.HasToken);
+    }
+
+    private bool _tokenEditing;
+
+    /// <summary>Com a chave salva, o campo só aparece ao pedir para trocar.</summary>
+    private void ShowToken(bool editing)
+    {
+        _tokenEditing = editing;                           // a verificação automática não fecha o campo no meio da digitação
         TokenState.Text = Updater.HasToken ? "Chave salva neste PC." : "Nenhuma chave salva.";
+        TokenSaved.Visibility = Updater.HasToken && !editing ? Visibility.Visible : Visibility.Collapsed;
+        TokenEdit.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        HowToken.Visibility = TokenEdit.Visibility;
+        if (!editing) HowToken.IsChecked = false;
+    }
+
+    private void ChangeToken_Click(object sender, RoutedEventArgs e)
+    {
+        ShowToken(editing: true);
+        TokenBox.Focus();
     }
 
     private void ChipUpdate_Click(object sender, RoutedEventArgs e) => NavAbout.IsChecked = true;
@@ -114,8 +135,14 @@ public partial class MainWindow
 
     private async void SaveToken_Click(object sender, RoutedEventArgs e)
     {
+        if (string.IsNullOrWhiteSpace(TokenBox.Password))
+        {
+            TokenState.Text = "Cole a chave no campo antes de salvar.";    // salvar vazio apagaria a chave atual
+            return;
+        }
         Updater.SaveToken(TokenBox.Password);
         TokenBox.Clear();
+        _tokenEditing = false;
         RefreshUpdate();
         UpdateStatusText.Text = "Chave salva. Verificando...";
         await _app.CheckForUpdates();
@@ -124,6 +151,7 @@ public partial class MainWindow
     private void DeleteToken_Click(object sender, RoutedEventArgs e)
     {
         Updater.DeleteToken();
+        _tokenEditing = false;
         RefreshUpdate();
     }
 

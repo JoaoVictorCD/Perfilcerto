@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -60,15 +61,13 @@ public partial class MainWindow
             ? "Modos oficiais da ASUS, plano Equilibrado do Windows e placa de vídeo sem ajustes. Use para comparar."
             : "Ajustes medidos pelo PerfilCerto neste notebook.";
         string? active = cfg.ActiveProfile;
-        ChipProfile.Text = "PERFIL  " + (active is null ? "NENHUM" : ProfileNames.Display(active).ToUpperInvariant())
-                           + (factory && active != ProfileNames.Manual && active is not null ? " · FÁBRICA" : "");
+        ShowProfileChip(cfg);
         var profiles = cfg.Profiles;
         bool busy = _switching is not null || _app.Profiles.Switching;
         Cards.Children.Clear();
-        // O Manual só vira cartão quando está configurado; senão, uma faixa discreta embaixo.
+        // O Manual só aparece quando está configurado (o editor dele ainda está só na versão Python).
         bool manualCard = cfg.Manual is not null;
         Cards.Columns = manualCard ? 4 : 3;
-        ManualStrip.Visibility = manualCard ? Visibility.Collapsed : Visibility.Visible;
         for (int i = 0; i < ProfileNames.All.Length; i++)
         {
             string name = ProfileNames.All[i];
@@ -78,8 +77,39 @@ public partial class MainWindow
                        : profiles.TryGetValue(name, out var found) ? found : null;
             Cards.Children.Add(Card(name, Codes[i], p, name == active, factory && name != ProfileNames.Manual, busy, cfg));
         }
-        ShowOffsets(factory ? null : profiles);
+        ShowOffsets(factory || ProfileDetails.IsChecked != true ? null : profiles);
+        ScoreNote.Text = _scores is null ? "Lendo a última pontuação..."
+            : _scores.Value.When is string when ? $"Pontuação e consumo em carga total, medidos em {when} (aba Pontuação)."
+            : "Rode a Pontuação para ver aqui os pontos e o consumo de cada perfil.";
     }
+
+    // A última pontuação: lida ao abrir a aba pela primeira vez e depois de cada rodada nova. null = ainda não lida.
+    private (string? When, List<BenchResult> Results)? _scores;
+
+    private void OpenProfiles()
+    {
+        RefreshProfiles();
+        if (_scores is null) _ = LoadScores();
+    }
+
+    /// <summary>Lê os relatórios fora da thread da janela e redesenha os cartões. Relatório estragado vale como "sem medida".</summary>
+    private async Task LoadScores()
+    {
+        try
+        {
+            _scores = await Task.Run(BenchReport.LoadLast) is (_, string when, _, List<BenchResult> results)
+                ? (when, results) : (null, new List<BenchResult>());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException or System.Text.Json.JsonException
+                                      or System.IO.IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Perfis: não deu para ler a última pontuação", ex);
+            _scores = (null, new List<BenchResult>());
+        }
+        RefreshProfiles();
+    }
+
+    private void ProfileDetails_Click(object sender, RoutedEventArgs e) => RefreshProfiles();
 
     /// <summary>Os offsets da placa são os mesmos nos três perfis: aparecem uma vez, acima dos cartões.</summary>
     private void ShowOffsets(Dictionary<string, Profile>? profiles)
@@ -117,17 +147,17 @@ public partial class MainWindow
         card.Child = dock;
         var head = new StackPanel { Margin = new Thickness(12, 10, 12, 10) };
         var top = new DockPanel();
-        top.Children.Add(new TextBlock { Text = code + (factory ? " · FÁBRICA" : ""), Style = (Style)FindResource("Label") });
+        top.Children.Add(new TextBlock { Text = code + (factory ? " · de fábrica" : ""), Style = (Style)FindResource("Label") });
         if (on)
         {
-            var badge = new TextBlock { Text = "● ATIVO", FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Right };
+            var badge = new TextBlock { Text = "● Ativo", FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Right };
             badge.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             top.Children.Add(badge);
         }
         head.Children.Add(top);
         head.Children.Add(new TextBlock
         {
-            Text = ProfileNames.Display(name).ToUpperInvariant(),
+            Text = ProfileNames.Display(name),
             FontSize = 18, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 0, 4),
             Foreground = on ? accent : (Brush)FindResource("Text"),
         });
@@ -148,7 +178,7 @@ public partial class MainWindow
         {
             var button = new Button
             {
-                Content = "ATIVAR",
+                Content = "Ativar",
                 Style = (Style)FindResource("BtnPrimary"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(12),
@@ -168,36 +198,43 @@ public partial class MainWindow
         {
             var missing = new TextBlock
             {
-                Text = name == ProfileNames.Manual
-                    ? "Ainda não configurado. Configure na versão Python (aba Perfis > Editar)."
-                    : "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
+                Text = "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
                 Style = (Style)FindResource("Note"), Margin = new Thickness(0, 8, 0, 8),
             };
             Grid.SetColumnSpan(missing, 2);
             rows.Children.Add(missing);
         }
-        else if (factory)
-        {
-            AddRow(rows, "Modo da ASUS", AsusModes.Display(p.AsusMode));
-            AddRow(rows, "Plano do Windows", "Equilibrado (padrão)");
-            AddRow(rows, "Placa de vídeo", "Sem offsets nem limite");
-            AddRow(rows, "Ventoinhas", "Curva de fábrica");
-        }
         else
         {
-            AddRow(rows, "Turbo da CPU", Boost(p.BoostMode));
-            AddRow(rows, "Energia", EppText(p.Epp));
-            AddRow(rows, "Clock da CPU", p.CpuFreqCapMhz > 0 ? $"até {p.CpuFreqCapMhz} MHz" : "Sem limite");
-            AddRow(rows, "Clock da placa", p.GpuClockCapMhz > 0 ? $"até {p.GpuClockCapMhz} MHz" : "Sem limite");
-            if (name == ProfileNames.Manual)
-                AddRow(rows, "Offsets da placa", $"{p.CoreOffset:+0;-0;0} / {p.MemOffset:+0;-0;0}");
+            var score = BenchScore.For(_scores?.Results ?? new List<BenchResult>(), name, factory ? Config.SourceFactory : Config.SourcePerfilCerto);
+            AddRow(rows, "Pontuação 3D", score is null ? "Sem medida" : $"{score.Score:N0} pontos");
+            AddRow(rows, "Consumo", score?.TotalW is double w ? $"{w:0} W" : "Sem medida");
             AddRow(rows, name == ProfileNames.Manual ? "Modo base da ASUS" : "Modo da ASUS", AsusModes.Display(p.AsusMode));
-            if (name != ProfileNames.Manual)
+            if (!factory && name != ProfileNames.Manual)
                 AddRow(rows, "Placa dedicada", name == ProfileNames.Economia && cfg.EcoGpuInEconomy ? "Desligada (Eco)" : "Ligada");
-            AddRow(rows, "Ventoinhas", p.FanCpu is null && p.FanGpu is null ? "De fábrica" : "Própria");
+            if (ProfileDetails.IsChecked == true) AddTechnicalRows(rows, name, p, factory);
         }
         dock.Children.Add(rows);
         return card;
+    }
+
+    /// <summary>Os ajustes que o perfil aplica (botão "Detalhes técnicos").</summary>
+    private void AddTechnicalRows(Grid rows, string name, Profile p, bool factory)
+    {
+        if (factory)
+        {
+            AddRow(rows, "Plano do Windows", "Equilibrado (padrão)");
+            AddRow(rows, "Placa de vídeo", "Sem offsets nem limite");
+            AddRow(rows, "Ventoinhas", "Curva de fábrica");
+            return;
+        }
+        AddRow(rows, "Turbo da CPU", Boost(p.BoostMode));
+        AddRow(rows, "Energia", EppText(p.Epp));
+        AddRow(rows, "Clock da CPU", p.CpuFreqCapMhz > 0 ? $"até {p.CpuFreqCapMhz} MHz" : "Sem limite");
+        AddRow(rows, "Clock da placa", p.GpuClockCapMhz > 0 ? $"até {p.GpuClockCapMhz} MHz" : "Sem limite");
+        if (name == ProfileNames.Manual)
+            AddRow(rows, "Offsets da placa", $"{p.CoreOffset:+0;-0;0} / {p.MemOffset:+0;-0;0}");
+        AddRow(rows, "Ventoinhas", p.FanCpu is null && p.FanGpu is null ? "De fábrica" : "Própria");
     }
 
     /// <summary>Um dado do cartão: rótulo pequeno em cima, valor embaixo, em duas colunas. O que não couber quebra a linha, sem cortar.</summary>

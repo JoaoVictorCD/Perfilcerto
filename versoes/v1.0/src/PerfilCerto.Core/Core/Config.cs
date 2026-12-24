@@ -85,6 +85,10 @@ public sealed class Config
 
     public bool HasProfiles => Root["profiles"] is JsonObject o && o.Count > 0;
 
+    /// <summary>Se há o que aplicar: o Manual precisa estar configurado; os outros, medidos (ou os de fábrica escolhidos).</summary>
+    public bool CanChoose(string profile) =>
+        profile == ProfileNames.Manual ? Manual is not null : HasProfiles || Source == SourceFactory;
+
     public Profile? Manual
     {
         get => Root["manual"] is JsonObject o ? o.Deserialize<Profile>() : null;

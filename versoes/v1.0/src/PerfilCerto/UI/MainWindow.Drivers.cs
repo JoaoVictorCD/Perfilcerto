@@ -19,6 +19,23 @@ public partial class MainWindow
 
     private async void Drivers_Click(object sender, RoutedEventArgs e) => await CheckDrivers();
 
+    /// <summary>Ao abrir a aba sem ter verificado nesta sessão: o resumo da última vez.</summary>
+    private void ShowLastDriverCheck()
+    {
+        if (_drivers is not null || !BtnDrivers.IsEnabled) return;
+        DriversStatus.Text = LastDriverCheck.Load(Config.Load())?.Describe() ?? "Ainda não verificado.";
+    }
+
+    private static void RememberDriverCheck(List<DriverItem> items)
+    {
+        try { LastDriverCheck.From(items, DateTime.Now).Save(Config.Load()); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // A lista de agora aparece normalmente; só o resumo para a próxima abertura se perde.
+            Log.Error("Drivers: não deu para guardar o resumo da verificação", ex);
+        }
+    }
+
     private async Task CheckDrivers(string? prefix = null)
     {
         BtnDrivers.IsEnabled = false;
@@ -27,6 +44,7 @@ public partial class MainWindow
         try
         {
             _drivers = await DriverUpdates.CheckAsync();
+            RememberDriverCheck(_drivers);
             int news = _drivers.Count(d => d.Status == "nova");
             int hidden = _drivers.Count(d => !Shown(d));
             var plan = DriverInstaller.Plan(_drivers);
@@ -36,12 +54,12 @@ public partial class MainWindow
                     (biosNew ? " (a da BIOS é feita à mão). " : ". ")) +
                 $"Modelo {model}, BIOS {bios}. Verificado às {DateTime.Now:HH:mm}." +
                 (hidden > 0 ? $" {hidden} itens da lista da ASUS não se aplicam aqui (peça de outra versão do modelo, app da " +
-                              "Microsoft Store ou app opcional não instalado): MOSTRAR TAMBÉM lista e explica cada um." : "") +
+                              "Microsoft Store ou app opcional não instalado): \"Mostrar também\" lista e explica cada um." : "") +
                 Sources(_drivers);
             Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens ({string.Join(", ", _drivers.GroupBy(d => d.Source).Select(g => $"{g.Key} {g.Count()}"))})");
             BtnDriversAll.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
             BtnDriversUpdateAll.Visibility = plan.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            BtnDriversUpdateAll.Content = $"ATUALIZAR TUDO ({plan.Count})";
+            BtnDriversUpdateAll.Content = $"Atualizar tudo ({plan.Count})";
             RenderDrivers();
         }
         catch (Exception ex)
@@ -85,7 +103,7 @@ public partial class MainWindow
     {
         _driversCts?.Cancel();
         BtnDriversStop.IsEnabled = false;
-        BtnDriversStop.Content = "PARANDO DEPOIS DESTE...";
+        BtnDriversStop.Content = "Parando depois deste...";
     }
 
     private async Task InstallDrivers(List<DriverItem> plan)
@@ -105,7 +123,7 @@ public partial class MainWindow
         BtnDrivers.IsEnabled = BtnDriversUpdateAll.IsEnabled = false;
         BtnDriversStop.Visibility = Visibility.Visible;
         BtnDriversStop.IsEnabled = true;
-        BtnDriversStop.Content = "PARAR DEPOIS DESTE";
+        BtnDriversStop.Content = "Parar depois deste";
         DriversProgress.Visibility = Visibility.Visible;
         RenderDrivers();
         var lines = new List<string>();
@@ -170,7 +188,7 @@ public partial class MainWindow
     private void DriversAll_Click(object sender, RoutedEventArgs e)
     {
         _driversAll = !_driversAll;
-        BtnDriversAll.Content = _driversAll ? "ESCONDER OS QUE NÃO SE APLICAM" : "MOSTRAR TAMBÉM OS QUE NÃO SE APLICAM";
+        BtnDriversAll.Content = _driversAll ? "Esconder os que não se aplicam" : "Mostrar também os que não se aplicam";
         RenderDrivers();
     }
 
@@ -209,7 +227,7 @@ public partial class MainWindow
             // BIOS: só download, à mão. Driver: instala este pelo mesmo caminho do "Atualizar tudo".
             action = new Button
             {
-                Content = d.IsBios ? "BAIXAR" : "INSTALAR", Style = (Style)FindResource("Btn"),
+                Content = d.IsBios ? "Baixar" : "Instalar", Style = (Style)FindResource("Btn"),
                 Padding = new Thickness(8, 3, 8, 3), Tag = d, IsEnabled = !_installingDrivers,
             };
             action.Click += DriverDownload_Click;

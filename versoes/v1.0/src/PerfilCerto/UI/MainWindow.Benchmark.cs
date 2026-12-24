@@ -18,6 +18,7 @@ public partial class MainWindow
     private string? _benchFolder;
     private readonly List<BenchResult> _benchResults = new();
     private readonly List<StressLoop> _stressLoops = new();
+    private bool _stressRunning;
 
     private void ShowLastBenchmark()
     {
@@ -37,7 +38,7 @@ public partial class MainWindow
         if (BenchReport.LoadLastStress() is (_, string sWhen, Stress3DResult sr))
         {
             _stressLoops.AddRange(sr.Loops);
-            StressHead.Text = $"TESTE DE ESTRESSE · {sr.Label.ToUpperInvariant()} · {sWhen}";
+            StressHead.Text = $"Teste de estresse · {sr.Label} · {sWhen}";
             StressStatus.Text = BenchScore.StressSummary(sr);
             RenderStress(sr.LoopsPlanned);
         }
@@ -85,6 +86,7 @@ public partial class MainWindow
             else
             {
                 _benchFolder = folder;
+                await LoadScores();                               // os cartões de Perfis mostram a rodada nova
                 BtnBenchTxt.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
                 BenchStatus.Text = BenchScore.Summary(_benchResults) + " O perfil de antes voltou.";
             }
@@ -105,9 +107,10 @@ public partial class MainWindow
         if (answer != MessageBoxResult.Yes) return;
 
         SetBenchRunning(true);
+        _stressRunning = true;
         _stressLoops.Clear();
         StressBox.Visibility = Visibility.Visible;
-        StressHead.Text = "TESTE DE ESTRESSE · RODANDO";
+        StressHead.Text = "Teste de estresse · rodando";
         StressStatus.Text = $"Loop 1 de {Benchmark3D.StressLoops}...";
         RenderStress(Benchmark3D.StressLoops);
         BenchStatus.Text = "Teste de estresse rodando no perfil ativo.";
@@ -128,13 +131,14 @@ public partial class MainWindow
             }
             _benchFolder = folder ?? _benchFolder;
             BtnBenchTxt.Visibility = _benchFolder is null ? Visibility.Collapsed : Visibility.Visible;
-            StressHead.Text = $"TESTE DE ESTRESSE · {result.Label.ToUpperInvariant()}";
+            StressHead.Text = $"Teste de estresse · {result.Label}";
             StressStatus.Text = BenchScore.StressSummary(result);
             BenchStatus.Text = "Teste de estresse terminado.";
             RenderStress(result.LoopsPlanned);
         }
         finally
         {
+            _stressRunning = false;
             SetBenchRunning(false);
         }
     }
@@ -264,10 +268,10 @@ public partial class MainWindow
         var (fastest, efficient, _) = BenchScore.Best(_benchResults);
         BenchHighlights.Visibility = fastest is null ? Visibility.Collapsed : Visibility.Visible;
         if (fastest is null) return;
-        AddHighlight("MAIOR PONTUAÇÃO ▲", $"{fastest.Score:N0}", ProfileNames.Label(fastest.Profile, fastest.Source));
+        AddHighlight("Maior pontuação ▲", $"{fastest.Score:N0}", ProfileNames.Label(fastest.Profile, fastest.Source));
         if (efficient?.PointsPerWatt is double ppw)
-            AddHighlight("MAIS EFICIENTE ◆", $"{ppw:0.0}", "pts/W · " + ProfileNames.Label(efficient.Profile, efficient.Source));
-        AddHighlight("PERFIS MEDIDOS", $"{_benchResults.Count}", _benchResults.All(r => r.Ok) ? "todos ok" : $"{_benchResults.Count(r => !r.Ok)} com problema");
+            AddHighlight("Mais eficiente ◆", $"{ppw:0.0}", "pts/W · " + ProfileNames.Label(efficient.Profile, efficient.Source));
+        AddHighlight("Perfis medidos", $"{_benchResults.Count}", _benchResults.All(r => r.Ok) ? "todos ok" : $"{_benchResults.Count(r => !r.Ok)} com problema");
     }
 
     private void AddHighlight(string title, string value, string note)

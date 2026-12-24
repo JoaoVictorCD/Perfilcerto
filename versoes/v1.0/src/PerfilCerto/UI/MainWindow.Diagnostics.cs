@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using PerfilCerto.Core;
@@ -23,8 +25,8 @@ public partial class MainWindow
     private void ShowDiagnostic(DiagnosticReport? r)
     {
         _diag = r;
-        DiagRows.Children.Clear();
-        _diagGroup = null;
+        ClearCheckRows();
+        DiagBox.Visibility = r is { Checks.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         DiagCaps.Children.Clear();
         BtnDiagTxt.Visibility = r is null ? Visibility.Collapsed : Visibility.Visible;
         DiagCapsBox.Visibility = r is { Capabilities.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
@@ -35,7 +37,7 @@ public partial class MainWindow
         }
         string when = Reports.When(r.Started);
         DiagSummary.Text = $"Último diagnóstico: {when}, versão {r.Version}. {r.Message}";
-        foreach (var c in r.Checks) AddCheckRow(c);
+        ShowChecks(r.Checks);
         foreach (var (key, label) in CapabilityLabels)
         {
             if (!r.Capabilities.TryGetValue(key, out bool on)) continue;
@@ -46,24 +48,55 @@ public partial class MainWindow
         }
     }
 
-    private void AddCheckRow(Check c)
+    private void ClearCheckRows()
+    {
+        DiagRows.Children.Clear();
+        DiagRest.Children.Clear();
+        DiagRestToggle.Visibility = Visibility.Collapsed;
+        _diagGroup = null;
+    }
+
+    /// <summary>O que precisa de atenção aparece logo; o resto fica recolhido.</summary>
+    private void ShowChecks(List<Check> checks)
+    {
+        var (problems, rest) = Check.Split(checks);
+        DiagRows.Children.Add(new TextBlock
+        {
+            Text = problems.Count == 0 ? "Nenhum problema encontrado" : $"Precisa de atenção ({problems.Count})",
+            Style = (Style)FindResource("PanelHead"),
+        });
+        foreach (var c in problems) DiagRows.Children.Add(CheckRow(c));
+        if (rest.Count == 0) return;
+        int ok = rest.Count(c => c.Estado == Check.Ok), other = rest.Count - ok;
+        DiagRestToggle.Content = (ok == 1 ? "1 item certo" : $"{ok} itens certos") + (other > 0 ? $" e {other} sem resultado" : "");
+        DiagRestToggle.Visibility = Visibility.Visible;
+        foreach (var c in rest) AddCheckRow(DiagRest, c);
+    }
+
+    /// <summary>Uma linha com o título do grupo antes, quando ele muda.</summary>
+    private void AddCheckRow(Panel rows, Check c)
     {
         if (c.Grupo != _diagGroup)
         {
             _diagGroup = c.Grupo;
-            DiagRows.Children.Add(new TextBlock
+            rows.Children.Add(new TextBlock
             {
-                Text = c.Grupo.ToUpperInvariant(), Style = (Style)FindResource("PanelHead"),
-                Margin = new Thickness(12, DiagRows.Children.Count == 0 ? 10 : 16, 12, 4),
+                Text = c.Grupo, Style = (Style)FindResource("PanelHead"),
+                Margin = new Thickness(14, rows.Children.Count == 0 ? 10 : 16, 14, 4),
             });
         }
+        rows.Children.Add(CheckRow(c));
+    }
+
+    private static Border CheckRow(Check c)
+    {
         string brush = c.Estado switch { Check.Ok => "Ok", Check.Aviso => "Warn", Check.Falha => "Bad", _ => "Faint" };
-        DiagRows.Children.Add(Table.Row(false, new[]
+        return Table.Row(false, new[]
         {
             new Table.Cell(c.Estado.ToUpperInvariant(), 70, brush, Pixels: true, Bold: true),
             new Table.Cell(c.Nome, 230, "Text", Mono: false, Pixels: true, Wrap: true),
             new Table.Cell(c.Detalhe, 1, "Dim", Mono: false, Wrap: true),
-        }));
+        });
     }
 
     private async void Diag_Click(object sender, RoutedEventArgs e)
@@ -76,15 +109,15 @@ public partial class MainWindow
         BtnDiag.IsEnabled = false;
         BtnDiagTxt.Visibility = Visibility.Collapsed;
         DiagCapsBox.Visibility = Visibility.Collapsed;
-        DiagRows.Children.Clear();
-        _diagGroup = null;
+        ClearCheckRows();
+        DiagBox.Visibility = Visibility.Visible;
         int n = 0;
         DiagSummary.Text = _app.Profiles.Switching ? "Esperando a troca de perfil terminar..." : $"Rodando... 0 de {Diagnostics.Count}";
         try
         {
             var r = await _app.RunDiagnostic(c =>
             {
-                AddCheckRow(c);
+                AddCheckRow(DiagRows, c);
                 DiagSummary.Text = $"Rodando... {++n} de {Diagnostics.Count}" +
                                    (c.Nome == "Planos de energia" ? " (agora a CPU fica 8 s em carga total)" : "");
             });

@@ -21,16 +21,21 @@ instância única, para não brigarem pelo hardware).
   e vermelha (CPU 95 °C, GPU 87 °C); é só aviso. Só lê os sensores com a janela aberta
   ou o MacShell ligado. Com a placa NVIDIA dormindo, não pergunta nada que a acorde: o clock
   aparece como "parada" e o consumo, como "—".
-- Troca de perfil pela janela e pelo ícone: Economia, Equilibrado,
+- Troca de perfil pelo botão do cabeçalho (de qualquer aba), pela aba Perfis e pelo ícone: Economia, Equilibrado,
   Desempenho e Manual; chave **Perfis do PerfilCerto × Perfis de fábrica
   (ASUS)**; modo Eco (placa dedicada desligada no Economia); curvas de
   ventoinha do Manual, nunca abaixo do Silencioso de fábrica.
 - A troca fala direto com o Windows (API de planos de energia), com a BIOS
   da ASUS e com o driver da NVIDIA: nenhum programa é aberto no caminho.
+- Atalhos: Ctrl+1 a Ctrl+9 abrem as abas, na ordem do menu. Com um teste
+  rodando, as outras abas mostram um aviso com o andamento e o caminho de volta.
+- Cartões de Perfis: pontos e consumo da última Pontuação 3D, modo da ASUS e
+  placa dedicada; os ajustes ficam em "Detalhes técnicos". O Manual só aparece
+  quando está configurado.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
   Um erro que se repete sai completo uma vez e depois só contado.
-- Otimização da GPU (aba 03): o mesmo teste CUDA (kernels PTX idênticos) da
+- Otimização da GPU: o mesmo teste CUDA (kernels PTX idênticos) da
   versão Python, com busca em duas etapas: clock de fábrica, núcleo de 30 em
   30 MHz até +300 e memória de 100 em 100 até +1000; na primeira falha, refina
   entre o último aprovado e o reprovado com passos que caem pela metade até o
@@ -49,7 +54,7 @@ instância única, para não brigarem pelo hardware).
   mais forte (placa: 52% em 73 °C, 82% em 81 °C, 95% em 85 °C), sempre acima
   da curva de fábrica do Silencioso e abaixo da do Turbo. Regravadas ao acordar
   e ao ligar ou desligar a tomada (a BIOS pode voltar às de fábrica).
-- Pontuação 3D (aba 04), no estilo do 3DMark Time Spy: cena própria em
+- Pontuação 3D, no estilo do 3DMark Time Spy: cena própria em
   Direct3D 11 a 2560x1440, fora da tela, com até 3 quadros na fila (como num
   jogo). Por perfil: aquecimento que não conta, teste gráfico 1 (geometria:
   131 mil cubos, 16 luzes), teste gráfico 2 (sombreamento: ray marching com
@@ -81,15 +86,16 @@ instância única, para não brigarem pelo hardware).
   97% ou mais do melhor, como o do 3DMark. A cada 2 s um quadro fixo é
   conferido pixel a pixel (artefato = clock instável). A mesma cena confirma o
   resultado da otimização da GPU antes de gravar os perfis.
-- Diagnóstico (aba 05): 26 verificações em uns 15 s, com 8 s de carga na CPU.
+- Diagnóstico: 26 verificações em uns 15 s, com 8 s de carga na CPU.
   Grava o relatório no mesmo formato da versão Python e o `capacidades.json`.
   Com a placa desligada no modo Eco, a parte da GPU não é testada e mantém o
-  resultado do diagnóstico anterior.
-- Bateria (aba 06): carga, saúde (capacidade atual x de fábrica) e limite de
+  resultado do diagnóstico anterior. Na tela, falhas e avisos vêm primeiro; os
+  itens certos ficam recolhidos.
+- Bateria: carga, saúde (capacidade atual x de fábrica) e limite de
   carga da BIOS da ASUS nos três valores do MyASUS (60, 80 e 100%), com
   "carregar até 100% uma vez". O limite é reaplicado ao abrir, ao acordar,
   ao ligar ou tirar da tomada e ao desligar o Windows.
-- Drivers (aba 07): compara drivers e BIOS instalados com o site de quem
+- Drivers: compara drivers e BIOS instalados com o site de quem
   fabrica a peça quando dá. A placa NVIDIA vem direto da NVIDIA (o serviço da
   página de drivers, pelo nome da placa). O resto (Intel, áudio, rede,
   chipset, teclado) e a BIOS vêm da página de suporte da ASUS para o modelo:
@@ -103,7 +109,11 @@ instância única, para não brigarem pelo hardware).
   instaladores oficiais, esperando cada um terminar; pacotes só com .inf vão
   pelo pnputil. A BIOS fica de fora e é baixada à mão. Só links https da
   asus.com e da nvidia.com.
-- Personalização (aba 08): aparência na hora, sem reabrir. Cinco visuais prontos
+  O resumo da última verificação (data e nomes) fica no `config.json` e aparece
+  ao reabrir; para instalar é preciso verificar de novo.
+- Personalização, em cinco partes: Aparência, Barra do Mac, Papel de
+  parede, Windows e ASUS. Só a parte aberta lê o que precisa.
+  Aparência: vale na hora, sem reabrir. Cinco visuais prontos, cada um com miniatura
   (Grafite: escuro, ciano, cantos suaves; Terminal: preto, verde, fonte de
   terminal e cantos retos; Papel: claro, azul, cantos redondos; Vidro claro e
   Vidro escuro: inspirados no macOS, com a aba escolhida em pílula azul e as
@@ -112,7 +122,7 @@ instância única, para não brigarem pelo hardware).
   Mono, todas SIL OFL 1.1) vão dentro do .exe, em pesos fixos: nenhuma
   atualização do Windows ou de outro programa as tira do lugar
   (`src/PerfilCerto/Fontes`, com as licenças).
-  Serviços da ASUS (também em Personalização): desativa só os de telemetria,
+  Serviços da ASUS (parte ASUS): desativa só os de telemetria,
   propaganda e atualização de apps (análise e diagnóstico do sistema do
   MyASUS, Software Manager, Live Update, verificador de atualizações, ASUS
   Link e ASUS Switch), guardando o tipo de inicialização de antes para
@@ -132,7 +142,7 @@ instância única, para não brigarem pelo hardware).
   `agente.log`.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
-- Aparência do Mac (Personalização): o MacShell (barra superior, dock, busca com
+- Aparência do Mac (Personalização, parte Barra do Mac): o MacShell (barra superior, dock, busca com
   Alt+Espaço e widgets no estilo do macOS) agora vem dentro do PerfilCerto.
   Roda num processo separado, este mesmo .exe aberto com `--aparencia`, sem
   administrador: fechar ou atualizar o PerfilCerto não derruba a barra, e um
@@ -141,9 +151,9 @@ instância única, para não brigarem pelo hardware).
   barra, com as mesmas configurações (`%LOCALAPPDATA%\MacShell`); "Voltar para
   o MacShell.exe" desfaz. Antes de uma atualização a barra fecha e a versão
   nova a reabre. Código em `src/PerfilCerto.Aparencia`.
-  No mesmo painel: as opções da barra e do dock (tema, tamanho dos ícones,
+  Na mesma parte: as opções da barra e do dock (tema, tamanho dos ícones,
   widgets, bateria, tecla Windows, dock com janela maximizada), gravadas no
-  `config.txt` do MacShell, e o papel de parede (área de trabalho e tela de
+  `config.txt` do MacShell. Na parte Papel de parede: a imagem (área de trabalho e tela de
   bloqueio, com "voltar ao anterior"). Papel de parede animado: um vídeo em
   loop, sem som, atrás dos ícones de todas as telas (desenhado pelo MacShell,
   `Interface/PapelAnimado.cs`; no Windows 11 24H2 em diante, dentro de uma
@@ -155,7 +165,7 @@ instância única, para não brigarem pelo hardware).
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
   (imagem: área de trabalho e tela de bloqueio; vídeo: papel animado).
-- Ajustes do Windows (Personalização): os que o instalador do MacShell fazia, um por
+- Ajustes do Windows (Personalização, parte Windows): os que o instalador do MacShell fazia, um por
   um, com aplicar e desfazer (tema escuro, transparência, barra do Windows
   oculta, tela de bloqueio direto na senha e sem notícias, agendamento de GPU,
   Modo de Jogo, inicialização sem espera, menus rápidos, sem Widgets, busca sem

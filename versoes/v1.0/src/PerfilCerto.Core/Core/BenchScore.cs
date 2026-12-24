@@ -113,6 +113,10 @@ public static class BenchScore
         return (fastest, ok.Where(r => r.PointsPerWatt is not null).OrderByDescending(r => r.PointsPerWatt).FirstOrDefault(), tie);
     }
 
+    /// <summary>A medida de um perfil, para o cartão dele. null = não foi medido ou não terminou.</summary>
+    public static BenchResult? For(IEnumerable<BenchResult> results, string profile, string source) =>
+        results.FirstOrDefault(r => r.Ok && r.Score > 0 && r.Profile == profile && r.Source == source);
+
     public static string Summary(List<BenchResult> results)
     {
         var (fastest, efficient, tie) = Best(results);

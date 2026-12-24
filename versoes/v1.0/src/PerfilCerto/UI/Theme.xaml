@@ -26,7 +26,7 @@
     <SolidColorBrush x:Key="SegTrack" Color="#10140E" />
     <SolidColorBrush x:Key="SegLine" Color="#394531" />
     <Thickness x:Key="PanelMargin">0,0,0,14</Thickness>
-    <Thickness x:Key="HeadMargin">12,9,12,9</Thickness>
+    <Thickness x:Key="HeadMargin">14,9,14,9</Thickness>
     <Thickness x:Key="BtnPadding">16,8</Thickness>
     <Thickness x:Key="NavPadding">14,11</Thickness>
     <Thickness x:Key="SegPadding">14,8</Thickness>
@@ -40,6 +40,17 @@
     <FontFamily x:Key="Mono">Consolas</FontFamily>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
+    <!-- Ícones do menu, desenhados num quadro de 16x16: não dependem de fonte instalada no Windows -->
+    <Geometry x:Key="IconMonitor">M1,8 H4.5 L6.5,3 L9.5,13 L11.5,8 H15</Geometry>
+    <Geometry x:Key="IconProfiles">M2,4 H14 M2,8 H14 M2,12 H14 M5,2.3 V5.7 M11,6.3 V9.7 M7,10.3 V13.7</Geometry>
+    <Geometry x:Key="IconOptimize">M9,1.5 L3.5,9 H8 L7,14.5 L12.5,7 H8 Z</Geometry>
+    <Geometry x:Key="IconBench">M2,14 H14 M4,14 V9 M8,14 V3 M12,14 V6</Geometry>
+    <Geometry x:Key="IconDiag">M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 M5,8.2 L7.2,10.4 L11,5.8</Geometry>
+    <Geometry x:Key="IconBattery">M1.5,4.5 H12.5 V11.5 H1.5 Z M14.5,7 V9 M4,7 V9 M6.5,7 V9</Geometry>
+    <Geometry x:Key="IconDrivers">M4,4 H12 V12 H4 Z M6.5,1.5 V4 M9.5,1.5 V4 M6.5,12 V14.5 M9.5,12 V14.5 M1.5,6.5 H4 M1.5,9.5 H4 M12,6.5 H14.5 M12,9.5 H14.5</Geometry>
+    <Geometry x:Key="IconSettings">M10.5,2 L14,5.5 L6,13.5 L2,14 L2.5,10 Z M8.5,4 L12,7.5</Geometry>
+    <Geometry x:Key="IconAbout">M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 M8,7.3 V11.5 M8,4.4 V5.2</Geometry>
+
     <Style x:Key="PanelBox" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Panel}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Line2}" />
@@ -50,15 +61,16 @@
     <Style x:Key="PanelHead" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Dim}" />
         <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="{DynamicResource HeadMargin}" />
     </Style>
     <Style x:Key="H2" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
         <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="16" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Margin" Value="0,0,0,14" />
+        <Setter Property="Margin" Value="0,-3,0,12" />
     </Style>
     <Style x:Key="Label" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Dim}" />
@@ -79,7 +91,7 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Botão: contorno cáqui, texto em maiúsculas espaçadas -->
+    <!-- Botão: contorno e texto na cor de destaque -->
     <Style x:Key="Btn" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Accent}" />
         <Setter Property="Background" Value="Transparent" />
@@ -88,6 +100,7 @@
         <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="{DynamicResource BtnPadding}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
@@ -95,7 +108,7 @@
                     <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
                             CornerRadius="{DynamicResource BtnRadius}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -172,7 +185,6 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Grupo de opções emendadas (as chaves Seg ficam dentro) -->
     <!-- Miniatura da galeria de papéis de parede: borda clara ao passar o mouse, de destaque na atual -->
     <Style x:Key="ThumbButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
@@ -200,6 +212,38 @@
         </Setter>
     </Style>
 
+    <!-- Miniatura de um visual pronto: a escolhida fica com a borda de destaque -->
+    <Style x:Key="LookCard" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource Dim}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,12,12" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Frame" BorderThickness="2" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Panel2}">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Line2}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Text}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Grupo de opções emendadas (as chaves Seg ficam dentro) -->
     <Style x:Key="SegGroup" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SegTrack}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SegLine}" />
@@ -263,18 +307,23 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Abas da esquerda -->
+    <!-- Abas da esquerda: o ícone vem no Tag -->
     <Style x:Key="NavItem" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{DynamicResource Dim}" />
         <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="b" Background="Transparent" BorderThickness="{DynamicResource NavBar}" BorderBrush="Transparent"
                             Padding="{DynamicResource NavPadding}" Margin="{DynamicResource NavMargin}" CornerRadius="{DynamicResource NavRadius}">
-                        <ContentPresenter />
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}"
+                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                  Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
                         <!-- O passar do mouse vem antes: na aba escolhida vale a cor dela (no Vidro, branco no azul). -->
@@ -318,6 +367,58 @@
                             <Setter Property="Foreground" Value="{DynamicResource Text}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Menu que abre no botão do perfil, nas cores do visual -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Sans}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Padding="4">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="b" Background="Transparent" Padding="8,7,18,7">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Mark" Text="●" Width="18" Foreground="{DynamicResource Accent}" Visibility="Hidden" />
+                            <ContentPresenter ContentSource="Header" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Margin="4" Background="{DynamicResource Line}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

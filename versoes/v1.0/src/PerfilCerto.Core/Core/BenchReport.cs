@@ -116,17 +116,25 @@ public static class BenchReport
     }
 
     /// <summary>A pontuação mais recente (do formato atual), para mostrar ao abrir a aba.</summary>
-    public static (string Folder, string When, bool Fast, List<BenchResult> Results)? LoadLast()
+    public static (string Folder, string When, bool Fast, List<BenchResult> Results)? LoadLast() =>
+        FirstReadable(Reports.NewestFirst(t => t == "pontuacao_3d"));
+
+    /// <summary>A primeira pontuação que dá para ler: um relatório estragado não esconde os anteriores.</summary>
+    public static (string Folder, string When, bool Fast, List<BenchResult> Results)? FirstReadable(
+        IEnumerable<(string Folder, JsonObject Data)> reports)
     {
-        foreach (var (dir, d) in Reports.NewestFirst(t => t == "pontuacao_3d"))
+        foreach (var (dir, d) in reports)
         {
-            if ((int?)d["formato"] != Format || d["resultados"] is not JsonArray arr) continue;
             try
             {
+                if ((int?)d["formato"] != Format || d["resultados"] is not JsonArray arr) continue;
                 var list = arr.OfType<JsonObject>().Select(o => o.Deserialize<BenchResult>()!).ToList();
                 return (dir, When(d), (bool?)d["rapido"] ?? true, list);
             }
-            catch (JsonException) { }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+            {
+                Log.Error($"Pontuação: relatório ilegível em {dir}; usando o anterior", ex);
+            }
         }
         return null;
     }

@@ -15,6 +15,11 @@ public static class Heat
     public static HeatLevel Cpu(int? tempC) => Level(tempC, CpuWarmC, CpuHotC);
     public static HeatLevel Gpu(int? tempC) => Level(tempC, GpuWarmC, GpuHotC);
 
+    /// <summary>O que as cores querem dizer (aparece ao passar o mouse na temperatura).</summary>
+    public static string Explain(int warmC, int hotC) =>
+        $"Laranja: a partir de {warmC} °C, quente.\nVermelho: a partir de {hotC} °C, muito quente. Confira se as saídas de ar estão livres.\n" +
+        "A cor é só um aviso: ela não muda ventoinhas nem limites.";
+
     private static HeatLevel Level(int? tempC, int warmC, int hotC) =>
         tempC >= hotC ? HeatLevel.Hot : tempC >= warmC ? HeatLevel.Warm : HeatLevel.Normal;   // sem leitura: normal
 }
