@@ -109,10 +109,10 @@ public static class AsusServices
     // -- o "antes", guardado em config.json para reativar depois (até de outra versão) --------
     private const string ConfigKey = "servicos_asus_antes";
 
-    public static Dictionary<string, int> Remembered()
+    public static Dictionary<string, int> Remembered(Config? cfg = null)
     {
         var result = new Dictionary<string, int>();
-        if (Config.Load().Root[ConfigKey] is JsonObject o)
+        if ((cfg ?? Config.Load()).Root[ConfigKey] is JsonObject o)
             foreach (var (name, node) in o)
                 if (node is not null && IsSafe(name)) result[name] = (int)node;
         return result;
@@ -121,11 +121,11 @@ public static class AsusServices
     /// <summary>Junta ao que já estava guardado sem trocar: o "antes" de verdade é o da primeira vez.</summary>
     public static void Remember(IReadOnlyDictionary<string, int> before)
     {
-        var all = Remembered();
+        var cfg = Config.Load();              // uma leitura só: se ela falhar, Save recusa em vez de perder o que já havia
+        var all = Remembered(cfg);
         foreach (var (name, start) in before) all.TryAdd(name, start);
         var o = new JsonObject();
         foreach (var (name, start) in all) o[name] = start;
-        var cfg = Config.Load();
         cfg.Root[ConfigKey] = o;
         cfg.Save();
     }

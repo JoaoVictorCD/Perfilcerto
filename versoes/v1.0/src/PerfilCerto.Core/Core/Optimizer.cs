@@ -113,6 +113,7 @@ public static partial class Optimizer
             // Perfis
             progress(new OptimizeProgress("perfis", "Gravando os perfis..."));
             var cfg = Config.Load();
+            cfg.EnsureRead();                                   // sem ler os perfis atuais, os ajustes deles se perderiam
             saved = BuildProfiles(cfg.Profiles, core, mem, ecoCap.Value, balCap.Value);
             foreach (var (key, p) in saved)
             {
@@ -142,6 +143,7 @@ public static partial class Optimizer
             if (Stop())
                 return Finish(report, outcome, "cancelado", "Teste cancelado durante a validação da CPU.", L);
 
+            cfg = Config.Load();                                // o teste leva minutos: vale a fonte daqui, não a trocada no meio
             cfg.SetProfiles(saved);
             cfg.Root["formato_perfis"] = 4;
             cfg.ActiveProfile = ProfileNames.Equilibrado;

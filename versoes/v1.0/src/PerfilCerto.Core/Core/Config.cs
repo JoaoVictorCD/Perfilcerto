@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 namespace PerfilCerto.Core;
 
@@ -17,14 +18,22 @@ public sealed class Config
     public const string SourceFactory = "fabrica";
 
     private static readonly object Gate = new();
+    /// <summary>Tentativas de leitura quando outro programa (antivírus, cópia de segurança) segura o arquivo.</summary>
+    private const int ReadAttempts = 5;
+    private const int FirstRetryMs = 20;          // dobra a cada tentativa: 300 ms no total
+
     private readonly string _file;
+    private readonly bool _unread;                // o arquivo existe, mas não deu para ler
+    private JsonObject _loaded;                   // como estava no disco: o que difere daqui é mudança desta cópia
     public JsonObject Root { get; private set; }
 
     public static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private Config(string file, JsonObject root)
+    private Config(string file, JsonObject root, bool unread = false)
     {
         _file = file;
+        _unread = unread;
+        _loaded = (JsonObject)root.DeepClone();
         Root = root;
     }
 
@@ -35,23 +44,85 @@ public sealed class Config
         {
             try
             {
-                if (File.Exists(file) && JsonNode.Parse(File.ReadAllText(file)) is JsonObject obj)
-                    return new Config(file, obj);
+                return new Config(file, Read(file) ?? new JsonObject());
             }
-            catch (Exception ex) when (ex is IOException or JsonException)
+            catch (JsonException ex)
             {
-                Log.Error("config.json ilegível; começando vazio", ex);
+                Log.Error("config.json ilegível; começando vazio (o arquivo é copiado antes de ser substituído)", ex);
+                return new Config(file, new JsonObject());
             }
-            return new Config(file, new JsonObject());
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error("config.json não pôde ser lido agora; nada será gravado a partir desta leitura", ex);
+                return new Config(file, new JsonObject(), unread: true);
+            }
         }
     }
 
-    /// <summary>Grava de forma atômica (arquivo temporário + troca).</summary>
+    /// <summary>null = o arquivo não existe. JsonException = conteúdo estragado.</summary>
+    private static JsonObject? Read(string file)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(file)) return null;
+                return JsonNode.Parse(File.ReadAllText(file)) as JsonObject
+                       ?? throw new JsonException("O conteúdo não é um objeto JSON.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < ReadAttempts)
+            {
+                Thread.Sleep(FirstRetryMs << (attempt - 1));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Grava de forma atômica (arquivo temporário + troca) só o que mudou nesta cópia: o que outra
+    /// thread gravou desde a leitura continua lá. IOException = não deu para ler o arquivo, e nada foi gravado.
+    /// </summary>
     public void Save()
     {
+        EnsureRead();
         lock (Gate)
         {
+            JsonObject? current = null;
+            try { current = Read(_file); }
+            catch (JsonException ex)
+            {
+                string copy = $"{_file}.ruim-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+                File.Copy(_file, copy);           // se a cópia falhar, o arquivo não é substituído
+                Log.Error($"config.json ilegível; copiado para {copy} antes de gravar um novo", ex);
+            }
+            if (current is not null)
+            {
+                Merge(current, _loaded, Root);
+                Root = current;
+            }
             Files.WriteAtomic(_file, Root.ToJsonString(JsonOptions));
+            _loaded = (JsonObject)Root.DeepClone();
+        }
+    }
+
+    /// <summary>IOException se a leitura falhou: para quem não pode seguir como se a configuração estivesse vazia.</summary>
+    public void EnsureRead()
+    {
+        if (_unread)
+            throw new IOException("O config.json não pôde ser lido, então nada foi gravado nele. " +
+                                  "Feche outros programas que usem o arquivo e tente de novo.");
+    }
+
+    /// <summary>Aplica em target as diferenças entre before e after; objetos são comparados chave a chave.</summary>
+    private static void Merge(JsonObject target, JsonObject before, JsonObject after)
+    {
+        foreach (var (key, _) in before)
+            if (!after.ContainsKey(key)) target.Remove(key);
+        foreach (var (key, value) in after)
+        {
+            bool existed = before.TryGetPropertyValue(key, out var old);
+            if (existed && JsonNode.DeepEquals(old, value)) continue;
+            if (old is JsonObject o && value is JsonObject v && target[key] is JsonObject t) Merge(t, o, v);
+            else target[key] = value?.DeepClone();
         }
     }
 
