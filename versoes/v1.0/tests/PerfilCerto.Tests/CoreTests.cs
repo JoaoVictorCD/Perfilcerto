@@ -232,6 +232,21 @@ public class ConfigTests : IDisposable
     }
 
     [Fact]
+    public void TrySaveReturnsTheMessageForTheScreen()
+    {
+        System.IO.File.WriteAllText(File, PythonConfig);
+        var cfg = Config.Load(File);
+        cfg.ActiveProfile = "desempenho";
+        using (new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.None))      // não deixa ler
+            Assert.Contains("tente de novo", cfg.TrySave());
+        using (new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.Read))      // deixa ler, mas não trocar
+            Assert.Contains("tente de novo", cfg.TrySave());
+        Assert.Equal(PythonConfig, System.IO.File.ReadAllText(File));
+        Assert.Null(cfg.TrySave());                 // solto, a mesma cópia grava
+        Assert.Equal("desempenho", Config.Load(File).ActiveProfile);
+    }
+
+    [Fact]
     public void ShortLockIsWaitedOut()
     {
         System.IO.File.WriteAllText(File, PythonConfig);

@@ -91,13 +91,15 @@ public sealed class TrayIcon : IDisposable
     public void NotifyWarnings(SwitchResult r)
     {
         if (r.Warnings.Count == 0 || (_app.Window?.ShowsSwitchResult ?? false)) return;
-        string msg = string.Join(" ", r.Warnings);
         _icon.ShowBalloonTip(6000, $"PerfilCerto - {ProfileNames.Display(r.Profile)}",
-                             msg.Length > 250 ? msg[..250] + "…" : msg, ToolTipIcon.Warning);
+                             Short(string.Join(" ", r.Warnings)), ToolTipIcon.Warning);
     }
 
     public void Notify(string title, string text) =>
-        _icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info);
+        _icon.ShowBalloonTip(8000, title, Short(text), ToolTipIcon.Info);
+
+    /// <summary>O balão do Windows aceita até 255 caracteres.</summary>
+    private static string Short(string text) => text.Length > 250 ? text[..250] + "…" : text;
 
     public void Dispose()
     {

@@ -16,7 +16,8 @@ public partial class MainWindow
     private void Source_Click(object sender, RoutedEventArgs e)
     {
         string src = sender == SrcFactory ? Config.SourceFactory : Config.SourcePerfilCerto;
-        if (Config.Load().Source != src) _app.SetSource(src);
+        var cfg = Config.Load();
+        if (cfg.Unread || cfg.Source != src) _app.SetSource(src);
     }
 
     public void OnSwitchStarted(string name)
@@ -32,6 +33,13 @@ public partial class MainWindow
         _switching = null;
         ShowStatus((r.Warnings.Count > 0 ? "" : "✓ ") + $"{ProfileNames.Display(r.Profile)} ativo · trocado em {r.Seconds:0.0} s."
                    + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""), r.Warnings.Count > 0);
+        RefreshProfiles();
+    }
+
+    /// <summary>A fonte dos perfis não foi gravada: os botões voltam ao que está no arquivo.</summary>
+    public void OnSourceNotSaved(string problem)
+    {
+        ShowStatus(problem, warning: true);
         RefreshProfiles();
     }
 

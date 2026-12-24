@@ -82,14 +82,22 @@ public partial class MainWindow
                     RenderBench();
                 })), ShowPreview);
             if (folder is null && _benchResults.Count == 0)
-                BenchStatus.Text = "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
+                BenchStatus.Text = _app.BenchRestoreProblem ?? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
             else
             {
                 _benchFolder = folder;
                 await LoadScores();                               // os cartões de Perfis mostram a rodada nova
                 BtnBenchTxt.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
-                BenchStatus.Text = BenchScore.Summary(_benchResults) + " O perfil de antes voltou.";
+                BenchStatus.Text = BenchScore.Summary(_benchResults) + " " + (_app.BenchRestoreProblem ?? "O perfil de antes voltou.");
             }
+            // Também na bandeja: a medição leva minutos e esta aba pode não estar à vista.
+            if (_app.BenchRestoreProblem is string problem) _app.Tray.Notify("Pontuação 3D", problem);
+        }
+        catch (System.IO.IOException ex)                          // a configuração (ou o relatório) não foi lida ou gravada
+        {
+            Log.Error("Pontuação 3D interrompida", ex);
+            BenchStatus.Text = $"A pontuação parou. {_app.BenchRestoreProblem ?? ex.Message}";
+            _app.Tray.Notify("Pontuação 3D", BenchStatus.Text);
         }
         finally
         {

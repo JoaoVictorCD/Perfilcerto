@@ -14,6 +14,8 @@ public partial class MainWindow
     private bool _batteryUpdating;
     private bool? _chargeSupported;
 
+    private string? _batteryProblem;     // fica até a próxima ação ou até reabrir a aba: a atualização de cada minuto não a apaga
+
     public async void RefreshBattery()
     {
         if (PageBattery.Visibility != Visibility.Visible) return;
@@ -41,29 +43,37 @@ public partial class MainWindow
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
         BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
-        ChargeStatus.Text = !supported
+        ChargeStatus.Text = _batteryProblem ?? (!supported
             ? "Este notebook não tem o limite de carga da BIOS da ASUS."
             : cfg.ChargeFullOnce
                 ? $"Carregando até 100% uma vez. Volta para {limit}% quando encher ou quando o notebook reiniciar."
                 : limit is int l
                     ? $"Limite de {l}% ({Battery.PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows."
-                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).";
+                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).");
     }
 
     private async void Charge_Checked(object sender, RoutedEventArgs e)
     {
         if (_batteryUpdating || sender is not RadioButton { Tag: string tag } || !int.TryParse(tag, out int pct)) return;
         var asus = _app.Asus;
-        bool ok = await Task.Run(() => Battery.SetLimit(asus, pct));
-        RefreshBattery();
-        if (!ok) ChargeStatus.Text = "A BIOS não aceitou o limite de carga.";
+        await ChangeCharge(() => Battery.SetLimit(asus, pct));
     }
 
     private async void FullOnce_Click(object sender, RoutedEventArgs e)
     {
         var asus = _app.Asus;
         bool on = !Config.Load().ChargeFullOnce;
-        await Task.Run(() => Battery.FullOnce(asus, on));
+        await ChangeCharge(() => Battery.FullOnce(asus, on));
+    }
+
+    private async Task ChangeCharge(Func<bool> change)
+    {
+        try { _batteryProblem = await Task.Run(change) ? null : "A BIOS não aceitou o limite de carga."; }
+        catch (System.IO.IOException ex)
+        {
+            Log.Error("Limite de carga não gravado", ex);
+            _batteryProblem = ex.Message;
+        }
         RefreshBattery();
     }
 

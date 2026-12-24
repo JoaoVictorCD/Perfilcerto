@@ -118,7 +118,7 @@ public partial class App : Application
         if (cfgBattery.ChargeFullOnce)
         {
             cfgBattery.ChargeFullOnce = false;
-            cfgBattery.Save();
+            if (cfgBattery.TrySave() is string problem) Tray.Notify("Configuração não gravada", problem);
         }
         _ = Task.Run(Reports.WarmIndex);                    // as abas acham o último relatório sem ler todos
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -171,7 +171,8 @@ public partial class App : Application
             if (TestedModel.Level == Access.AsusBasics && Config.Load() is var c && c.Source != Config.SourceFactory)
             {
                 c.Source = Config.SourceFactory;                 // só os perfis de fábrica valem aqui
-                c.Save();
+                if (c.TrySave() is string problem)               // avisa e segue: o limite de carga e o perfil não dependem disto
+                    Dispatcher.BeginInvoke(new Action(() => Tray.Notify("Configuração não gravada", problem)));
             }
             Battery.Apply(_asus, "ao abrir");
             try
@@ -261,7 +262,13 @@ public partial class App : Application
         if (source != Config.SourceFactory && !TestedModel.WritesAllowed) return;
         var cfg = Config.Load();
         cfg.Source = source;
-        cfg.Save();
+        if (cfg.TrySave() is string problem)
+        {
+            Tray.Refresh();
+            Window?.OnSourceNotSaved(problem);
+            Tray.Notify("Configuração não gravada", problem);
+            return;
+        }
         string? active = cfg.ActiveProfile;
         if (active is not null && active != ProfileNames.Manual)
             _ = SwitchProfile(active);

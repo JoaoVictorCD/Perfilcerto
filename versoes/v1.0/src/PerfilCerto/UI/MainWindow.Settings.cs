@@ -42,7 +42,12 @@ public partial class MainWindow
         string visual = VisualChoices.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as string
                         ?? Appearance.Default.Visual;
         var a = new Appearance(visual, DensityCompact.IsChecked == true, TextLarge.IsChecked == true);
-        a.Save();
+        if (a.Save() is string problem)
+        {
+            ShowAppearance(_appearance);                       // os botões voltam ao que está valendo
+            MessageBox.Show(this, problem, "PerfilCerto - aparência", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         ApplyAppearance(a);
         Log.Info($"Aparência: visual {a.Current.Name}, {(a.Compact ? "compacto" : "normal")}, texto {(a.LargeText ? "maior" : "normal")}");
     }

@@ -151,7 +151,11 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true) return;
         var cfg = Config.Load();
         cfg.WallpaperFolder = dialog.FolderName;
-        cfg.Save();
+        if (cfg.TrySave() is string problem)
+        {
+            GalleryStatus.Text = problem;
+            return;
+        }
         LoadGallery();
     }
 
@@ -191,7 +195,7 @@ public partial class MainWindow
         string message = await Wallpaper.ApplyAsync(file) ?? "Pronto.";
         var cfg = Config.Load();
         cfg.WallpaperSource = file;
-        cfg.Save();
+        if (cfg.TrySave() is string problem) message += " A imagem foi aplicada, mas a galeria não vai marcá-la. " + problem;
         if (MacShellSettings.Video() is not null)
         {
             _macShellBusy = false;

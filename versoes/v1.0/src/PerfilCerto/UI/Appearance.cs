@@ -113,14 +113,15 @@ public sealed record Appearance(string Visual, bool Compact, bool LargeText)
         catch (InvalidOperationException) { return Default; }
     }
 
-    public void Save()
+    /// <summary>null = gravado; senão, a mensagem para a tela.</summary>
+    public string? Save()
     {
         var cfg = Config.Load();
         cfg.Root["aparencia"] = new JsonObject
         {
             ["visual"] = Current.Key, ["compacto"] = Compact, ["texto_grande"] = LargeText,
         };
-        cfg.Save();
+        return cfg.TrySave();
     }
 
     public bool IsLight => Current.Light;

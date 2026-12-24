@@ -22,8 +22,11 @@ public sealed class Config
     private const int ReadAttempts = 5;
     private const int FirstRetryMs = 20;          // dobra a cada tentativa: 300 ms no total
 
+    private const string TryAgain = "Feche outros programas que usem o arquivo e tente de novo.";
+
     private readonly string _file;
-    private readonly bool _unread;                // o arquivo existe, mas não deu para ler
+    /// <summary>O arquivo existe, mas não deu para ler: os valores daqui são os padrões, não os do usuário.</summary>
+    public bool Unread { get; }
     private JsonObject _loaded;                   // como estava no disco: o que difere daqui é mudança desta cópia
     public JsonObject Root { get; private set; }
 
@@ -32,7 +35,7 @@ public sealed class Config
     private Config(string file, JsonObject root, bool unread = false)
     {
         _file = file;
-        _unread = unread;
+        Unread = unread;
         _loaded = (JsonObject)root.DeepClone();
         Root = root;
     }
@@ -84,6 +87,30 @@ public sealed class Config
     public void Save()
     {
         EnsureRead();
+        try { SaveCore(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"O config.json não foi gravado ({ex.Message}). {TryAgain}", ex);
+        }
+    }
+
+    /// <summary>Save para quem mostra a falha na tela: null = gravado; senão, a mensagem pronta (já no log).</summary>
+    public string? TrySave()
+    {
+        try
+        {
+            Save();
+            return null;
+        }
+        catch (IOException ex)
+        {
+            Log.Error("Configurações não gravadas", ex);
+            return ex.Message;
+        }
+    }
+
+    private void SaveCore()
+    {
         lock (Gate)
         {
             JsonObject? current = null;
@@ -107,9 +134,8 @@ public sealed class Config
     /// <summary>IOException se a leitura falhou: para quem não pode seguir como se a configuração estivesse vazia.</summary>
     public void EnsureRead()
     {
-        if (_unread)
-            throw new IOException("O config.json não pôde ser lido, então nada foi gravado nele. " +
-                                  "Feche outros programas que usem o arquivo e tente de novo.");
+        if (Unread)
+            throw new IOException($"O config.json não pôde ser lido, então nada foi gravado nele. {TryAgain}");
     }
 
     /// <summary>Aplica em target as diferenças entre before e after; objetos são comparados chave a chave.</summary>

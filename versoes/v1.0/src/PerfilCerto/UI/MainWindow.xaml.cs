@@ -84,9 +84,12 @@ public partial class MainWindow : Window
         ApplyAppearance(Appearance.Load());
     }
 
+    private Appearance _appearance = Appearance.Default;     // a que está aplicada
+
     /// <summary>Visual, espaçamento e tamanho do texto, na hora (sem reabrir a janela).</summary>
     public void ApplyAppearance(Appearance a)
     {
+        _appearance = a;
         a.Apply(Application.Current.Resources);
         a.ApplyTitleBar(this);
         Root.LayoutTransform = a.Scale == 1.0 ? Transform.Identity : new ScaleTransform(a.Scale, a.Scale);
@@ -158,7 +161,7 @@ public partial class MainWindow : Window
             (NavOpt, PageOpt, () => { if (!_app.Optimizing) RefreshOptimizeIntro(); }),
             (NavBench, PageBench, () => { if (!_app.Benchmarking) ShowLastBenchmark(); }),
             (NavDiag, PageDiag, () => { if (!_app.Diagnosing) ShowDiagnostic(Diagnostics.LoadLast()); }),
-            (NavBattery, PageBattery, RefreshBattery),
+            (NavBattery, PageBattery, () => { _batteryProblem = null; RefreshBattery(); }),
             (NavDrivers, PageDrivers, ShowLastDriverCheck),
             (NavSettings, PageSettings, OpenSettings),
             (NavAbout, PageAbout, RefreshAbout),
