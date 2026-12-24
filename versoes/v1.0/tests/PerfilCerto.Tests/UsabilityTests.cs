@@ -34,6 +34,22 @@ public sealed class UsabilityTests : IDisposable
         Assert.Equal("antiga", last?.Folder);
     }
 
+    [Theory]
+    [InlineData("perfilcerto", "equilibrado", "perfilcerto", "equilibrado", null, null, true, "voltou")]
+    [InlineData("perfilcerto", "equilibrado", "perfilcerto", "equilibrado", null, "GPU indisponível.", true, "GPU indisponível.")]
+    [InlineData("perfilcerto", "equilibrado", "fabrica", "equilibrado", null, null, false, "PerfilCerto")]
+    [InlineData("fabrica", "economia", "fabrica", "desempenho", null, null, false, "de fábrica")]
+    [InlineData("perfilcerto", "economia", "perfilcerto", "economia", "Arquivo preso.", null, false, "Arquivo preso.")]
+    [InlineData("perfilcerto", null, "perfilcerto", "desempenho", null, null, true, "Desempenho ficou ativo")]
+    public void TheScoreOnlySaysTheProfileCameBackWhenItDid(string source, string? profile, string nowSource, string? nowProfile,
+                                                            string? problem, string? warning, bool confirmed, string expected)
+    {
+        var r = BenchRestore.From(source, profile, nowSource, nowProfile, problem, warning is null ? Array.Empty<string>() : new[] { warning });
+        Assert.Equal(confirmed, r.Confirmed);
+        Assert.Contains(expected, r.Text);
+        Assert.Equal(expected == "voltou", r.Text == "O perfil de antes voltou.");
+    }
+
     [Fact]
     public void DiagnosticShowsFailuresThenWarningsAndKeepsTheRestInOrder()
     {

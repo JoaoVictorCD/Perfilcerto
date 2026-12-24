@@ -171,7 +171,7 @@ public partial class App : Application
             if (TestedModel.Level == Access.AsusBasics && Config.Load() is var c && c.Source != Config.SourceFactory)
             {
                 c.Source = Config.SourceFactory;                 // só os perfis de fábrica valem aqui
-                if (c.TrySave() is string problem)               // avisa e segue: o limite de carga e o perfil não dependem disto
+                if (c.TrySave() is string problem)               // avisa e segue: o limite de carga não depende disto
                     Dispatcher.BeginInvoke(new Action(() => Tray.Notify("Configuração não gravada", problem)));
             }
             Battery.Apply(_asus, "ao abrir");
@@ -180,7 +180,12 @@ public partial class App : Application
                 if (Fans.AddBalancedCurves(Config.Load())) Log.Info("Curvas de ventoinha próprias adicionadas ao Equilibrado");
             }
             catch (Exception ex) { Log.Error("Erro ao adicionar as curvas do Equilibrado", ex); }
-            return Config.Load().ActiveProfile;
+            var last = Config.Load();
+            if (last.Unread)
+                Dispatcher.BeginInvoke(new Action(() => Tray.Notify("Configuração não lida",
+                    "O limite de carga e o último perfil podem não ter sido aplicados: o config.json está preso por outro programa. " +
+                    "Feche-o e abra o PerfilCerto de novo.")));
+            return last.ActiveProfile;
         });
         Window?.RefreshBattery();
         Window?.RefreshProfiles();

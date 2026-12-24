@@ -195,7 +195,7 @@ public partial class MainWindow
         string message = await Wallpaper.ApplyAsync(file) ?? "Pronto.";
         var cfg = Config.Load();
         cfg.WallpaperSource = file;
-        if (cfg.TrySave() is string problem) message += " A imagem foi aplicada, mas a galeria não vai marcá-la. " + problem;
+        if (cfg.TrySave() is string problem) message += " A galeria não vai marcar esta imagem. " + problem;
         if (MacShellSettings.Video() is not null)
         {
             _macShellBusy = false;

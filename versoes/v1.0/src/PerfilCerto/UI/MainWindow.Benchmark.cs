@@ -81,22 +81,23 @@ public partial class MainWindow
                     _benchResults.AddRange(table);
                     RenderBench();
                 })), ShowPreview);
+            // Também na bandeja: a medição leva minutos e esta aba pode não estar à vista.
+            string? problem = _app.BenchRestore is { Confirmed: false } restore ? restore.Text : null;
+            if (problem is not null) _app.Tray.Notify("Pontuação 3D", problem);
             if (folder is null && _benchResults.Count == 0)
-                BenchStatus.Text = _app.BenchRestoreProblem ?? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
+                BenchStatus.Text = problem ?? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
             else
             {
                 _benchFolder = folder;
                 await LoadScores();                               // os cartões de Perfis mostram a rodada nova
                 BtnBenchTxt.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
-                BenchStatus.Text = BenchScore.Summary(_benchResults) + " " + (_app.BenchRestoreProblem ?? "O perfil de antes voltou.");
+                BenchStatus.Text = BenchScore.Summary(_benchResults) + " " + _app.BenchRestore?.Text;
             }
-            // Também na bandeja: a medição leva minutos e esta aba pode não estar à vista.
-            if (_app.BenchRestoreProblem is string problem) _app.Tray.Notify("Pontuação 3D", problem);
         }
-        catch (System.IO.IOException ex)                          // a configuração (ou o relatório) não foi lida ou gravada
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)                          // a configuração (ou o relatório) não foi lida ou gravada
         {
             Log.Error("Pontuação 3D interrompida", ex);
-            BenchStatus.Text = $"A pontuação parou. {_app.BenchRestoreProblem ?? ex.Message}";
+            BenchStatus.Text = $"A pontuação parou. {ex.Message} {_app.BenchRestore?.Text}".TrimEnd();
             _app.Tray.Notify("Pontuação 3D", BenchStatus.Text);
         }
         finally

@@ -199,6 +199,7 @@ pede a confirmação de administrador uma vez. Antes de abrir,
 | `src/PerfilCerto.Core/Hardware/NvServices.cs` | Serviços da NVIDIA (modo Eco) |
 | `src/PerfilCerto.Core/Hardware/Apps.cs` | Programas que brigam com o PerfilCerto (G-Helper etc.) |
 | `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python. Grava só o que mudou; arquivo estragado vira cópia `config.json.ruim-DATA` |
+| `src/PerfilCerto.Core/Core/BenchRestore.cs` | O que dizer sobre a volta ao perfil de antes, no fim da pontuação |
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |
 | `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |
 | `src/PerfilCerto.Core/Hardware/NvidiaDevice.cs` | Reiniciar a placa NVIDIA quando ela volta do Eco sem responder |

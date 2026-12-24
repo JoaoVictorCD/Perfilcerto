@@ -72,8 +72,8 @@ public partial class App
     public bool Benchmarking { get; private set; }
     private CancellationTokenSource? _benchCts;
 
-    /// <summary>A última pontuação não confirmou a volta à fonte e ao perfil de antes: a mensagem para a tela.</summary>
-    public string? BenchRestoreProblem { get; private set; }
+    /// <summary>Como foi a volta ao perfil de antes na última pontuação; null = ela nem trocou de perfil.</summary>
+    public BenchRestore? BenchRestore { get; private set; }
 
     /// <summary>
     /// Pontuação 3D: troca os perfis na ordem de BenchScore.Plan (alternada, e na completa ida e
@@ -83,7 +83,7 @@ public partial class App
     public async Task<string?> RunBenchmark(bool fast, bool withFactory, Action<string> status, Action<List<BenchResult>> onUpdate,
                                             Action<byte[]> preview)
     {
-        BenchRestoreProblem = null;
+        BenchRestore = null;
         if (TestRunning || Profiles.Switching || !TestedModel.WritesAllowed) return null;
         var cfg = Config.Load();
         cfg.EnsureRead();                                      // sem saber o perfil de antes, não haveria como voltar a ele
@@ -138,13 +138,9 @@ public partial class App
             var c = Config.Load();
             c.Source = beforeSource;
             string? problem = c.TrySave();
-            if (beforeProfile is not null) await SwitchProfileCore(beforeProfile);
+            var warnings = beforeProfile is null ? new List<string>() : (await SwitchProfileCore(beforeProfile)).Warnings;
             var now = Config.Load();                           // confere no arquivo se voltou mesmo
-            if (problem is not null || now.Source != beforeSource || (beforeProfile is not null && now.ActiveProfile != beforeProfile))
-                BenchRestoreProblem = "Não deu para confirmar a volta ao que estava antes. Na aba Perfis, escolha a fonte " +
-                                      (beforeSource == Config.SourceFactory ? "de fábrica" : "PerfilCerto") +
-                                      (beforeProfile is null ? "." : $" e o perfil {ProfileNames.Display(beforeProfile)}.") +
-                                      (problem is null ? "" : " " + problem);
+            BenchRestore = BenchRestore.From(beforeSource, beforeProfile, now.Source, now.ActiveProfile, problem, warnings);
         }
         var table = Table();
         return table.Count > 0 ? BenchReport.Save(Version, started, fast, table) : null;
