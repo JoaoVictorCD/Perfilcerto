@@ -142,26 +142,26 @@ public static class WindowsTweaks
     public static void Restore(IEnumerable<Value> values)
     {
         var backup = LoadBackup();
+        if (BackupLost)
+            throw new InvalidOperationException("o backup.json, com os valores de antes, está estragado e sem cópia; mude pelas Configurações do Windows");
+        var done = new List<string>();
         foreach (var v in values)
         {
             if (!backup.TryGetValue(v.BackupKey, out var saved)) continue;
             if (saved.Existed && saved.Data is null) continue;     // valor de antes ilegível: não arrisca
             if (saved.Existed) Write(v, saved.Data!, saved.Kind);
             else Delete(v);
-            backup.Remove(v.BackupKey);
+            done.Add(v.BackupKey);
         }
-        SaveBackup(backup);
+        BackupFile.Update(b => done.Count(k => b.Remove(k)) > 0);
     }
 
     /// <summary>Guarda o valor atual no backup, se ainda não houver um.</summary>
     public static void Remember(Value v)
     {
-        var backup = LoadBackup();
-        if (backup.ContainsKey(v.BackupKey)) return;
         object? now = Read(v);
         RegistryValueKind kind = now is null ? v.Kind : KindOf(v);
-        backup[v.BackupKey] = new Saved(v.Key[..4] + ":" + v.Key[4..], v.Name, now is not null, now, kind);
-        SaveBackup(backup);
+        BackupFile.Update(b => b.TryAdd(v.BackupKey, new Saved(v.Key[..4] + ":" + v.Key[4..], v.Name, now is not null, now, kind)));
     }
 
     private static byte[]? WithAutoHideBit(byte[]? now)
@@ -255,7 +255,6 @@ public static class WindowsTweaks
 
     public static Dictionary<string, Saved> LoadBackup() => BackupFile.Load();
 
-    private static void SaveBackup(IReadOnlyDictionary<string, Saved> backup) => BackupFile.Save(backup);
 
     public static Dictionary<string, Saved> ParseBackup(string? json)
     {

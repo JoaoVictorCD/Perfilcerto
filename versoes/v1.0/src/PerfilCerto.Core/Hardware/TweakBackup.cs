@@ -61,6 +61,16 @@ public sealed class TweakBackup
         }
     }
 
+    /// <summary>Lê, muda e grava sem que outra mudança entre no meio. change devolve false se não havia o que gravar.</summary>
+    public void Update(Func<Dictionary<string, WindowsTweaks.Saved>, bool> change)
+    {
+        lock (_gate)
+        {
+            var backup = Load();
+            if (change(backup)) Save(backup);
+        }
+    }
+
     /// <summary>O arquivo ruim nunca é jogado fora: pode dar para recuperar algo dele à mão.</summary>
     private void KeepBroken()
     {

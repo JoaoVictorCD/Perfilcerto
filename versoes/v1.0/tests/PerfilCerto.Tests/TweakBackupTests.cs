@@ -75,6 +75,32 @@ public sealed class TweakBackupTests : IDisposable
     }
 
     [Fact]
+    public void ChangesMadeAtTheSameTimeAreAllKept()
+    {
+        var backup = new TweakBackup(Main);
+        System.Threading.Tasks.Parallel.For(0, 20, i =>
+            backup.Update(b => b.TryAdd("V" + i, new WindowsTweaks.Saved("", "V" + i, true, i, RegistryValueKind.DWord))));
+        Assert.Equal(20, backup.Load().Count);
+    }
+
+    [Fact]
+    public void TheImageToGoBackToIsNotDeleted() =>
+        Assert.Equal(new[] { @"C:\x\1.jpg" },
+                     Wallpaper.OldCopies(new[] { @"C:\x\1.jpg", @"C:\x\2.jpg", @"C:\x\3.jpg" }, @"C:\x\3.jpg", @"c:\X\2.JPG"));
+
+    [Fact]
+    public void GoingBackOnlySaysWhatWentBack()
+    {
+        Assert.Null(Wallpaper.DescribeRestore(null, true));
+        Assert.Contains("não há cópia", Wallpaper.DescribeRestore(null, null));
+        Assert.Contains("não voltou", Wallpaper.DescribeRestore(null, false));
+        string refused = Wallpaper.DescribeRestore("O Windows não aceitou a imagem de antes.", true)!;
+        Assert.StartsWith("O Windows não aceitou", refused);
+        Assert.DoesNotContain("Papel de parede de antes de volta", refused);
+        Assert.Contains("A tela de bloqueio de antes voltou", refused);
+    }
+
+    [Fact]
     public void ALockedFileIsNotABrokenOne()
     {
         var backup = new TweakBackup(Main);

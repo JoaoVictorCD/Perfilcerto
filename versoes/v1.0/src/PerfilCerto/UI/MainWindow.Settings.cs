@@ -244,6 +244,8 @@ public partial class MainWindow
             Log.Error("Papel de parede: backup.json sem leitura", ex);
             message ??= $"Não deu para ver se há um papel de parede anterior: {Files.Reason(ex)}. Reabra a aba para tentar de novo.";
         }
+        if (message is null && WindowsTweaks.BackupLost)
+            message = "O arquivo com o papel de parede de antes (backup.json) está estragado e sem cópia: \"Voltar ao anterior\" não está disponível.";
         BtnWallpaperBack.Visibility = canRestore ? Visibility.Visible : Visibility.Collapsed;
         BtnWallpaper.IsEnabled = BtnWallpaperBack.IsEnabled = !_macShellBusy;
         if (message is not null) WallpaperStatus.Text = message;
@@ -403,9 +405,7 @@ public partial class MainWindow
                 Grid.SetColumn(button, 2);
                 row.Children.Add(button);
             }
-            else state.ToolTip = WindowsTweaks.BackupLost
-                ? "O arquivo com o valor de antes (backup.json) está estragado: para desfazer, use as Configurações do Windows."
-                : "Aplicado fora daqui, sem valor de antes guardado: muda pelas Configurações do Windows.";
+            else state.ToolTip = "Sem valor de antes guardado: para desfazer, use as Configurações do Windows.";
             WindowsTweakRows.Children.Add(row);
         }
         if (message is null && WindowsTweaks.BackupLost)
