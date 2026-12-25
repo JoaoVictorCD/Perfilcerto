@@ -27,7 +27,7 @@ public static class MacShellSettings
         new("tecla_windows_abre_apps", "Tecla Windows abre os apps do MacShell (não: o Iniciar)", "sim", YesNo),
         new("esconder_barra_windows", "Esconder a barra de tarefas do Windows", "sim", YesNo),
         new("encolher_dock_maximizado", "Encolher o dock com janela maximizada", "sim", YesNo),
-        new("esconder_dock_maximizado", "Esconder o dock com janela maximizada", "sim", YesNo),
+        new("esconder_dock_maximizado", "Esconder o dock com janela maximizada ou encaixada", "sim", YesNo),
         new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "Pausar"), ("tocar", "Tocar") }),
     };
 

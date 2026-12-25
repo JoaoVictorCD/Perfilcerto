@@ -46,7 +46,7 @@ namespace MacShell
                         "# tecla Windows sozinha: sim abre o menu de apps do MacShell, nao abre o Iniciar do Windows\r\ntecla_windows_abre_apps=sim\r\n\r\n" +
                         "# encolher o dock quando a janela da frente estiver maximizada, e o tamanho dos icones nesse caso\r\n" +
                         "encolher_dock_maximizado=sim\r\ntamanho_icone_maximizado=32\r\n\r\n" +
-                        "# esconder o dock quando a janela da frente estiver maximizada (aparece ao encostar o mouse embaixo)\r\n" +
+                        "# esconder o dock quando a janela da frente estiver maximizada ou encaixada ate ele (aparece ao encostar o mouse embaixo)\r\n" +
                         "esconder_dock_maximizado=sim\r\n",
                         new UTF8Encoding(true));
                 }

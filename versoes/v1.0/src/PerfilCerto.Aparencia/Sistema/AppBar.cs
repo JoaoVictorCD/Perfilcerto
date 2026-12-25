@@ -17,9 +17,13 @@ namespace MacShell
         Native.RECT ultimo;
 
         readonly Native.RECT monitor;
+        readonly bool reserva;
 
-        public AppBar(Window w, uint borda, double espessuraDip, double folgaDip, string nome, Native.RECT monitor)
+        public AppBar(Window w, uint borda, double espessuraDip, double folgaDip, string nome, Native.RECT monitor, bool reserva = true)
         {
+            // reserva = false: só fica no lugar, sem tirar espaço das outras janelas. Cada mudança no espaço
+            // reservado faz o Windows parar todas as janelas por uns 0,65 s (medido em 24/12/2026).
+            this.reserva = reserva;
             this.monitor = monitor;
             janela = w;
             hwnd = JanelaUtil.Handle(w);
@@ -39,9 +43,12 @@ namespace MacShell
 
         public void Registrar()
         {
-            var d = Novo(hwnd);
-            d.uCallbackMessage = MsgCallback;
-            Native.SHAppBarMessage(0, ref d); // ABM_NEW
+            if (reserva)
+            {
+                var d = Novo(hwnd);
+                d.uCallbackMessage = MsgCallback;
+                Native.SHAppBarMessage(0, ref d); // ABM_NEW
+            }
             registrado = true;
             temUltimo = false;
             Posicionar();
@@ -58,6 +65,7 @@ namespace MacShell
         public void Remover()
         {
             if (!registrado) return;
+            if (!reserva) return;   // nada a devolver, e continua acompanhando a barra do Windows
             var d = Novo(hwnd);
             Native.SHAppBarMessage(1, ref d); // ABM_REMOVE
             registrado = false;
@@ -77,6 +85,17 @@ namespace MacShell
                 d.rc.right = monitor.right;
                 if (borda == TOPO) { d.rc.top = monitor.top; d.rc.bottom = monitor.top + esp; }
                 else { d.rc.top = monitor.bottom - esp; d.rc.bottom = monitor.bottom; }
+                if (!reserva)
+                {
+                    int fim = FimDaAreaLivre();
+                    d.rc.top = fim - esp;
+                    d.rc.bottom = fim;
+                    if (temUltimo && d.rc.top == ultimo.top && d.rc.bottom == ultimo.bottom) return;   // chamado a cada segundo
+                    ultimo = d.rc;
+                    temUltimo = true;
+                    Colocar(esc);
+                    return;
+                }
                 var desejado = d.rc;
                 Native.SHAppBarMessage(2, ref d); // ABM_QUERYPOS
                 if (borda == TOPO) d.rc.bottom = d.rc.top + esp;
@@ -96,15 +115,30 @@ namespace MacShell
                     ultimo = estranho ? pedido : d.rc;
                     temUltimo = true;
                 }
-                var r = ultimo;
-                int folgaPx = (int)Math.Round(folgaDip * esc);
-                int topo = r.top, alt = r.bottom - r.top;
-                if (borda == BASE) { topo -= folgaPx; alt += folgaPx; }
-                // Posiciona direto em pixels do Windows: funciona igual em monitores com escalas diferentes
-                Native.SetWindowPos(hwnd, IntPtr.Zero, r.left, topo, r.right - r.left, alt, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
+                Colocar(esc);
             }
             catch (Exception ex) { Programa.Log("AppBar: " + ex.Message); }
             finally { posicionando = false; }
+        }
+
+        // Acima da barra de tarefas do Windows, se ela estiver à vista neste monitor
+        int FimDaAreaLivre()
+        {
+            var mi = new Native.MONITORINFO();
+            mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+            var meio = new Native.POINT { x = (monitor.left + monitor.right) / 2, y = (monitor.top + monitor.bottom) / 2 };
+            return Native.GetMonitorInfo(Native.MonitorFromPoint(meio, 2), ref mi) && mi.rcMonitor.bottom == monitor.bottom
+                ? mi.rcWork.bottom : monitor.bottom;
+        }
+
+        void Colocar(double esc)
+        {
+            var r = ultimo;
+            int folgaPx = (int)Math.Round(folgaDip * esc);
+            int topo = r.top, alt = r.bottom - r.top;
+            if (borda == BASE) { topo -= folgaPx; alt += folgaPx; }
+            // Posiciona direto em pixels do Windows: funciona igual em monitores com escalas diferentes
+            Native.SetWindowPos(hwnd, IntPtr.Zero, r.left, topo, r.right - r.left, alt, 0x0004 | 0x0010); // NOZORDER | NOACTIVATE
         }
     }
 }

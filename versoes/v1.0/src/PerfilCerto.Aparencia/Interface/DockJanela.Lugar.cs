@@ -16,7 +16,14 @@ namespace MacShell
         // ficam por baixo dele. Nesse caso ajustamos a area util do monitor diretamente.
         public void GarantirReserva()
         {
-            if (Barra == null || !Janela.IsVisible || escondido) return;
+            if (Barra == null || !Janela.IsVisible) return;
+            if (cfg.EsconderDockMaximizado)   // não reserva: só acompanha a barra do Windows
+            {
+                DevolverSobra();
+                Barra.Posicionar();
+                return;
+            }
+            if (escondido) return;
             var mi = new Native.MONITORINFO();
             mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
             if (!Native.GetMonitorInfo(Monitor, ref mi)) return;
@@ -34,6 +41,26 @@ namespace MacShell
             if (registrosReserva++ < 5)
                 Programa.Log(string.Format("Reserva: trabalho=({0},{1})-({2},{3}) alvo={4} ok={5} erro={6}",
                     mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom, alvo, ok, Marshal.GetLastWin32Error()));
+        }
+
+        bool sobraConferida;
+
+        // Uma versão anterior que caiu pode ter deixado o espaço do dock reservado na área útil. Confere uma
+        // vez, e só mexe com a barra do Windows escondida e num vão até a altura do dock (ele podia estar encolhido).
+        void DevolverSobra()
+        {
+            if (sobraConferida) return;
+            sobraConferida = true;
+            if (Native.IsWindowVisible(Native.FindWindow("Shell_TrayWnd", null))) return;
+            var mi = new Native.MONITORINFO();
+            mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+            if (!Native.GetMonitorInfo(Monitor, ref mi) || mi.rcMonitor.bottom != area.bottom) return;
+            int vao = area.bottom - mi.rcWork.bottom;
+            if (vao <= 0 || vao > Barra.EspessuraPx + 2) return;
+            reservaForcada = true;
+            LiberarReserva();
+            bool ok = Native.GetMonitorInfo(Monitor, ref mi) && mi.rcWork.bottom == area.bottom;
+            Programa.Log("Reserva: sobraram " + vao + " px embaixo de antes; " + (ok ? "devolvidos" : "o Windows não devolveu"));
         }
 
         public void LiberarReserva()
@@ -75,7 +102,12 @@ namespace MacShell
             if (escondido) Barra.Remover(); else Barra.Registrar();
         }
 
-        // Como no Mac: com janela maximizada o dock sai da tela, a janela ganha o espaco de baixo
+        // Uma janela encaixada (Win+seta) vai ate embaixo, onde o dock esta
+        public bool CobertoPor(Native.RECT janela) { return Barra != null && AlcancaODock(janela.bottom, area.bottom, Barra.EspessuraPx); }
+
+        internal static bool AlcancaODock(int baseDaJanela, int baseDoMonitor, int espessura) { return baseDaJanela > baseDoMonitor - espessura; }
+
+        // Como no Mac: com janela maximizada o dock sai da tela, a janela ocupa o espaco de baixo
         // e o dock aparece por cima dela quando o mouse encosta na borda de baixo
         public void Esconder(bool sim)
         {

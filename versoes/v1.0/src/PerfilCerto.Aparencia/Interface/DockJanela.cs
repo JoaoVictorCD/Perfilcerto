@@ -377,7 +377,7 @@ namespace MacShell
             fatorTela = Native.FatorDoMonitor(Monitor, JanelaUtil.Escala(Janela));
             encolher.ScaleX = encolher.ScaleY = fatorTela;
             monitorAbaixo = Tela.Listar().Any(t => t.Area.top == area.bottom && t.Area.left < area.right && t.Area.right > area.left);
-            Barra = new AppBar(Janela, AppBar.BASE, Math.Ceiling(alturaReservada * fatorTela), folga * fatorTela, "Dock", area);
+            Barra = new AppBar(Janela, AppBar.BASE, Math.Ceiling(alturaReservada * fatorTela), folga * fatorTela, "Dock", area, reserva: !cfg.EsconderDockMaximizado);
             IntPtr h = JanelaUtil.Handle(Janela);
             HwndSource.FromHwnd(h).AddHook(WndProc);
             Barra.Registrar();

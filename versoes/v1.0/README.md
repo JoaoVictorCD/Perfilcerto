@@ -162,7 +162,11 @@ instância única, para não brigarem pelo hardware).
   nova a reabre. Código em `src/PerfilCerto.Aparencia`.
   Na mesma parte: as opções da barra e do dock (tema, tamanho dos ícones,
   widgets, bateria, tecla Windows, dock com janela maximizada), gravadas no
-  `config.txt` do MacShell. Na parte Papel de parede: a imagem (área de trabalho e tela de
+  `config.txt` do MacShell. O dock que se esconde (o padrão) não reserva
+  espaço na tela: cada mudança nesse espaço faz o Windows parar todas as janelas
+  por uns 0,65 s (medido em 24/12/2026). Por isso ele também se esconde com uma
+  janela encaixada que chegue até ele. Atalhos do dock para apps da Loja
+  continuam abrindo depois que o app se atualiza (`Sistema/AppDaLoja.cs`). Na parte Papel de parede: a imagem (área de trabalho e tela de
   bloqueio, com "voltar ao anterior"). Papel de parede animado: um vídeo em
   loop, sem som, atrás dos ícones de todas as telas (desenhado pelo MacShell,
   `Interface/PapelAnimado.cs`; no Windows 11 24H2 em diante, dentro de uma

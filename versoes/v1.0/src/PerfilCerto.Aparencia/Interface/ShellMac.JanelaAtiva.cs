@@ -92,10 +92,14 @@ namespace MacShell
             Native.GetWindowThreadProcessId(h, out pid);
             if (pid == meuPid) return; // menus e janelas do MacShell nao mudam o estado
             string c = Native.Classe(h);
-            bool max = c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && Native.IsZoomed(h);
+            bool programa = c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd";
+            bool max = programa && Native.IsZoomed(h);
+            // O dock que se esconde não reserva espaço: a janela encaixada também passa por baixo dele
+            Native.RECT r = default(Native.RECT);
+            bool encaixada = programa && cfg.EsconderDockMaximizado && Native.IsWindowArranged(h) && Native.GetWindowRect(h, out r);
             // Muda so o dock do monitor onde esta a janela da frente
             IntPtr mon = Native.MonitorFromWindow(h, 2);
-            foreach (var d in docks) if (d.Monitor == mon) d.Compactar(max);
+            foreach (var d in docks) if (d.Monitor == mon) d.Compactar(max || (encaixada && d.CobertoPor(r)));
         }
 
         // Maximizar dispara dezenas de avisos de posição durante a animação do Windows. Mexer no dock
