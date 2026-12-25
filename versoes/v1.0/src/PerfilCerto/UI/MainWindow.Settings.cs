@@ -111,7 +111,12 @@ public partial class MainWindow
                     AsusServices.Remember(active.Where(s => s.StartType != AsusServices.Disabled)
                                                 .ToDictionary(s => s.Entry.Name, s => s.StartType));
                     try { AsusServices.Disable(); }
-                    finally { _asusServicesTried = AsusServices.Read().Any(s => s.Active); }
+                    finally
+                    {
+                        // Sem nenhum desativado não há o que reativar: o botão continua oferecendo "Desativar"
+                        var after = AsusServices.Read();
+                        _asusServicesTried = after.Any(s => s.Active) && after.Any(s => s.StartType == AsusServices.Disabled);
+                    }
                     Log.Info($"Serviços da ASUS desativados: {string.Join(", ", active.Select(s => s.Entry.Name))}");
                     int running = AsusServices.Read().Count(s => s.Running);
                     return running > 0
@@ -119,6 +124,7 @@ public partial class MainWindow
                         : $"{active.Count} serviço(s) desativado(s). \"Reativar\" volta como estava.";
                 }
                 var saved = AsusServices.Remembered(cfg);
+                _asusServicesTried = true;            // se algum recusar, o botão continua em "Reativar"
                 AsusServices.Restore(saved);
                 AsusServices.Forget();
                 _asusServicesTried = false;

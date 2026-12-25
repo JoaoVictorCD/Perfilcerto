@@ -118,25 +118,30 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
     public void NvServicesRestart() => Call(AgentProtocol.Request(AgentProtocol.ServicesRestart));
 
     public Dictionary<string, int> AsusServicesDisable() =>
-        Call(AgentProtocol.Request(AgentProtocol.AsusDisable), retry: false, ServicesTimeout)["antes"]!.AsObject()
+        CallApart(AgentProtocol.Request(AgentProtocol.AsusDisable), ServicesTimeout)["antes"]!.AsObject()
             .ToDictionary(kv => kv.Key, kv => (int)kv.Value!);
 
     public void AsusServicesRestore(IReadOnlyDictionary<string, int> before)
     {
         var map = new JsonObject();
         foreach (var (name, start) in before) map[name] = start;
-        Call(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }), retry: false, ServicesTimeout);
+        CallApart(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }), ServicesTimeout);
     }
 
     public void MachineValue(string subKey, string name, int? value) =>
         Call(AgentProtocol.Request(AgentProtocol.MachineValue, new JsonObject { ["chave"] = subKey, ["nome"] = name, ["valor"] = value }));
 
-    // Pode levar minutos: conexão só sua, para não travar as leituras do Monitor. Sem repetir.
     public RestorePointResult CreateRestorePoint()
     {
-        using var conn = Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
-        var reply = conn.Send(AgentProtocol.Request(AgentProtocol.RestorePoint), null, RestorePoint.Limit);
+        var reply = CallApart(AgentProtocol.Request(AgentProtocol.RestorePoint), RestorePoint.Limit);
         return new RestorePointResult((bool)reply["r"]!, (string)reply["texto"]!);
+    }
+
+    /// <summary>Um pedido que pode demorar: conexão só sua, para não travar as leituras do Monitor. Sem repetir.</summary>
+    private static JsonObject CallApart(JsonObject request, TimeSpan timeout)
+    {
+        using var conn = Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
+        return conn.Send(request, null, timeout);
     }
 
     public void Dispose()
@@ -148,7 +153,7 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
         }
     }
 
-    private JsonObject Call(JsonObject request, bool retry = true, TimeSpan? timeout = null)
+    private JsonObject Call(JsonObject request, bool retry = true)
     {
         lock (_gate)
         {
@@ -157,7 +162,7 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
                 _conn ??= Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não está rodando.");
                 try
                 {
-                    return _conn.Send(request, null, timeout ?? CallTimeout);
+                    return _conn.Send(request, null, CallTimeout);
                 }
                 catch (Exception ex) when (retry && attempt == 1 && ex is IOException or OperationCanceledException)
                 {
