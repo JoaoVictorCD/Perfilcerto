@@ -32,7 +32,7 @@ public static class Files
         _ when IsDiskFull(ex) => "o disco está cheio",
         // Só o texto do Windows, que vem no idioma dele: o do .NET põe uma frase longa em inglês na frente
         Win32Exception { NativeErrorCode: not 0 } w => $"{new Win32Exception(w.NativeErrorCode).Message.TrimEnd('.', ' ')} (código {w.NativeErrorCode})",
-        _ => ex.Message,
+        _ => ex.Message.TrimEnd('.', ' '),        // quem mostra põe o ponto
     };
 
     public static bool IsDiskFull(Exception ex) => ex is IOException && (ex.HResult & 0xFFFF) is HandleDiskFull or DiskFull;
