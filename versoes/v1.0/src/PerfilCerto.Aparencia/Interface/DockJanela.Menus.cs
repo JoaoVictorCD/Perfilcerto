@@ -44,11 +44,7 @@ namespace MacShell
             {
                 var hh = h;
                 string titulo = TituloCurto(Native.Titulo(hh), nomeApp);
-                var mi = ShellMac.Mi(titulo, () =>
-                {
-                    if (Native.IsIconic(hh)) Native.ShowWindow(hh, 9);
-                    Native.SetForegroundWindow(hh);
-                });
+                var mi = ShellMac.Mi(titulo, () => Janelas.TrazerParaFrente(hh));
                 if (Native.IsIconic(hh)) mi.Opacity = 0.6;   // minimizada
                 // Marca a janela que esta na frente, como no Mac
                 mi.Icon = new TextBlock { Text = hh == frente ? "\u2713" : "", Width = 12, FontFamily = Estilo.Fonte };

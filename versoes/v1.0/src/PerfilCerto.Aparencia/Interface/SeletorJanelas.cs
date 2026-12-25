@@ -279,8 +279,7 @@ namespace MacShell
         void Ativar(Cartao c)
         {
             if (fechando) return;
-            if (Native.IsIconic(c.H)) Native.ShowWindow(c.H, 9);   // SW_RESTORE
-            Native.SetForegroundWindow(c.H);
+            Janelas.TrazerParaFrente(c.H);
             Fechar();
         }
 

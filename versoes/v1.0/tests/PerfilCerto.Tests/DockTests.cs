@@ -27,6 +27,19 @@ public class DockTests
         Assert.False(AppDaLoja.Mesmo(null, Old));
     }
 
+    /// <summary>Janela de programa com administrador: o Windows nega o comando direto, e o dock faz o pedido do menu.</summary>
+    [Theory]
+    [InlineData(0, 0, false, 0)]             // janela comum: só o comando direto
+    [InlineData(5, 0, true, 0)]              // negado, e o pedido passou
+    [InlineData(5, 5, true, 5)]              // negado dos dois jeitos: o erro vai para o registro
+    [InlineData(1400, 0, false, 0)]          // a janela já fechou: nada a pedir
+    public void DockAsksWhenWindowsDeniesTheCommand(int direct, int request, bool asked, int left)
+    {
+        bool requested = false;
+        int error = Janelas.Mudar(() => direct, () => { requested = true; return request; });
+        Assert.Equal((asked, left), (requested, error));
+    }
+
     [Fact]
     public void ShortcutFindsTheInstalledVersion()
     {

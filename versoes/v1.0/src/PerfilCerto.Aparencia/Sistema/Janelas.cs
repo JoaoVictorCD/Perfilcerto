@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MacShell
@@ -256,12 +257,34 @@ namespace MacShell
             int i = hs.IndexOf(frente);
             if (hs.Count == 1 && i == 0)
             {
-                Native.ShowWindow(hs[0], 6); // SW_MINIMIZE
+                Mudar(hs[0], Minimizar, PedirMinimizar);
                 return;
             }
-            IntPtr alvo = hs[(i + 1) % hs.Count];
-            if (Native.IsIconic(alvo)) Native.ShowWindow(alvo, 9); // SW_RESTORE
-            Native.SetForegroundWindow(alvo);
+            TrazerParaFrente(hs[(i + 1) % hs.Count]);
         }
+
+        const int Minimizar = 6, Restaurar = 9;                         // SW_MINIMIZE, SW_RESTORE
+        const int PedirMinimizar = 0xF020, PedirRestaurar = 0xF120;     // SC_MINIMIZE, SC_RESTORE
+        const int AcessoNegado = 5;                                     // ERROR_ACCESS_DENIED
+
+        // Abre a janela se estiver minimizada e a poe na frente das outras
+        public static void TrazerParaFrente(IntPtr h)
+        {
+            if (Native.IsIconic(h)) Mudar(h, Restaurar, PedirRestaurar);
+            Native.SetForegroundWindow(h);
+        }
+
+        static void Mudar(IntPtr h, int comando, int pedido)
+        {
+            int erro = Mudar(() => Native.ShowWindow(h, comando) ? 0 : Marshal.GetLastWin32Error(),
+                             () => Native.PostMessage(h, 0x112, (IntPtr)pedido, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error());   // WM_SYSCOMMAND
+            if (erro != 0) Programa.Log("Janela: o Windows recusou o pedido 0x" + pedido.ToString("X") + " (erro " + erro + ")");
+        }
+
+        // O Windows nega o ShowWindow quando a janela é de um programa com administrador, e a barra roda sem.
+        // O pedido do menu da janela passa (visto no Windows 11 26300 com o Gerenciador de Tarefas em 25/12/2026;
+        // a Microsoft não documenta essa diferença). Só no acesso negado: numa janela que já voltou maximizada,
+        // o pedido de restaurar a encolheria. Devolve o erro que sobrou; 0 = feito ou pedido.
+        internal static int Mudar(Func<int> mostrar, Func<int> pedir) => mostrar() == AcessoNegado ? pedir() : 0;
     }
 }
