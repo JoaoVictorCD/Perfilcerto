@@ -40,6 +40,14 @@ public class DockTests
         Assert.Equal((asked, left), (requested, error));
     }
 
+    [Theory]
+    [InlineData(1, 0, false, true)]          // a única janela, aberta na frente: minimiza
+    [InlineData(1, 0, true, false)]          // na frente, mas ainda minimizada (programa lento): abre
+    [InlineData(1, -1, false, false)]        // atrás de outra: vem para a frente
+    [InlineData(2, 0, false, false)]         // várias: passa para a próxima
+    public void DockOnlyMinimizesAWindowThatIsOpen(int windows, int front, bool minimized, bool expected) =>
+        Assert.Equal(expected, Janelas.DeveMinimizar(windows, front, minimized));
+
     [Fact]
     public void ShortcutFindsTheInstalledVersion()
     {

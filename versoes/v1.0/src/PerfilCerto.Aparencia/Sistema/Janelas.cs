@@ -255,13 +255,17 @@ namespace MacShell
             if (hs.Count == 0) return;
             IntPtr frente = Native.GetForegroundWindow();
             int i = hs.IndexOf(frente);
-            if (hs.Count == 1 && i == 0)
+            if (DeveMinimizar(hs.Count, i, Native.IsIconic(frente)))
             {
                 Mudar(hs[0], Minimizar, PedirMinimizar);
                 return;
             }
             TrazerParaFrente(hs[(i + 1) % hs.Count]);
         }
+
+        // Um programa que demora a atender pode estar na frente e ainda minimizado: aí o clique é para abrir
+        internal static bool DeveMinimizar(int janelas, int posicaoDaFrente, bool minimizada) =>
+            janelas == 1 && posicaoDaFrente == 0 && !minimizada;
 
         const int Minimizar = 6, Restaurar = 9;                         // SW_MINIMIZE, SW_RESTORE
         const int PedirMinimizar = 0xF020, PedirRestaurar = 0xF120;     // SC_MINIMIZE, SC_RESTORE
