@@ -202,7 +202,11 @@ namespace MacShell
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Programa.Log("Papel animado: " + e.ExceptionObject);
             var papel = new PapelAnimado(video, naBateria == PausarNaBateria);
             // Vídeo que não abre ou placa que reiniciou: sai com erro, e a barra tenta de novo, com espera e limite
-            papel.Falhou += () => app.Dispatcher.BeginInvoke(new Action(() => { try { papel.Parar(false); } finally { app.Shutdown(NaoIniciou); } }));
+            papel.Falhou += () =>
+            {
+                new Thread(() => SairNoPrazo(NaoIniciou)) { IsBackground = true, Name = "papel-saida" }.Start();
+                app.Dispatcher.BeginInvoke(new Action(() => { try { papel.Parar(false); } finally { app.Shutdown(NaoIniciou); } }));
+            };
             string canto = "";
             app.Startup += (s, e) =>
             {
@@ -243,10 +247,15 @@ namespace MacShell
             }
             catch (IOException ex) { Programa.Log("Papel animado, avisos da barra: " + ex.Message); }
             tela.BeginInvoke(() => aoTerminar(!semRegravar));
-            // A thread da tela travou: sai assim mesmo, porque a barra pode já não existir para encerrar
+            SairNoPrazo(NaoSaiuSozinho);
+        }
+
+        // A thread da tela travou: sai assim mesmo, porque a barra pode já não existir para encerrar
+        static void SairNoPrazo(int codigo)
+        {
             Thread.Sleep(PrazoParaSairMs);
             Programa.Log("Papel animado: o processo do vídeo não terminou em " + PrazoParaSairMs / 1000 + " s; encerrando");
-            Environment.Exit(NaoSaiuSozinho);
+            Environment.Exit(codigo);
         }
     }
 }

@@ -53,7 +53,7 @@ Um tocador só serve todas as telas. Com duas telas e um vídeo de 2560x1440, el
 | Jogo aberto | O vídeo fecha, devolve a memória e volta depois |
 | Todas as telas cobertas por 3 minutos | O vídeo fecha e volta quando uma aparece |
 | Janela maximizada em todas as telas | Pausa; se uma tela mostrar a área de trabalho, continua |
-| Tela cheia, bloqueada ou apagada | Pausa |
+| Tela cheia em todas as telas; ou bloqueada ou apagada | Pausa |
 | Perfil Economia ou teste do PerfilCerto | Pausa |
 | Na bateria | Pausa, se você escolher |
 

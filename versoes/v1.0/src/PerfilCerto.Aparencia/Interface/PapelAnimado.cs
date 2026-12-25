@@ -64,6 +64,7 @@ namespace MacShell
             pai = AcharPai(out defView, out layoutNovo);
             if (pai == IntPtr.Zero) { Programa.Log("Papel animado: não achei a área de trabalho do Explorador"); return; }
             var lista = Tela.Listar();
+            if (lista.Count == 0) return;      // monitores sumiram por um instante: a próxima verificação tenta de novo
             assinatura = Assinatura(lista);
             foreach (var t in lista) telas.Add(Criar(t));
             tocador = new TocadorDoPapel(video, lista.Select(t => new Windows.Foundation.Size(t.Area.right - t.Area.left, t.Area.bottom - t.Area.top)));
@@ -272,8 +273,14 @@ namespace MacShell
             // O tocador é um só: enquanto uma tela mostrar a área de trabalho, ele toca para ela
             string motivo = MotivoParaPausar() ?? MotivoDasTelas(telas.Select(t => t.Monitor), telaCheia, cobertos);
             if ((motivo == null) == (motivoDaPausa == null)) return;
+            try { if (motivo != null) tocador.Pausar(); else tocador.Voltar(); }
+            catch (Exception ex)      // placa reiniciada, por exemplo: a barra abre o vídeo de novo
+            {
+                Programa.Log("Papel animado, pausar ou voltar: " + ex);
+                Falhou?.Invoke();
+                return;
+            }
             motivoDaPausa = motivo;
-            if (motivo != null) tocador.Pausar(); else tocador.Voltar();
             // Para saber, num vídeo parado, se foi pausa ou o tocador que travou
             Programa.Log("Papel animado: " + (motivo != null ? "pausado (" + motivo + ")" : "tocando"));
         }
@@ -282,7 +289,7 @@ namespace MacShell
         internal static string MotivoDasTelas(IEnumerable<IntPtr> monitores, IntPtr telaCheia, ICollection<IntPtr> cobertos) =>
             monitores.All(m => m == telaCheia || cobertos.Contains(m)) ? "todas as telas cobertas" : null;
 
-        // Pausa em todas as telas: tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
+        // Pausa mesmo com a área de trabalho à mostra: tela bloqueada ou apagada, na bateria (se escolhido), no perfil Economia
         // ou com teste do PerfilCerto
         string MotivoParaPausar()
         {

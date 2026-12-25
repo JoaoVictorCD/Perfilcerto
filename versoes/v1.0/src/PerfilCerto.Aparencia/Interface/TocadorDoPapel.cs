@@ -38,6 +38,7 @@ namespace MacShell
         readonly MediaPlayerSurface superficie;
         readonly List<IDisposable> desenhos = new List<IDisposable>();
         readonly Size[] telas;
+        volatile bool fechado;
 
         /// <summary>O Windows não tocou o vídeo (motivo). Vem de outra thread.</summary>
         public event Action<string> Falhou;
@@ -52,8 +53,11 @@ namespace MacShell
             compositor = new Compositor();
             tocador = new MediaPlayer { IsMuted = true, IsLoopingEnabled = true };
             tocador.CommandManager.IsEnabled = false;      // sem as teclas de mídia nem o quadro de "tocando agora" do Windows
-            tocador.MediaFailed += (s, e) => Falhou?.Invoke(e.Error + (e.ExtendedErrorCode != null ? ", " + e.ExtendedErrorCode.Message : ""));
-            tocador.MediaOpened += (s, e) => AjustarTamanho();
+            tocador.MediaFailed += (s, e) =>
+            {
+                if (!fechado) Falhou?.Invoke(e.Error + (e.ExtendedErrorCode != null ? ", " + e.ExtendedErrorCode.Message : ""));
+            };
+            tocador.MediaOpened += (s, e) => { if (!fechado) AjustarTamanho(); };
             superficie = tocador.GetSurface(compositor);
             fonte = MediaSource.CreateFromUri(new Uri(video));
             tocador.Source = fonte;
@@ -110,13 +114,20 @@ namespace MacShell
 
         public void Dispose()
         {
-            foreach (var d in desenhos) d.Dispose();
+            fechado = true;
+            Fechar(tocador);           // primeiro: se o resto falhar, não fica um vídeo tocando escondido
+            Fechar(fonte);
+            foreach (var d in desenhos) Fechar(d);
             desenhos.Clear();
-            tocador.Source = null;
-            superficie.Dispose();
-            tocador.Dispose();
-            fonte.Dispose();
-            compositor.Dispose();
+            Fechar(superficie);
+            Fechar(compositor);
+        }
+
+        // Com a placa reiniciada, uma parte pode falhar ao fechar; as outras fecham assim mesmo
+        static void Fechar(IDisposable parte)
+        {
+            try { parte.Dispose(); }
+            catch (Exception ex) { Programa.Log("Papel animado, fechar " + parte.GetType().Name + ": " + ex.Message); }
         }
     }
 }
