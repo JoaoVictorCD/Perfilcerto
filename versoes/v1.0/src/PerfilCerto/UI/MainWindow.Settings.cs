@@ -237,7 +237,14 @@ public partial class MainWindow
         WallpaperState.Text = string.IsNullOrEmpty(current)
             ? "Sem papel de parede (cor sólida)."
             : $"Agora: {System.IO.Path.GetFileName(current)}. A imagem escolhida vale na área de trabalho (preenchendo a tela) e na tela de bloqueio, e fica guardada na pasta do MacShell.";
-        BtnWallpaperBack.Visibility = Wallpaper.CanRestore ? Visibility.Visible : Visibility.Collapsed;
+        bool canRestore = false;
+        try { canRestore = Wallpaper.CanRestore; }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Papel de parede: backup.json sem leitura", ex);
+            message ??= $"Não deu para ver se há um papel de parede anterior: {Files.Reason(ex)}. Reabra a aba para tentar de novo.";
+        }
+        BtnWallpaperBack.Visibility = canRestore ? Visibility.Visible : Visibility.Collapsed;
         BtnWallpaper.IsEnabled = BtnWallpaperBack.IsEnabled = !_macShellBusy;
         if (message is not null) WallpaperStatus.Text = message;
     }
@@ -359,8 +366,7 @@ public partial class MainWindow
                 applied = WindowsTweaks.IsApplied(t);
                 canUndo = WindowsTweaks.CanUndo(t);
             }
-            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException
-                                          or System.Text.Json.JsonException)
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
             {
                 Log.Error($"Ajuste do Windows sem leitura: {t.Title}", ex);
                 applied = canUndo = false;
@@ -397,9 +403,14 @@ public partial class MainWindow
                 Grid.SetColumn(button, 2);
                 row.Children.Add(button);
             }
-            else state.ToolTip = "Aplicado fora daqui, sem valor de antes guardado: muda pelas Configurações do Windows.";
+            else state.ToolTip = WindowsTweaks.BackupLost
+                ? "O arquivo com o valor de antes (backup.json) está estragado: para desfazer, use as Configurações do Windows."
+                : "Aplicado fora daqui, sem valor de antes guardado: muda pelas Configurações do Windows.";
             WindowsTweakRows.Children.Add(row);
         }
+        if (message is null && WindowsTweaks.BackupLost)
+            message = "O arquivo com os valores de antes (backup.json) está estragado e sem cópia: o que já estava aplicado só volta pelas " +
+                      "Configurações do Windows. Aplicar um ajuste começa um arquivo novo, e o estragado fica guardado na pasta do MacShell.";
         if (message is not null) WindowsTweaksStatus.Text = message;
     }
 

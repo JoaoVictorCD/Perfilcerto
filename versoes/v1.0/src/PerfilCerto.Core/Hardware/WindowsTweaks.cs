@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Win32;
 using PerfilCerto.Core;
@@ -249,15 +248,20 @@ public static class WindowsTweaks
 
     public sealed record Saved(string Path, string Name, bool Existed, object? Data, RegistryValueKind Kind);
 
-    public static string BackupFile => System.IO.Path.Combine(MacShellHost.DataFolder, "backup.json");
+    private static readonly TweakBackup BackupFile = new(System.IO.Path.Combine(MacShellHost.DataFolder, "backup.json"));
 
-    public static Dictionary<string, Saved> LoadBackup() => ParseBackup(File.Exists(BackupFile) ? File.ReadAllText(BackupFile) : null);
+    /// <summary>Na última leitura, o backup.json estava estragado e sem cópia boa.</summary>
+    public static bool BackupLost => BackupFile.Lost;
+
+    public static Dictionary<string, Saved> LoadBackup() => BackupFile.Load();
+
+    private static void SaveBackup(IReadOnlyDictionary<string, Saved> backup) => BackupFile.Save(backup);
 
     public static Dictionary<string, Saved> ParseBackup(string? json)
     {
         var result = new Dictionary<string, Saved>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(json)) return result;
-        if (JsonNode.Parse(json) is not JsonObject root) return result;
+        if (JsonNode.Parse(json) is not JsonObject root) throw new System.Text.Json.JsonException("o conteúdo não é um objeto JSON");
         foreach (var (k, node) in root)
         {
             if (node is not JsonObject o) continue;
@@ -278,12 +282,6 @@ public static class WindowsTweaks
                 ["Valor"] = ToJson(s.Data), ["Tipo"] = s.Kind.ToString(),
             };
         return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-    }
-
-    private static void SaveBackup(IReadOnlyDictionary<string, Saved> backup)
-    {
-        Directory.CreateDirectory(MacShellHost.DataFolder);
-        File.WriteAllText(BackupFile, FormatBackup(backup), new UTF8Encoding(true));
     }
 
     private static object? FromJson(JsonNode? n, RegistryValueKind kind)
