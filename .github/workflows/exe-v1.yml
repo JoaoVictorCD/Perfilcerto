@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - "versoes/v1.0/**"
+      - "!versoes/v1.0/**/*.md"       # documentação não gera versão (trocaria o .exe já publicado)
       - ".github/workflows/exe-v1.yml"
   workflow_dispatch:
 

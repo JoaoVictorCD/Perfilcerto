@@ -1,0 +1,67 @@
+# Personalização
+
+[← Voltar ao início](../README.md)
+
+A aba tem cinco partes. Só a que está aberta lê o que precisa.
+
+## Aparência
+
+Vale na hora, sem reabrir o programa.
+
+| Visual | Como é |
+|---|---|
+| Grafite | Escuro, ciano, cantos suaves |
+| Terminal | Preto, verde, fonte de terminal, cantos retos |
+| Papel | Claro, azul, cantos redondos |
+| Vidro claro e Vidro escuro | Inspirados no macOS |
+
+Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro do `.exe`.
+
+## Barra do Mac
+
+É o **MacShell**: barra superior, dock, busca com Alt+Espaço e widgets no estilo do macOS.
+
+- Roda num processo separado e sem administrador. Se a barra travar, os perfis não são afetados.
+- Aqui ficam as opções de tema, tamanho dos ícones, widgets, bateria, tecla Windows e dock.
+- Quem usava o `MacShell.exe` separado pode usar "Passar para o PerfilCerto", com as mesmas
+  configurações, e desfazer com "Voltar para o MacShell.exe".
+- O dock que se esconde não reserva espaço na tela. Cada mudança nesse espaço fazia o Windows parar
+  todas as janelas por uns 0,65 s (medido em 24/12/2026).
+- Os widgets de desempenho param com um programa maximizado na tela deles e voltam em até 4 segundos.
+
+## Papel de parede
+
+- **Imagem:** troca a área de trabalho e a tela de bloqueio, com "voltar ao anterior".
+- **Vídeo:** um vídeo em loop, sem som, atrás dos ícones de todas as telas.
+- **Galeria:** lê a pasta que você escolher e mostra miniaturas. Um clique aplica.
+
+O vídeo usa bastante memória, por isso ele sai do caminho sozinho:
+
+| Situação | O que acontece |
+|---|---|
+| Jogo aberto | O vídeo fecha, devolve a memória e volta depois |
+| Todas as telas cobertas por 3 minutos | O vídeo fecha e volta quando uma aparece |
+| Janela maximizada | Pausa só na tela dela |
+| Tela cheia, bloqueada ou apagada | Pausa |
+| Perfil Economia ou teste do PerfilCerto | Pausa |
+| Na bateria | Pausa, se você escolher |
+
+Contam como jogo os que o Windows reconhece e qualquer programa das pastas da Steam, Epic e Ubisoft.
+
+## Windows
+
+Ajustes aplicados e desfeitos um por um: tema escuro, transparência, barra do Windows oculta, tela de
+bloqueio direto na senha e sem notícias, agendamento de GPU, Modo de Jogo, inicialização sem espera,
+menus rápidos, sem Widgets, busca sem web e sem sugestões.
+
+O valor de antes fica guardado no `backup.json` do MacShell.
+
+## ASUS
+
+Desativa só os serviços de telemetria, propaganda e atualização de aplicativos: análise e diagnóstico
+do MyASUS, Software Manager, Live Update, verificador de atualizações, ASUS Link e ASUS Switch. O tipo
+de inicialização de antes fica guardado, para reativar como estava.
+
+**Nunca entram na lista:** ASUS Optimization (teclas Fn), AsusAppService, Armoury Crate e os drivers da BIOS.
+
+Instalar um driver da ASUS pode ligar esses serviços de novo. Se acontecer, é só desativar outra vez.

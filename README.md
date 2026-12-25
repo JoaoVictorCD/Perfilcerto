@@ -1,53 +1,67 @@
 # PerfilCerto
 
+Perfis de desempenho para notebooks ASUS no Windows: **Economia**, **Equilibrado** e **Desempenho**,
+medidos e ajustados no próprio notebook, além dos perfis de fábrica da ASUS.
+
 > [!WARNING]
 > **Testado só no ASUS TUF Gaming F16 (FX608JHR)**: i5-14450HX, RTX 5050 Laptop, BIOS FX608JHR.312.
-> O programa grava na BIOS da ASUS (modo, ventoinhas, modo Eco, limite de carga) e mexe nos clocks
-> da placa de vídeo. Em outro modelo, os mesmos comandos podem significar outra coisa. Por isso a
-> versão 1.0, **em outro notebook ASUS, libera só os perfis de fábrica e o limite de carga**
-> (comandos padrão da ASUS) e, **em outras marcas, só lê sensores e roda o diagnóstico**. As versões
-> antigas em Python (pastas `v0.x`) não têm essa trava: não use em outro modelo.
->
-> Versão de teste (alpha). Software livre (GPL-3.0), **sem garantia: use por sua conta e risco**.
+> O programa grava na BIOS da ASUS e mexe nos clocks da placa de vídeo. Em outro modelo, os mesmos
+> comandos podem significar outra coisa.
+> Versão de teste (alpha), **sem garantia: use por sua conta e risco**.
 
-Perfis de desempenho automáticos para notebooks: Economia, Equilibrado e Desempenho medidos e
-ajustados no próprio notebook, além dos perfis de fábrica da ASUS.
+## O que ele faz
 
-## Versão atual: 1.0 (C#)
+| Aba | Para que serve |
+|---|---|
+| Monitor | Temperatura, uso, clock e consumo da CPU e da placa de vídeo, ventoinhas e memória |
+| Perfis | Troca de perfil, do PerfilCerto ou de fábrica, com a placa dedicada desligada no Economia |
+| Otimizar | Procura o clock estável da placa de vídeo e mede a curva da CPU |
+| Pontuação | Compara os perfis com um teste 3D próprio e faz teste de estresse |
+| Diagnóstico | Confere em uns 15 segundos se cada função responde |
+| Bateria | Saúde da bateria e limite de carga (60, 80 ou 100%) |
+| Drivers | Compara e instala drivers dos sites oficiais da ASUS e da NVIDIA |
+| Personalização | Visual do programa, barra no estilo do Mac, papel de parede animado e ajustes do Windows |
+| Sobre | Versão, atualização e iniciar com o Windows |
 
-A versão principal é a nativa em C# (WPF), em `versoes/v1.0/`. Ela traz monitor, troca de perfil,
-modo Eco, otimização da GPU e curva da CPU, pontuação 3D no estilo do 3DMark com notas por
-objetivo, teste de estresse, ventoinhas próprias no Equilibrado, diagnóstico, limite de carga e
-drivers da ASUS. Detalhes no [README da v1.0](versoes/v1.0/README.md).
+## O que funciona em cada notebook
 
-Para usar: baixe o `PerfilCerto-v1.exe` na versão mais recente em **Releases** (confira o
-`.sha256.txt`) e abra. Na primeira vez o Windows pede administrador uma vez, para instalar o agente
-que faz os ajustes de hardware; a janela roda sem administrador. O programa procura versões novas sozinho, mas só baixa
-quando você clica em "Atualizar".
+| Notebook | O que fica liberado |
+|---|---|
+| ASUS TUF F16 FX608JHR | Tudo |
+| Outro ASUS | Sensores, diagnóstico, perfis de fábrica e limite de carga |
+| Outra marca | Só sensores e diagnóstico |
 
-Regras de código: [PRINCIPIOS.md](versoes/v1.0/PRINCIPIOS.md).
+Essa trava existe só na versão 1.0. As versões antigas em Python (`v0.x`) **não têm a trava**: não
+use em outro modelo.
 
-## Organização
+## Instalar
 
-Cada versão fica completa na sua própria pasta, e o histórico do git marca
-cada uma com uma tag (`git tag` lista todas).
+1. Abra [Releases](https://github.com/JoaoVictorCD/Perfilcerto/releases) e baixe o `PerfilCerto-v1.exe`
+   da versão mais recente.
+2. De preferência, guarde o arquivo numa pasta dentro de **Arquivos de Programas**. Lá, só
+   administradores podem trocá-lo.
+3. Abra. O Windows pede administrador uma vez, para instalar o agente que faz os ajustes de hardware.
 
-| Pasta | Versão | Novidades |
-|---|---|---|
-| `versoes/v0.1/` | 0.1.0 | Ajuste automático da GPU, 3 perfis, modo texto |
-| `versoes/v0.2/` | 0.2.1 | Janela gráfica, monitor em tempo real, abas Perfis, Sistema e Relatórios, relatório por execução, cancelamento |
-| `versoes/v0.3/` | 0.3.2 | Perfis por princípio com varredura de eficiência, ajustes oficiais de CPU (EPP e núcleos preferidos), ícone na bandeja, relatórios gravados a cada passo, diagnóstico rápido das funções e exportação em .txt |
-| `versoes/v0.4/` | 0.4.4 | Aviso de turbo da CPU contido na pontuação. 0.4.3: Nova tentativa automática no erro 999 da NVIDIA. 0.4.2: Teste 3D na pontuação (FPS de uma paisagem e de 23,6 mi de triângulos), teste da GPU no modo Turbo, curva da CPU pela preferência de energia do Windows, sem limites de potência na BIOS. 0.4.1: curva de eficiência da CPU, Economia no ponto mais eficiente, modo Eco da GPU no Economia, aviso de perfis antigos, pontuação com aquecimento e espera térmica. Base 0.4.0: módulo ASUS (temperatura real, ventoinhas, modo da ASUS por perfil), funcionalidade reduzida em outras marcas, pontuação dos perfis, programa único com a bandeja |
-| `versoes/v1.0/` | 1.0.0-alpha | Versão nativa em C# (a principal): veja acima |
-| `versoes/v0.5/` | 0.5.4 | Tarefa de inicialização que abre também na bateria e não fecha o programa depois de 3 dias. 0.5.3: Lê as curvas de ventoinha de fábrica do TUF F16 (temperaturas repetidas). 0.5.2: Silencioso no Equilibrado a partir de 80% da CPU. 0.5.1: Janela não some mais sozinha, troca de perfil em segundo plano e mais rápida, aviso de programas que brigam (G-Helper), registro de quedas. 0.5.0: PerfilCerto.exe sem terminal, perfil Manual (ventoinhas, clocks, consumo), chave Fábrica ASUS × PerfilCerto, curva da CPU por modo da ASUS |
+O passo a passo completo, com a conferência do arquivo e como desinstalar, está no
+[guia de uso](docs/guia-de-uso.md).
 
-As versões em Python (v0.x) ficam como histórico: `PerfilCerto.pyw` na pasta de cada uma, com
-instruções no `README.md` dela.
+## Documentação
 
-## Comandos úteis do git
+| Para quem usa | |
+|---|---|
+| [Guia de uso](docs/guia-de-uso.md) | Instalar, usar cada aba, atualizar, desinstalar e resolver problemas |
+| [Personalização](docs/personalizacao.md) | Visuais, barra do Mac, papel de parede, ajustes do Windows e serviços da ASUS |
+| [Segurança e limites](docs/seguranca.md) | O que o programa nunca faz, o agente, a internet e os seus dados |
 
-```
-git log --oneline      # histórico
-git tag                # versões marcadas
-git diff v0.1 v0.2     # o que mudou entre versões
-```
+| Para quem quer entender ou programar | |
+|---|---|
+| [Otimização e pontuação](docs/otimizacao-e-pontuacao.md) | Como os clocks são testados e como as notas são calculadas |
+| [Arquitetura](docs/arquitetura.md) | Organização do código, como compilar e como uma versão é publicada |
+| [Princípios de código](versoes/v1.0/PRINCIPIOS.md) | SOLID, DRY, KISS e YAGNI aplicados ao projeto |
+| [Canal de estado](versoes/v1.0/CANAL-DE-ESTADO.md) | Como outro programa lê os dados do PerfilCerto |
+| [Histórico das versões](docs/historico.md) | O que cada versão trouxe e onde está o código dela |
+
+## Licença
+
+Software livre, sob a [GPL-3.0](LICENSE). As fontes incluídas usam a SIL Open Font License 1.1
+([detalhes](versoes/v1.0/src/PerfilCerto/Fontes/LEIAME.txt)).
