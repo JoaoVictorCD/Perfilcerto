@@ -73,37 +73,41 @@ public static class AsusServices
         else RestoreHere(before);
     }
 
-    /// <summary>Para e desativa os da lista; devolve o tipo de inicialização de antes de cada um que mudou.</summary>
+    /// <summary>Para e desativa os da lista; devolve o tipo de inicialização de antes de cada um que mudou.
+    /// Quem chama guarda o "antes" (Remember) primeiro: se um serviço recusar, isto lança erro no fim.</summary>
     public static Dictionary<string, int> DisableHere()
     {
         var before = new Dictionary<string, int>();
-        try
+        ForAll(Read().Where(s => s.Active), state =>
         {
-            foreach (var state in Read().Where(s => s.Active))
-            {
-                string name = state.Entry.Name;
-                ServiceControl.SetStartType(name, Disabled);      // também nos já desativados: até a alpha.82 só o registro mudava
-                if (state.StartType != Disabled) before[name] = state.StartType;
-                ServiceControl.Stop(name, 10);
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            RestoreHere(before);              // sem devolver o "antes", os que já mudaram não teriam volta
-            throw;
-        }
+            string name = state.Entry.Name;
+            ServiceControl.SetStartType(name, Disabled);      // também nos já desativados: até a alpha.82 só o registro mudava
+            if (state.StartType != Disabled) before[name] = state.StartType;
+            ServiceControl.Stop(name, 10);
+            Log.Info($"Serviço {name}: início {state.StartType} -> {Disabled}{(state.Running ? ", estava rodando" : "")}");
+        });
         return before;
     }
 
     /// <summary>Volta cada um ao tipo de antes (só os da lista, só automático ou manual) e liga os automáticos.</summary>
-    public static void RestoreHere(IReadOnlyDictionary<string, int> before)
+    public static void RestoreHere(IReadOnlyDictionary<string, int> before) => ForAll(before, item =>
     {
-        foreach (var (name, start) in before)
+        var (name, start) = item;
+        if (!IsSafe(name) || start is not (Automatic or Manual) || StartTypeOf(name) is null) return;
+        ServiceControl.SetStartType(name, start);
+        if (start == Automatic) ServiceControl.Start(name, 10);
+    });
+
+    /// <summary>Um que recusa não impede os seguintes; no fim, um erro só conta todos os que recusaram.</summary>
+    public static void ForAll<T>(IEnumerable<T> items, Action<T> action)
+    {
+        var refused = new List<string>();
+        foreach (var item in items)
         {
-            if (!IsSafe(name) || start is not (Automatic or Manual) || StartTypeOf(name) is null) continue;
-            ServiceControl.SetStartType(name, start);
-            if (start == Automatic) ServiceControl.Start(name, 10);
+            try { action(item); }
+            catch (InvalidOperationException ex) { refused.Add(ex.Message); }
         }
+        if (refused.Count > 0) throw new InvalidOperationException(string.Join("; ", refused));
     }
 
     private static int? StartTypeOf(string name)

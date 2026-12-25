@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.ServiceProcess;
@@ -17,6 +18,19 @@ public class ServiceControlTests
     [InlineData(false, AsusServices.Disabled, false)]
     public void ARunningServiceIsStillActiveEvenIfDisabled(bool running, int start, bool active) =>
         Assert.Equal(active, new AsusServices.State(AsusServices.Safe[0], running, start).Active);
+
+    [Fact]
+    public void OneRefusalDoesNotStopTheOthersAndAllReasonsAppear()
+    {
+        var done = new List<string>();
+        var ex = Assert.Throws<InvalidOperationException>(() => AsusServices.ForAll(new[] { "a", "b", "c", "d" }, name =>
+        {
+            if (name is "a" or "c") throw new InvalidOperationException("recusou " + name);
+            done.Add(name);
+        }));
+        Assert.Equal(new[] { "b", "d" }, done);
+        Assert.Equal("recusou a; recusou c", ex.Message);
+    }
 
     [Fact]
     public void AServiceThatDoesNotExistIsRefusedWithTheReason()

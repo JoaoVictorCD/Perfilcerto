@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -55,10 +54,8 @@ public partial class MainWindow
 
     // -- aba Personalização: serviços da ASUS -------------------------------------------------
     private bool _asusServicesBusy;
-    private bool _asusServicesStuck;                       // um não parou: o botão ainda precisa oferecer "Reativar"
-
-    private bool AsusServicesToDisable(IEnumerable<AsusServices.State> states) =>
-        states.Any(s => _asusServicesStuck ? s.StartType != AsusServices.Disabled : s.Active);
+    private bool _asusServicesTried;                       // já tentou e sobrou algum: o botão precisa oferecer "Reativar"
+    private bool _asusServicesDisable;                     // o que o botão mostra; o clique faz isso, mesmo se algo mudar antes
 
     private void ShowAsusServices(string? message = null)
     {
@@ -85,9 +82,9 @@ public partial class MainWindow
             row.Children.Add(status);
             AsusServiceRows.Children.Add(row);
         }
-        bool anyActive = AsusServicesToDisable(states);
-        BtnAsusServices.Visibility = states.Count == 0 || (!anyActive && remembered.Count == 0) ? Visibility.Collapsed : Visibility.Visible;
-        BtnAsusServices.Content = anyActive ? "Desativar os serviços" : "Reativar como estava";
+        _asusServicesDisable = states.Any(s => s.Active) && (!_asusServicesTried || remembered.Count == 0);
+        BtnAsusServices.Visibility = !_asusServicesDisable && remembered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BtnAsusServices.Content = _asusServicesDisable ? "Desativar os serviços" : "Reativar como estava";
         BtnAsusServices.IsEnabled = !_asusServicesBusy;
         AsusServicesStatus.Text = message ?? (states.Count == 0
             ? "Nenhum destes serviços está instalado neste notebook."
@@ -96,8 +93,7 @@ public partial class MainWindow
 
     private async void AsusServices_Click(object sender, RoutedEventArgs e)
     {
-        var active = AsusServices.Read().Where(s => s.Active).ToList();
-        bool disable = AsusServicesToDisable(active);
+        bool disable = _asusServicesDisable;
         _asusServicesBusy = true;
         BtnAsusServices.IsEnabled = false;
         AsusServicesStatus.Text = disable ? "Desativando..." : "Reativando...";
@@ -110,20 +106,22 @@ public partial class MainWindow
                 cfg.EnsureRead();                     // sem o "antes" guardado, não haveria como voltar
                 if (disable)
                 {
-                    var before = AsusServices.Disable();
-                    try { AsusServices.Remember(before); }
-                    catch (Exception) { AsusServices.Restore(before); throw; }
-                    Log.Info($"Serviços da ASUS desativados: {string.Join(", ", before.Keys)}");
+                    var active = AsusServices.Read().Where(s => s.Active).ToList();
+                    // Guarda o "antes" primeiro: se algo falhar no meio, "Reativar" ainda sabe como era
+                    AsusServices.Remember(active.Where(s => s.StartType != AsusServices.Disabled)
+                                                .ToDictionary(s => s.Entry.Name, s => s.StartType));
+                    try { AsusServices.Disable(); }
+                    finally { _asusServicesTried = AsusServices.Read().Any(s => s.Active); }
+                    Log.Info($"Serviços da ASUS desativados: {string.Join(", ", active.Select(s => s.Entry.Name))}");
                     int running = AsusServices.Read().Count(s => s.Running);
-                    _asusServicesStuck = running > 0;
                     return running > 0
-                        ? $"Desativados, mas {running} ainda não parou. Reinicie o Windows para terminar."
+                        ? $"Desativado, mas ainda há {running} serviço(s) rodando. Reinicie o Windows para terminar."
                         : $"{active.Count} serviço(s) desativado(s). \"Reativar\" volta como estava.";
                 }
                 var saved = AsusServices.Remembered(cfg);
                 AsusServices.Restore(saved);
                 AsusServices.Forget();
-                _asusServicesStuck = false;
+                _asusServicesTried = false;
                 Log.Info($"Serviços da ASUS reativados: {string.Join(", ", saved.Keys)}");
                 return $"{saved.Count} serviço(s) reativado(s) como estavam.";
             });
