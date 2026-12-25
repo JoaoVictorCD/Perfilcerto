@@ -5,7 +5,6 @@ using System.Linq;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using PerfilCerto.Hardware;
@@ -108,10 +107,9 @@ public sealed class AgentServer
         try
         {
             using (pipe)
-            using (var reader = new StreamReader(pipe, new UTF8Encoding(false)))
-            using (var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true })
+            using (var lines = new PipeLines(pipe))
             {
-                while (!_stop.IsCancellationRequested && reader.ReadLine() is string line)
+                while (!_stop.IsCancellationRequested && lines.Read() is string line)
                 {
                     JsonObject reply;
                     string op = "?";
@@ -124,7 +122,7 @@ public sealed class AgentServer
                         {
                             if (Math.Abs(p - last) < 0.01 && p < 1) return;      // uma linha por 1%
                             last = p;
-                            writer.WriteLine(AgentProtocol.Progress(p).ToJsonString());
+                            lines.Write(AgentProtocol.Progress(p).ToJsonString());
                         });
                     }
                     catch (NvmlException ex) { reply = AgentProtocol.Fail(ex.Message, ex.Code); }
@@ -137,7 +135,7 @@ public sealed class AgentServer
                         Log.Error($"Agente: pedido '{op}' falhou", ex);
                         reply = AgentProtocol.Fail(ex.Message);
                     }
-                    writer.WriteLine(reply.ToJsonString());
+                    lines.Write(reply.ToJsonString());
                     if (op is AgentProtocol.Quit || (op is AgentProtocol.Update && RestartWith is not null))
                     {
                         _stop.Cancel();
