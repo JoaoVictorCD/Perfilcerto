@@ -28,14 +28,16 @@ public sealed class StatusFeed : IDisposable
     /// <summary>O nome deste pipe: o de sempre, ou outro nos testes (dois canais nunca dividem o nome).</summary>
     public string Name { get; }
 
-    private readonly TimeSpan _sendTimeout;
+    private readonly TimeSpan _sendTimeout, _closeTimeout;
 
     /// <param name="sendTimeout">Quanto esperar por quem não lê (padrão: 2 s). Os testes esperam mais: com o
     /// computador do CI cheio, até uma escrita que cabe no pipe demora a ser confirmada.</param>
-    public StatusFeed(string? name = null, TimeSpan? sendTimeout = null)
+    /// <param name="closeTimeout">Quanto esperar o canal fechar (padrão: 3 s), pelo mesmo motivo.</param>
+    public StatusFeed(string? name = null, TimeSpan? sendTimeout = null, TimeSpan? closeTimeout = null)
     {
         Name = name ?? PipeName;
         _sendTimeout = sendTimeout ?? TimeSpan.FromSeconds(2);
+        _closeTimeout = closeTimeout ?? TimeSpan.FromSeconds(3);
     }
 
     public bool HasClients
@@ -106,7 +108,8 @@ public sealed class StatusFeed : IDisposable
             var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true };
             lock (_gate)
             {
-                if (_last is null || Send(writer, _last)) _clients.Add((pipe, writer));
+                // Fechando: quem conectou agora não entra, senão ficaria aberto depois da limpeza
+                if (!_stop.IsCancellationRequested && (_last is null || Send(writer, _last))) _clients.Add((pipe, writer));
                 else Close(pipe, writer);
             }
         }
@@ -135,11 +138,14 @@ public sealed class StatusFeed : IDisposable
         catch (Exception) { return "sem-usuario"; }
     }
 
-    /// <summary>Ao voltar, não sobra nenhum pipe com este nome: a versão nova pode abrir o dela.</summary>
+    /// <summary>Ao voltar, não sobra nenhum pipe com este nome: a versão nova pode abrir o dela.
+    /// Se o prazo estourar, fica no registro.</summary>
     public void Dispose()
     {
         _stop.Cancel();
-        _accept?.Join(TimeSpan.FromSeconds(3));     // é ela que fecha o pipe que esperava alguém conectar
+        // É essa thread que fecha o pipe que esperava alguém conectar
+        if (_accept?.Join(_closeTimeout) == false)
+            Log.Info("Canal de estado: não fechou a tempo; a barra pode demorar a receber os dados da próxima abertura");
         lock (_gate)
         {
             foreach (var (pipe, writer) in _clients) Close(pipe, writer);

@@ -58,7 +58,7 @@ public class StatusFeedTests
     {
         for (int i = 0; i < 30; i++)
         {
-            var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
+            var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"), closeTimeout: TimeSpan.FromSeconds(30));
             feed.Start();
             using (var client = new NamedPipeClientStream(".", feed.Name, PipeDirection.In)) client.Connect(30_000);
             feed.Dispose();
