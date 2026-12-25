@@ -8,9 +8,9 @@ public sealed record SwitchResult(string Profile, double Seconds, List<string> W
 {
     public static SwitchResult NotApplied(string profile, string why) => new(profile, 0, new List<string> { why }, Applied: false);
 
-    /// <summary>O notebook aceitou os ajustes, mas o config.json não: a tela continua mostrando o perfil de antes.</summary>
+    /// <summary>A troca foi feita, mas o config.json não gravou: a tela continua mostrando o perfil de antes.</summary>
     public static string NotSaved(string problem) =>
-        $"Os ajustes foram aplicados, mas a escolha não ficou gravada, e o PerfilCerto continua mostrando o perfil anterior. {problem}";
+        $"A troca foi feita, mas a escolha não ficou gravada, e o PerfilCerto continua mostrando o perfil anterior. {problem}";
 
     /// <summary>A linha da aba Perfis.</summary>
     public string Describe()

@@ -39,6 +39,9 @@ public static class Battery
     /// <summary>Só os valores do fabricante: o mais próximo de 60, 80 ou 100.</summary>
     public static int Normalize(int pct) => pct > 90 ? 100 : pct >= 70 ? 80 : 60;
 
+    /// <summary>O acesso à BIOS só é aberto quando o programa abre: tentar de novo sem reabrir não adianta.</summary>
+    public const string NoBiosAccess = "O PerfilCerto está sem acesso à BIOS da ASUS.";
+
     private static volatile string? _limitProblem;
 
     /// <summary>Por que o limite escolhido não está valendo; null = a BIOS aceitou o último pedido (ou nada foi pedido).</summary>
@@ -49,8 +52,9 @@ public static class Battery
     {
         if (problem is not null && limit is int chosen)          // antes do "não tem": sem acesso à BIOS não dá para saber
             return ((fullOnce ? "A carga até 100% foi pedida" : $"O limite de {chosen}% foi escolhido") + $", mas pode não estar valendo. {problem} " +
-                    "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada" +
-                    (fullOnce ? "." : "; para tentar já, escolha outro limite e volte a este."), true);
+                    (problem == NoBiosAccess ? "Feche-o pelo ícone perto do relógio (Sair) e abra de novo."
+                     : "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada" +
+                       (fullOnce ? "." : "; para tentar já, escolha outro limite e volte a este.")), true);
         if (!supported) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);
         if (limit is not int l)
             return ("Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).", false);
@@ -68,7 +72,7 @@ public static class Battery
         if (cfg.ChargeLimit is not int limit) return false;
         if (asus is null)
         {
-            _limitProblem = "O PerfilCerto está sem acesso à BIOS da ASUS.";
+            _limitProblem = NoBiosAccess;
             Log.Info($"Limite de carga ({reason}): sem acesso à BIOS da ASUS, nada foi pedido");
             return false;
         }

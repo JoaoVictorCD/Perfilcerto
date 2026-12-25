@@ -53,6 +53,15 @@ public sealed class TrueMessagesTests : IDisposable
     }
 
     [Fact]
+    public void WithoutBiosAccessTheAdviceIsToReopen()
+    {
+        string text = Battery.DescribeLimit(false, 80, false, Battery.NoBiosAccess).Text;
+        Assert.Contains("abra de novo", text);
+        Assert.DoesNotContain("tenta de novo", text);
+        Assert.DoesNotContain("escolha outro limite", text);
+    }
+
+    [Fact]
     public void FullChargeOnceDoesNotAdviseWhatWouldCancelIt()
     {
         string text = Battery.DescribeLimit(true, 80, true, "A BIOS recusou o pedido.").Text;
