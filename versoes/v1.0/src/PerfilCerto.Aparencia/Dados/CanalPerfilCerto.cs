@@ -58,7 +58,7 @@ namespace MacShell
             }
             catch (Exception ex) { Programa.Log("Canal do PerfilCerto: " + ex.Message); return; }
 
-            bool conectado = false;
+            bool conectado = false, avisouDono = false;
             while (true)
             {
                 try
@@ -81,6 +81,11 @@ namespace MacShell
                                         if (e != null) Volatile.Write(ref ultimo, e);
                                     }
                                 }
+                            }
+                            else if (!avisouDono)
+                            {
+                                avisouDono = true;
+                                Programa.Log("Canal do PerfilCerto: recusado, o dono do canal nao e o PerfilCerto ou ja fechou");
                             }
                         }
                 }

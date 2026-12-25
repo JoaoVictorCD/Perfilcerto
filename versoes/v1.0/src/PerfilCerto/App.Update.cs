@@ -76,6 +76,7 @@ public partial class App
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
             Window?.CloseForReal();
             Tray.Dispose();
+            StopStatusFeed();                 // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
             _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
             _mutex?.Dispose();
             _mutex = null;

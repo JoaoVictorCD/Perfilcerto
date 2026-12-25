@@ -51,6 +51,22 @@ public class StatusFeedTests
         Assert.Equal("desconhecida", (string)StatusSnapshot.Build("x", null, null, "perfilcerto", null, null, (null, false, false), null)["gpu"]!["estado"]!);
     }
 
+    /// <summary>Ao atualizar, a versão nova abre o mesmo pipe. Se sobrar um da antiga, o Windows diz que o dono
+    /// é o processo antigo, e o MacShell recusa a conexão (levava 20 s; medido em 25/12/2026).</summary>
+    [Fact]
+    public void NothingOfThePipeIsLeftAfterClosing()
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            var feed = new StatusFeed("PerfilCerto.teste." + Guid.NewGuid().ToString("N"));
+            feed.Start();
+            using (var client = new NamedPipeClientStream(".", feed.Name, PipeDirection.In)) client.Connect(30_000);
+            feed.Dispose();
+            // FirstPipeInstance: o Windows recusa se ainda existir algum com este nome
+            using var next = new NamedPipeServerStream(feed.Name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.FirstPipeInstance);
+        }
+    }
+
     [Fact]
     public void ReadersGetTheLastMessageRightAwayAndThenEveryUpdate()
     {

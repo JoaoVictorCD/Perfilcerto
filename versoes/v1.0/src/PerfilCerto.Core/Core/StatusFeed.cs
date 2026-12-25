@@ -43,7 +43,13 @@ public sealed class StatusFeed : IDisposable
         get { lock (_gate) return _clients.Count > 0; }
     }
 
-    public void Start() => new Thread(AcceptLoop) { IsBackground = true, Name = "canal-estado" }.Start();
+    private Thread? _accept;
+
+    public void Start()
+    {
+        _accept = new Thread(AcceptLoop) { IsBackground = true, Name = "canal-estado" };
+        _accept.Start();
+    }
 
     /// <summary>Manda para todos. Quem não ler a tempo (programa travado) é desconectado.</summary>
     public void Publish(JsonObject snapshot)
@@ -129,9 +135,11 @@ public sealed class StatusFeed : IDisposable
         catch (Exception) { return "sem-usuario"; }
     }
 
+    /// <summary>Ao voltar, não sobra nenhum pipe com este nome: a versão nova pode abrir o dela.</summary>
     public void Dispose()
     {
         _stop.Cancel();
+        _accept?.Join(TimeSpan.FromSeconds(3));     // é ela que fecha o pipe que esperava alguém conectar
         lock (_gate)
         {
             foreach (var (pipe, writer) in _clients) Close(pipe, writer);
