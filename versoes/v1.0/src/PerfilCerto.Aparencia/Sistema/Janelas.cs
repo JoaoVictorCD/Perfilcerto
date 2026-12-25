@@ -136,7 +136,7 @@ namespace MacShell
         public static bool Corresponde(string fixo, string exe)
         {
             if (string.IsNullOrEmpty(fixo) || string.IsNullOrEmpty(exe)) return false;
-            if (fixo.Equals(exe, StringComparison.OrdinalIgnoreCase)) return true;
+            if (fixo.Equals(exe, StringComparison.OrdinalIgnoreCase) || AppDaLoja.Mesmo(fixo, exe)) return true;
             const string prefixo = "shell:AppsFolder\\";
             if (!fixo.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase)) return false;
             string id = fixo.Substring(prefixo.Length);

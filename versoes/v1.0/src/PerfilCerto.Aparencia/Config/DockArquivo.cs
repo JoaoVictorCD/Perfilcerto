@@ -30,7 +30,7 @@ namespace MacShell
                     if (l == "---") { lista.Add(new ItemDock { Separador = true }); continue; }
                     int i = l.IndexOf('|');
                     if (i <= 0) continue;
-                    lista.Add(new ItemDock { Nome = l.Substring(0, i).Trim(), Caminho = l.Substring(i + 1).Trim() });
+                    lista.Add(new ItemDock { Nome = l.Substring(0, i).Trim(), Caminho = AppDaLoja.Atual(l.Substring(i + 1).Trim()) });
                 }
             }
             catch (Exception ex) { Programa.Log("Dock: " + ex.Message); }
@@ -93,8 +93,9 @@ namespace MacShell
                 int idx = linhas.FindIndex(x =>
                 {
                     int i = x.IndexOf('|');
-                    return i > 0 && !x.TrimStart().StartsWith("#") &&
-                           string.Equals(x.Substring(i + 1).Trim(), caminho, StringComparison.OrdinalIgnoreCase);
+                    if (i <= 0 || x.TrimStart().StartsWith("#")) return false;
+                    string salvo = x.Substring(i + 1).Trim();
+                    return string.Equals(salvo, caminho, StringComparison.OrdinalIgnoreCase) || AppDaLoja.Mesmo(salvo, caminho);
                 });
                 if (idx >= 0) linhas.RemoveAt(idx);
                 File.WriteAllLines(Arquivo, linhas, new UTF8Encoding(true));
