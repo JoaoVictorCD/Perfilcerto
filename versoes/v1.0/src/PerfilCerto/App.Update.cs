@@ -50,16 +50,17 @@ public partial class App
         if (Updater.CurrentExe() is null) return "Só dá para atualizar o PerfilCerto-v1.exe publicado.";
         if (Profiles.Switching) return "Espere a troca de perfil terminar.";
         if (Optimizing || Diagnosing || Benchmarking) return "Espere a otimização, o diagnóstico ou a pontuação terminar.";
-        if (Updating) return null;
+        if (Updating) return "A atualização já está em andamento. O programa reabre sozinho quando ela terminar.";
         Updating = true;
-        // A barra do Mac roda deste mesmo .exe: fecha antes da troca (depois dela, faltariam arquivos para a
-        // barra fechar direito, e o .exe antigo ficaria preso). Se a atualização falhar, abre de novo.
-        bool barWasOpen = Config.Load().MacShell && MacShellHost.IsRunning;
-        bool barClosed = barWasOpen && await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8)));
-        if (barWasOpen && !barClosed)
-            Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
-        try
+        bool barWasOpen = false;
+        try                                   // tudo aqui dentro: um erro fora dele deixaria Updating ligado até reabrir
         {
+            // A barra do Mac roda deste mesmo .exe: fecha antes da troca (depois dela, faltariam arquivos para a
+            // barra fechar direito, e o .exe antigo ficaria preso). Se a atualização falhar, abre de novo.
+            barWasOpen = Config.Load().MacShell && MacShellHost.IsRunning;
+            bool barClosed = barWasOpen && await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8)));
+            if (barWasOpen && !barClosed)
+                Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
             Log.Info($"Baixando a versão {info.Version}");
             string exe;
             if (_agent is not null)
@@ -80,8 +81,8 @@ public partial class App
         }
         catch (Exception ex)
         {
-            if (barWasOpen) MacShellHost.StartIfEnabled(Environment.ProcessPath, true);
             Log.Error("Atualização falhou", ex);
+            if (barWasOpen) MacShellHost.StartIfEnabled(Environment.ProcessPath, true);
             return $"A atualização falhou: {Updater.Explain(ex)}";
         }
         finally

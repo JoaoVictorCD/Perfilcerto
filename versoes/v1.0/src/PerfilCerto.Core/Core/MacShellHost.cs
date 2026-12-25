@@ -31,12 +31,19 @@ public static class MacShellHost
     private static string SavedLink => Path.Combine(Paths.DataDir, "MacShell.lnk.antes");
 
     /// <summary>Alguma cópia (a do PerfilCerto ou o MacShell.exe) está rodando.</summary>
-    public static bool IsRunning
+    public static bool IsRunning => MutexExists(InstanceMutex);
+
+    /// <summary>Acesso negado também é "existe": a trava é de uma cópia aberta como administrador, por exemplo.</summary>
+    public static bool MutexExists(string name)
     {
-        get
+        try
         {
-            if (!Mutex.TryOpenExisting(InstanceMutex, out var m)) return false;
+            if (!Mutex.TryOpenExisting(name, out var m)) return false;
             m.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
             return true;
         }
     }
@@ -145,7 +152,7 @@ public static class MacShellHost
             Start(exe);
             Log.Info("Aparência: MacShell aberto pelo PerfilCerto");
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             Log.Error("Aparência: não foi possível abrir o MacShell", ex);
         }
