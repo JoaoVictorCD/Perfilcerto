@@ -340,12 +340,41 @@ public static class Updater
         }
     }
 
+    /// <summary>A ordem de passar a vez: soltar tudo, abrir a versão nova, limpar e sair. O erro de um passo vai para
+    /// o log e não impede os seguintes; <paramref name="exit"/> roda sempre.</summary>
+    public static async Task HandOverAsync(Action[] release, Func<Task> open, Action<Exception> notOpened,
+                                           Action[] cleanup, Action exit)
+    {
+        try
+        {
+            RunAll(release);
+            try { await open(); }
+            catch (Exception ex)                  // borda: qualquer erro vira aviso, e o programa fecha
+            {
+                Log.Error("A versão nova foi instalada, mas não abriu", ex);
+                notOpened(ex);
+            }
+            RunAll(cleanup);
+        }
+        finally { exit(); }
+    }
+
+    private static void RunAll(Action[] steps)
+    {
+        foreach (var step in steps)
+        {
+            try { step(); }
+            catch (Exception ex) { Log.Error("Atualização: erro ao fechar a versão antiga", ex); }   // o Windows solta ao sair
+        }
+    }
+
     /// <summary>Só o texto do Windows: o do .NET vem com uma frase longa em inglês na frente.</summary>
     private static string WindowsReason(Win32Exception ex) => $"{new Win32Exception(ex.NativeErrorCode).Message} (código {ex.NativeErrorCode})";
 
     /// <summary>A versão nova já está no lugar, mas não abriu: o que dizer antes de este programa fechar.</summary>
-    public static string NotOpenedText(string version, string exe, Exception ex) =>
+    public static string NotOpenedText(string version, string exe, Exception ex, bool barClosed) =>
         $"A versão {version} foi instalada, mas não abriu: {(ex is Win32Exception w ? WindowsReason(w) : ex.Message)}\n\n" +
         $"Abra o PerfilCerto de novo pelo atalho de sempre ou por este arquivo:\n{exe}\n\n" +
+        (barClosed ? "A barra no estilo do Mac foi fechada e volta quando ele abrir.\n\n" : "") +
         $"Se ele não abrir, baixe a versão mais nova em https://github.com/{Repo}/releases. O erro ficou no perfilcerto.log.";
 }

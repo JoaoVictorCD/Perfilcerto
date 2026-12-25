@@ -55,7 +55,8 @@ public partial class App
         // A barra do Mac roda deste mesmo .exe: fecha antes da troca (depois dela, faltariam arquivos para a
         // barra fechar direito, e o .exe antigo ficaria preso). Se a atualização falhar, abre de novo.
         bool barWasOpen = Config.Load().MacShell && MacShellHost.IsRunning;
-        if (barWasOpen && !await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8))))
+        bool barClosed = barWasOpen && await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8)));
+        if (barWasOpen && !barClosed)
             Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
         try
         {
@@ -74,7 +75,7 @@ public partial class App
                 exe = Updater.Install(file);
             }
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
-            await Reopen(exe, info.Version);
+            await Reopen(exe, info.Version, barClosed);
             return null;
         }
         catch (Exception ex)
@@ -92,32 +93,21 @@ public partial class App
     /// <summary>O que dizer depois que este processo soltar tudo (Program mostra), ou null.</summary>
     public string? ExitMessage { get; private set; }
 
-    /// <summary>Passa a vez para a versão nova. Daqui não há volta (o agente já é o da versão nova): este processo
-    /// sempre fecha, mesmo com erro. Antes, um erro aqui o deixava aberto sem janela, sem ícone e sem aviso.</summary>
-    private async Task Reopen(string exe, string version)
-    {
-        try
-        {
-            Window?.CloseForReal();
-            Tray.Dispose();
-            StopStatusFeed();                 // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
-            _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
-            _mutex?.Dispose();
-            _mutex = null;
-            await Updater.StartNewAsync(exe);
-        }
-        catch (Exception ex)                  // borda: qualquer erro vira aviso, e o programa fecha
-        {
-            Log.Error("A versão nova foi instalada, mas não abriu", ex);
-            ExitMessage = Updater.NotOpenedText(version, exe, ex);
-        }
-        try
-        {
-            Sensors.Dispose();
-            _gpu?.Dispose();
-            _asus?.Dispose();
-        }
-        catch (Exception ex) { Log.Error("Atualização: erro ao soltar os sensores", ex); }   // o Windows solta ao fechar
-        finally { Shutdown(); }
-    }
+    /// <summary>Passa a vez para a versão nova. Daqui não há volta (o .exe já foi trocado): este processo sempre
+    /// fecha, mesmo com erro. Antes, um erro aqui o deixava aberto sem janela, sem ícone e sem aviso.</summary>
+    private Task Reopen(string exe, string version, bool barClosed) => Updater.HandOverAsync(
+        release:
+        [
+            () => _stopShowing.Set(),         // abrir pelo atalho passa a chamar a versão nova, não esta
+            () => Window?.CloseForReal(),
+            () => Tray.Dispose(),
+            StopStatusFeed,                   // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
+            () => _mutex?.ReleaseMutex(),     // a versão nova precisa da trava de instância única
+            () => _mutex?.Dispose(),
+            () => _mutex = null,
+        ],
+        open: () => Updater.StartNewAsync(exe),
+        notOpened: ex => ExitMessage = Updater.NotOpenedText(version, exe, ex, barClosed),
+        cleanup: [() => Sensors.Dispose(), () => _gpu?.Dispose(), () => _asus?.Dispose()],
+        exit: Shutdown);
 }

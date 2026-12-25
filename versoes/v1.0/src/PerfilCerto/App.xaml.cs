@@ -24,6 +24,7 @@ public partial class App : Application
 
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
+    private readonly ManualResetEvent _stopShowing = new(false);
     private AsusAcpi? _asus;
     private GpuHolder? _gpu;
 
@@ -93,7 +94,7 @@ public partial class App : Application
         if (_showEvent is not null)
             new Thread(() =>
             {
-                while (_showEvent.WaitOne())
+                while (WaitHandle.WaitAny([_showEvent, _stopShowing]) == 0)
                     Dispatcher.BeginInvoke(new Action(ShowMainWindow));
             }) { IsBackground = true, Name = "mostrar-janela" }.Start();
 
