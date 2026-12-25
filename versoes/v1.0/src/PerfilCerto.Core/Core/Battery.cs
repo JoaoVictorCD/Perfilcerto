@@ -52,6 +52,8 @@ public static class Battery
     /// <summary>O acesso à BIOS só é aberto quando o programa abre: tentar de novo sem reabrir não adianta.</summary>
     public const string NoBiosAccess = "O PerfilCerto está sem acesso à BIOS da ASUS.";
 
+    private const string Reopen = "Feche-o pelo ícone perto do relógio (Sair) e abra de novo.";
+
     private static volatile string? _limitProblem;
 
     /// <summary>Por que o limite escolhido não está valendo; null = a BIOS aceitou o último pedido (ou nada foi pedido).</summary>
@@ -62,9 +64,10 @@ public static class Battery
     {
         if (problem is not null && limit is int chosen)          // antes do "não tem": sem acesso à BIOS não dá para saber
             return ((fullOnce ? "A carga até 100% foi pedida" : $"O limite de {chosen}% foi escolhido") + $", mas pode não estar valendo. {problem} " +
-                    (problem == NoBiosAccess ? "Feche-o pelo ícone perto do relógio (Sair) e abra de novo."
+                    (problem == NoBiosAccess ? Reopen
                      : "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada" +
                        (fullOnce ? "." : "; para tentar já, escolha outro limite e volte a este.")), true);
+        if (supported is null && problem == NoBiosAccess) return ($"{problem} {Reopen}", true);
         if (supported is null)
             return ("Não deu para confirmar com a BIOS da ASUS se este notebook tem o limite de carga. O PerfilCerto pergunta de novo a cada minuto.", true);
         if (supported == false) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);

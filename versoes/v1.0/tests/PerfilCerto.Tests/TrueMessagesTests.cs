@@ -150,6 +150,10 @@ public sealed class TrueMessagesTests : IDisposable
         Assert.Contains("abra de novo", text);
         Assert.DoesNotContain("tenta de novo", text);
         Assert.DoesNotContain("escolha outro limite", text);
+
+        string noLimit = Battery.DescribeLimit(null, null, false, Battery.NoBiosAccess).Text;
+        Assert.Contains("abra de novo", noLimit);
+        Assert.DoesNotContain("a cada minuto", noLimit);
     }
 
     [Fact]

@@ -71,11 +71,15 @@ public static class Wallpaper
     public static async Task<string?> RestoreAsync()
     {
         var backup = WindowsTweaks.LoadBackup();
-        bool unreadable = WindowsTweaks.Unreadable(WindowsTweaks.WallpaperValues.Take(1), backup).Count > 0;
+        var lost = WindowsTweaks.Unreadable(WindowsTweaks.WallpaperValues, backup);
+        bool unreadable = lost.Contains(WindowsTweaks.WallpaperValues[0].Name);
         string before = backup.TryGetValue(WindowsTweaks.WallpaperValues[0].BackupKey, out var saved) && saved.Existed
             ? saved.Data as string ?? "" : "";
-        WindowsTweaks.Restore(WindowsTweaks.WallpaperValues);
-        if (!unreadable) SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast);
+        if (!unreadable)                       // sem a imagem de antes, o encaixe dela também fica como está
+        {
+            WindowsTweaks.Restore(WindowsTweaks.WallpaperValues);
+            SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast);
+        }
         string? lockImage = OriginalLockImage(MacShellHost.DataFolder);
         if (lockImage is not null)
         {
@@ -92,6 +96,7 @@ public static class Wallpaper
         }
         if (unreadable) return "O papel de parede de antes está ilegível no backup.json e não voltou: escolha outro em Configurações > Personalização.";
         Log.Info("Papel de parede: de volta ao de antes");
+        if (lost.Count > 0) return "Papel de parede de volta, mas o encaixe de antes está ilegível no backup.json: confira em Configurações > Personalização.";
         return null;
     }
 

@@ -43,7 +43,8 @@ public partial class MainWindow
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
         BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
-        var (text, warning) = Battery.DescribeLimit(_chargeSupported, limit, cfg.ChargeFullOnce, Battery.LimitProblem);
+        var (text, warning) = Battery.DescribeLimit(_chargeSupported, limit, cfg.ChargeFullOnce,
+                                                    Battery.LimitProblem ?? (asus is null && _chargeSupported is null ? Battery.NoBiosAccess : null));
         ShowCharge(_batteryProblem ?? text, warning: _batteryProblem is not null || warning);
     }
 
