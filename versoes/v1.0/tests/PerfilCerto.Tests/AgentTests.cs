@@ -88,6 +88,7 @@ public class AgentPipeTests
         Assert.Contains("limite", refused.Message);
         Assert.Throws<AgentException>(() => client.PowerCreate("Outro plano"));
         Assert.Throws<AgentException>(() => client.Call(AsusAcpi.BuildCall(AsusAcpi.Devs, AsusAcpi.GpuMux, 0)));
+        if (!TestedModel.WritesAllowed) Assert.Throws<AgentException>(() => client.CreateRestorePoint());   // fora do modelo testado, nada
         client.Quit();
         Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
     }

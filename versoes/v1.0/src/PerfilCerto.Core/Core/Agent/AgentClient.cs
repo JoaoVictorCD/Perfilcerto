@@ -19,6 +19,7 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan UpdateTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan RestorePointTimeout = TimeSpan.FromMinutes(5);
 
     private readonly object _gate = new();
     private Connection? _conn;
@@ -128,6 +129,14 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 
     public void MachineValue(string subKey, string name, int? value) =>
         Call(AgentProtocol.Request(AgentProtocol.MachineValue, new JsonObject { ["chave"] = subKey, ["nome"] = name, ["valor"] = value }));
+
+    // Pode levar minutos: conexão só sua, para não travar as leituras do Monitor. Sem repetir.
+    public RestorePointResult CreateRestorePoint()
+    {
+        using var conn = Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
+        var reply = conn.Send(AgentProtocol.Request(AgentProtocol.RestorePoint), null, RestorePointTimeout);
+        return new RestorePointResult((bool)reply["r"]!, (string)reply["texto"]!);
+    }
 
     public void Dispose()
     {

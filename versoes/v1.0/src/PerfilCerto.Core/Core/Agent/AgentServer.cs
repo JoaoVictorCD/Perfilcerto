@@ -261,6 +261,14 @@ public sealed class AgentServer
                 return AgentProtocol.Ok();
             }
 
+            case AgentProtocol.RestorePoint:           // sem argumentos: o texto e o tipo do ponto são fixos
+            {
+                if (!TestedModel.WritesAllowed) return AgentProtocol.Fail(TestedModel.BlockedText);
+                var point = RestorePoint.CreateHere();
+                Log.Info($"Agente: {point.Message}");
+                return AgentProtocol.Ok(new JsonObject { ["r"] = point.Ok, ["texto"] = point.Message });
+            }
+
             case AgentProtocol.Update:
                 return InstallUpdate(progress);
 

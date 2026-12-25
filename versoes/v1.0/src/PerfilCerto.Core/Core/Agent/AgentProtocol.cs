@@ -15,6 +15,7 @@ public static class AgentProtocol
         PlanActivate = "plano.ativar", PlanWrite = "plano.gravar", PlanCreate = "plano.criar",
         Rescan = "hardware.procurar", GpuRestart = "placa.reiniciar", ServicesStop = "servicos.parar", ServicesRestart = "servicos.reiniciar",
         AsusDisable = "asus.desativar", AsusRestore = "asus.restaurar", MachineValue = "registro.maquina",
+        RestorePoint = "restauracao.criar",
         Update = "atualizar", Quit = "sair";
 
     /// <summary>Um pipe por usuário do Windows.</summary>

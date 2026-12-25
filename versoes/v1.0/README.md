@@ -108,7 +108,8 @@ instância única, para não brigarem pelo hardware).
   responder, fica o driver da ASUS. Itens da ASUS sem comparação aparecem
   explicados: "sem essa peça" (a ASUS lista as peças de todas as versões do
   modelo), "pela loja" (apps da Microsoft Store) e "não instalado" (apps
-  opcionais). "Atualizar tudo" cria um ponto de restauração e instala os
+  opcionais). "Atualizar tudo" cria um ponto de restauração (pelo agente, e confere na
+  lista do Windows; se já houver um das últimas 24 h, vale ele) e instala os
   drivers novos em ordem (chipset primeiro, utilitários por último) com os
   instaladores oficiais, esperando cada um terminar; pacotes só com .inf vão
   pelo pnputil. A BIOS fica de fora e é baixada à mão. Só links https da
@@ -136,8 +137,8 @@ instância única, para não brigarem pelo hardware).
 - Iniciar com o Windows (aba Sobre): uma entrada em "Executar" do usuário abre
   esta versão na bandeja e aplica o último perfil.
 - Janela sem administrador: o que exige administrador (BIOS da ASUS, clocks da
-  placa, planos de energia, serviços da NVIDIA e a troca do .exe na
-  atualização) fica com o agente, este mesmo .exe aberto com `--agente` pela
+  placa, planos de energia, serviços da NVIDIA, o ponto de restauração e a troca do
+  .exe na atualização) fica com o agente, este mesmo .exe aberto com `--agente` pela
   tarefa agendada "PerfilCerto agente". O agente só atende o próprio
   PerfilCerto, por um pipe que só o seu usuário abre, e só faz uma lista
   fechada de operações com os mesmos limites do programa (AgentPolicy). Assim
@@ -214,6 +215,7 @@ própria memória. Medido em 24/12/2026 só com a janela, dados de teste: 117 MB
 | `src/PerfilCerto.Core/Hardware/PowerPlans.cs` | Planos de energia pela API do Windows (powrprof.dll) |
 | `src/PerfilCerto.Core/Hardware/CpuSensors.cs` | Uso, clock e consumo da CPU (contadores PDH) |
 | `src/PerfilCerto.Core/Hardware/NvServices.cs` | Serviços da NVIDIA (modo Eco) |
+| `src/PerfilCerto.Core/Hardware/RestorePoint.cs` | Ponto de restauração do Windows antes de instalar drivers |
 | `src/PerfilCerto.Core/Hardware/Apps.cs` | Programas que brigam com o PerfilCerto (G-Helper etc.) |
 | `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python. Grava só o que mudou; arquivo estragado vira cópia `config.json.ruim-DATA` |
 | `src/PerfilCerto/AgentMode.cs` | Os modos sem janela e com administrador: o agente e a instalação dele |

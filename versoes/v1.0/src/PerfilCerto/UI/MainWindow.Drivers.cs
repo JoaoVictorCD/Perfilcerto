@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using PerfilCerto.Core;
+using PerfilCerto.Hardware;
 
 namespace PerfilCerto.App.UI;
 
@@ -133,12 +134,11 @@ public partial class MainWindow
         try
         {
             Show("Criando o ponto de restauração do Windows...");
-            string rpMessage = "";
-            bool rp = await Task.Run(() => DriverInstaller.CreateRestorePoint(out rpMessage));
-            Log.Info($"Drivers: {rpMessage}");
-            if (!rp)
+            var point = await Task.Run(RestorePoint.Create);
+            Log.Info($"Drivers: {point.Message}");
+            if (!point.Ok)
             {
-                var go = MessageBox.Show(this, rpMessage + "\n\nContinuar mesmo assim?", "PerfilCerto - drivers",
+                var go = MessageBox.Show(this, point.Message + "\n\nContinuar mesmo assim?", "PerfilCerto - drivers",
                                          MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 if (go != MessageBoxResult.Yes)
                 {
@@ -147,7 +147,7 @@ public partial class MainWindow
                     return;
                 }
             }
-            lines.Add(rpMessage);
+            lines.Add(point.Message);
             for (int i = 0; i < plan.Count; i++)
             {
                 if (_driversCts.IsCancellationRequested)

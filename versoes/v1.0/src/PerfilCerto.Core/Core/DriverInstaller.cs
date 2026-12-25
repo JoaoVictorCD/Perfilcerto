@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Management;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -45,25 +44,6 @@ public static class DriverInstaller
     public static List<DriverItem> Plan(IEnumerable<DriverItem> items) =>
         items.Where(d => d.Status == "nova" && !d.IsBios && DriverUpdates.IsOfficialUrl(d.Url))
              .OrderBy(Rank).ThenBy(d => d.Title).ToList();
-
-    /// <summary>Ponto de restauração do Windows antes de mexer nos drivers. false = não foi possível
-    /// (Restauração do Sistema desligada, ou o Windows já criou um nas últimas 24 h).</summary>
-    public static bool CreateRestorePoint(out string message)
-    {
-        try
-        {
-            using var cls = new ManagementClass(new ManagementScope(@"\\.\root\default"), new ManagementPath("SystemRestore"), null);
-            var result = cls.InvokeMethod("CreateRestorePoint", new object[] { "PerfilCerto: antes de atualizar drivers", 10, 100 });
-            uint code = Convert.ToUInt32(result);
-            message = code == 0 ? "Ponto de restauração criado." : $"O Windows não criou o ponto de restauração (código {code}).";
-            return code == 0;
-        }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
-        {
-            message = $"O Windows não criou o ponto de restauração ({ex.Message.Trim()}).";
-            return false;
-        }
-    }
 
     /// <summary>Baixa, extrai e instala um driver. Devolve o resumo; lança exceção se falhar.</summary>
     public static async Task<string> InstallAsync(DriverItem d, Action<string> status, CancellationToken ct)

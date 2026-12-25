@@ -18,7 +18,7 @@ public interface IGpuClockWriter
     void ResetLockedClock();
 }
 
-/// <summary>Planos de energia, serviços (NVIDIA e ASUS) e "procurar hardware": escritas no Windows.</summary>
+/// <summary>Planos de energia, serviços (NVIDIA e ASUS) e "procurar hardware" e ponto de restauração: escritas no Windows.</summary>
 public interface ISystemWriter
 {
     bool PowerActivate(Guid scheme);
@@ -34,6 +34,8 @@ public interface ISystemWriter
     void AsusServicesRestore(IReadOnlyDictionary<string, int> before);
     /// <summary>Grava (ou apaga, com null) um dos poucos valores de máquina dos ajustes do Windows (AgentPolicy.CheckMachineValue).</summary>
     void MachineValue(string subKey, string name, int? value);
+    /// <summary>Cria o ponto de restauração do Windows, sem argumentos: o texto e o tipo são fixos.</summary>
+    RestorePointResult CreateRestorePoint();
 }
 
 /// <summary>
