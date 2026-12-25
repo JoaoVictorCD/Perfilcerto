@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -67,15 +68,21 @@ public static class Wallpaper
         return null;
     }
 
+    /// <summary>A imagem de antes: "" = não havia nenhuma; null = não está no backup (já voltou) ou está ilegível, e nada deve mudar.</summary>
+    public static string? ImageBefore(IReadOnlyDictionary<string, WindowsTweaks.Saved> backup) =>
+        !backup.TryGetValue(WindowsTweaks.WallpaperValues[0].BackupKey, out var saved) ? null
+        : saved.Existed ? saved.Data as string : "";
+
     /// <summary>Volta o papel de parede e a imagem da tela de bloqueio de antes do MacShell.</summary>
     public static async Task<string?> RestoreAsync()
     {
         var backup = WindowsTweaks.LoadBackup();
         var lost = WindowsTweaks.Unreadable(WindowsTweaks.WallpaperValues, backup);
         bool unreadable = lost.Contains(WindowsTweaks.WallpaperValues[0].Name);
-        string before = backup.TryGetValue(WindowsTweaks.WallpaperValues[0].BackupKey, out var saved) && saved.Existed
-            ? saved.Data as string ?? "" : "";
-        if (!unreadable)                       // sem a imagem de antes, o encaixe dela também fica como está
+        string? before = ImageBefore(backup);
+        string kept = unreadable ? "O papel de parede não mudou: o de antes está ilegível no backup.json"
+                                 : "O papel de parede não mudou: a imagem de antes já tinha voltado";
+        if (before is not null)                // sem a imagem de antes, o encaixe dela também fica como está
         {
             WindowsTweaks.Restore(WindowsTweaks.WallpaperValues);
             SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast);
@@ -91,10 +98,10 @@ public static class Wallpaper
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Error("Imagem da tela de bloqueio", ex);
-                return (unreadable ? "O papel de parede não voltou (o de antes está ilegível no backup.json)" : "Papel de parede de volta") + "; a tela de bloqueio não voltou (escolha em Configurações > Personalização).";
+                return (before is null ? kept : "Papel de parede de volta") + "; a tela de bloqueio não voltou (escolha em Configurações > Personalização).";
             }
         }
-        if (unreadable) return "O papel de parede de antes está ilegível no backup.json e não voltou: escolha outro em Configurações > Personalização.";
+        if (before is null) return kept + ". Para trocar, use Configurações > Personalização.";
         Log.Info("Papel de parede: de volta ao de antes");
         if (lost.Count > 0) return "Papel de parede de volta, mas o encaixe de antes está ilegível no backup.json: confira em Configurações > Personalização.";
         return null;

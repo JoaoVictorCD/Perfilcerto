@@ -128,6 +128,18 @@ public sealed class TrueMessagesTests : IDisposable
     }
 
     [Fact]
+    public void GoingBackTwiceDoesNotClearTheWallpaper()
+    {
+        string key = WindowsTweaks.WallpaperValues[0].BackupKey;
+        Dictionary<string, WindowsTweaks.Saved> With(bool existed, object? data) =>
+            new() { [key] = new("", "WallPaper", existed, data, RegistryValueKind.String) };
+        Assert.Equal("mar.jpg", Wallpaper.ImageBefore(With(true, "mar.jpg")));
+        Assert.Equal("", Wallpaper.ImageBefore(With(false, null)));            // não havia imagem: volta para nenhuma
+        Assert.Null(Wallpaper.ImageBefore(With(true, null)));                  // ilegível
+        Assert.Null(Wallpaper.ImageBefore(new Dictionary<string, WindowsTweaks.Saved>()));    // já voltou no primeiro clique
+    }
+
+    [Fact]
     public void ALockedConfigIsNotCalledNoProfiles()
     {
         Assert.Contains("Ainda não há perfis", ProfileService.WhyMissing(ProfileNames.Economia, Config.Load(ConfigFile)));
