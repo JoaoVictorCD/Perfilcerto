@@ -19,7 +19,6 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan UpdateTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan RestorePointTimeout = TimeSpan.FromMinutes(5);
 
     private readonly object _gate = new();
     private Connection? _conn;
@@ -134,7 +133,7 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
     public RestorePointResult CreateRestorePoint()
     {
         using var conn = Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
-        var reply = conn.Send(AgentProtocol.Request(AgentProtocol.RestorePoint), null, RestorePointTimeout);
+        var reply = conn.Send(AgentProtocol.Request(AgentProtocol.RestorePoint), null, RestorePoint.Limit);
         return new RestorePointResult((bool)reply["r"]!, (string)reply["texto"]!);
     }
 

@@ -14,8 +14,8 @@ namespace PerfilCerto.Core.Agent;
 
 /// <summary>
 /// O agente: roda com administrador, sem janela, e faz pela janela só o que exige administrador
-/// (BIOS da ASUS, clocks da placa, planos de energia, serviços da NVIDIA e a troca do .exe na
-/// atualização). Só atende o próprio PerfilCerto (o mesmo .exe) e só a lista de AgentPolicy.
+/// (BIOS da ASUS, clocks da placa, planos de energia, serviços da NVIDIA, ponto de
+/// restauração e a troca do .exe na atualização). Só atende o próprio PerfilCerto (o mesmo .exe) e só a lista de AgentPolicy.
 /// </summary>
 public sealed class AgentServer
 {

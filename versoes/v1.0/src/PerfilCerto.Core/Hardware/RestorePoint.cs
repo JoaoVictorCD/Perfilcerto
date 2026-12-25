@@ -3,6 +3,7 @@ using System.IO;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using PerfilCerto.Core.Agent;
 
 namespace PerfilCerto.Hardware;
@@ -22,23 +23,36 @@ public static class RestorePoint
     private const int DeviceDriverInstall = 10, BeginSystemChange = 100;      // srrestoreptapi.h
     /// <summary>O Windows não cria outro se já houver um das últimas 24 h; 1 h de folga.</summary>
     private static readonly TimeSpan Recent = TimeSpan.FromHours(25);
+    /// <summary>Quanto esperar o Windows. Depois disso ele pode ainda estar criando.</summary>
+    public static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
     private static readonly object Gate = new();
 
     public static RestorePointResult Create() => Create(Elevation.Windows);
 
     public static RestorePointResult Create(ISystemWriter? agent)
     {
-        if (agent is null) return CreateHere();
+        if (agent is null)
+        {
+            var here = Task.Run(CreateHere);
+            return here.Wait(Limit) ? here.Result : TooSlow;
+        }
         try { return agent.CreateRestorePoint(); }
-        catch (Exception ex) when (ex is AgentException or IOException or OperationCanceledException)
+        catch (OperationCanceledException) { return TooSlow; }
+        catch (Exception ex) when (ex is AgentException or IOException)
         {
             return new(false, $"Não foi possível confirmar o ponto de restauração ({ex.Message.Trim()}).");
         }
     }
 
+    private static RestorePointResult TooSlow => new(false,
+        $"O Windows passou de {Limit.TotalMinutes:0} minutos e ainda pode estar criando o ponto de restauração. Espere alguns minutos e tente de novo.");
+
     public static RestorePointResult CreateHere()
     {
-        lock (Gate)
+        // Sem fila: se o Windows travar num pedido, os próximos respondem na hora
+        if (!Monitor.TryEnter(Gate))
+            return new(false, "O Windows ainda está criando o ponto de restauração do pedido anterior. Espere alguns minutos e tente de novo.");
+        try
         {
             try
             {
@@ -59,13 +73,14 @@ public static class RestorePoint
                 return new(false, $"O Windows não criou o ponto de restauração ({ex.Message.Trim()}).");
             }
         }
+        finally { Monitor.Exit(Gate); }
     }
 
     /// <summary>O código 0 não basta: o Windows também responde 0 quando pula a criação porque já existe um
     /// ponto das últimas 24 h. Quem decide é a lista de pontos.</summary>
     public static RestorePointResult Judge(uint code, RestorePointInfo? before, RestorePointInfo? after, DateTime now)
     {
-        if (code != 0) return new(false, $"O Windows não criou o ponto de restauração (código {code}).");
+        if (code != 0) return new(false, $"O Windows não criou o ponto de restauração (código {code}, 0x{code:X8}). Veja se a Proteção do Sistema está ligada no disco C:.");
         if (after is null)
             return new(false, "O Windows não criou o ponto de restauração. Veja se a Proteção do Sistema está ligada no disco C:.");
         if (after.Number != before?.Number) return new(true, "Ponto de restauração criado.");
@@ -89,7 +104,7 @@ public static class RestorePoint
     }
 
     /// <summary>Data ilegível vira a mais antiga possível: nunca passa por recente.</summary>
-    private static DateTime ParseTime(string? dmtf)
+    public static DateTime ParseTime(string? dmtf)
     {
         try { return dmtf is null ? DateTime.MinValue : ManagementDateTimeConverter.ToDateTime(dmtf); }
         catch (ArgumentException) { return DateTime.MinValue; }

@@ -18,7 +18,7 @@ public interface IGpuClockWriter
     void ResetLockedClock();
 }
 
-/// <summary>Planos de energia, serviços (NVIDIA e ASUS) e "procurar hardware" e ponto de restauração: escritas no Windows.</summary>
+/// <summary>Planos de energia, serviços (NVIDIA e ASUS), "procurar hardware" e ponto de restauração: escritas no Windows.</summary>
 public interface ISystemWriter
 {
     bool PowerActivate(Guid scheme);

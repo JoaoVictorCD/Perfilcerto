@@ -23,7 +23,7 @@ public class RestorePointTests
     [Fact]
     public void AnAgentThatFailsBecomesAMessageInsteadOfAnError()
     {
-        foreach (var error in new Exception[] { new AgentException("não respondeu"), new System.IO.IOException("não respondeu"), new OperationCanceledException("não respondeu") })
+        foreach (var error in new Exception[] { new AgentException("não respondeu"), new System.IO.IOException("não respondeu") })
         {
             var agent = new FakeAgent(() => throw error);
             var result = RestorePoint.Create(agent);
@@ -31,6 +31,24 @@ public class RestorePointTests
             Assert.Contains("não respondeu", result.Message);
             Assert.Equal(1, agent.Calls);
         }
+    }
+
+    [Fact]
+    public void TakingTooLongSaysTheWindowsMayStillBeWorking()
+    {
+        var result = RestorePoint.Create(new FakeAgent(() => throw new OperationCanceledException("The operation was canceled.")));
+        Assert.False(result.Ok);
+        Assert.Contains("ainda pode estar criando", result.Message);
+        Assert.DoesNotContain("canceled", result.Message);
+    }
+
+    [Fact]
+    public void ReadsTheWindowsTimeAndNeverTakesABadOneAsRecent()
+    {
+        var utc = new DateTime(2026, 12, 25, 13, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(utc.ToLocalTime(), RestorePoint.ParseTime("20261225130000.000000-000"));
+        Assert.Equal(DateTime.MinValue, RestorePoint.ParseTime(null));
+        Assert.Equal(DateTime.MinValue, RestorePoint.ParseTime("ontem"));
     }
 
     [Fact]
