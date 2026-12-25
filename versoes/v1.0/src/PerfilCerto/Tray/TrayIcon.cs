@@ -66,7 +66,9 @@ public sealed class TrayIcon : IDisposable
             {
                 Notify("PerfilCerto", $"Baixando a versão {update.Version}...");
                 string? error = await _app.InstallUpdate(new Progress<double>(_ => { }));
-                if (error is not null) Notify("PerfilCerto - atualização", error);
+                if (error is null) return;
+                Notify("PerfilCerto - atualização", error);
+                _app.Window?.RefreshUpdate();          // a janela pode estar dizendo que a atualização segue em andamento
             };
             menu.Items.Add(install);
         }

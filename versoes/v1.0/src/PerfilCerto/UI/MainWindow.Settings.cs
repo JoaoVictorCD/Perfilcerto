@@ -420,8 +420,7 @@ public partial class MainWindow
                 if (!cfg.MacShell) return MacShellHost.Enable(exe, cfg) ?? "Pronto: a barra agora roda pelo PerfilCerto.";
                 // Já ligado: reabrir (por exemplo, depois de mexer no config.txt ou se ela foi fechada)
                 if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
-                MacShellHost.StartIfEnabled(exe, true);
-                return "Barra reaberta.";
+                return MacShellHost.StartIfEnabled(exe, true) ?? "Barra reaberta.";
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

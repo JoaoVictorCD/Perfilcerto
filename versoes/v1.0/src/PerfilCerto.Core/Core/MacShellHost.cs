@@ -143,18 +143,20 @@ public static class MacShellHost
         }) { IsBackground = true, Name = "aparencia-abrir" }.Start();
     }
 
-    /// <summary>Na abertura do PerfilCerto e depois de uma atualização.</summary>
-    public static void StartIfEnabled(string? exe, bool enabled)
+    /// <summary>Na abertura do PerfilCerto e depois de uma atualização. null = nada a dizer; senão, por que não abriu.</summary>
+    public static string? StartIfEnabled(string? exe, bool enabled)
     {
-        if (!enabled || exe is null || IsRunning) return;
+        if (!enabled || exe is null || IsRunning) return null;
         try
         {
             Start(exe);
             Log.Info("Aparência: MacShell aberto pelo PerfilCerto");
+            return null;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             Log.Error("Aparência: não foi possível abrir o MacShell", ex);
+            return $"A barra não abriu: {Files.Reason(ex)}. Feche e abra o PerfilCerto para tentar de novo.";
         }
     }
 
@@ -162,8 +164,7 @@ public static class MacShellHost
     public static string? Restart(string exe)
     {
         if (!Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
-        StartIfEnabled(exe, true);
-        return null;
+        return StartIfEnabled(exe, true);
     }
 
     /// <summary>
@@ -185,8 +186,7 @@ public static class MacShellHost
         cfg.MacShell = true;
         cfg.Save();
         Log.Info("Aparência: o MacShell passou a rodar pelo PerfilCerto");
-        StartIfEnabled(exe, true);
-        return null;
+        return StartIfEnabled(exe, true);
     }
 
     /// <summary>Para de rodar pelo PerfilCerto e volta o MacShell.exe separado, se ele existir.</summary>
