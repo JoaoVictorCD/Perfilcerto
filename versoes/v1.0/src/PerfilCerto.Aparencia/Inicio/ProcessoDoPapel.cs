@@ -201,6 +201,8 @@ namespace MacShell
             app.DispatcherUnhandledException += (s, e) => { Programa.Log("Papel animado: " + e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Programa.Log("Papel animado: " + e.ExceptionObject);
             var papel = new PapelAnimado(video, naBateria == PausarNaBateria);
+            // Vídeo que não abre ou placa que reiniciou: sai com erro, e a barra tenta de novo, com espera e limite
+            papel.Falhou += () => app.Dispatcher.BeginInvoke(new Action(() => { try { papel.Parar(false); } finally { app.Shutdown(NaoIniciou); } }));
             string canto = "";
             app.Startup += (s, e) =>
             {

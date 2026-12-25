@@ -44,19 +44,27 @@ public class AnimatedWallpaperTests
         Assert.Empty(PapelAnimado.FundosPorCima(new[] { first }, "Static"));
     });
 
+    /// <summary>Um tocador só para todas as telas: ele só para quando nenhuma mostra a área de trabalho.</summary>
     [Fact]
-    public void LoopsJustBeforeTheEnd()
+    public void TheVideoStopsOnlyWhenNoScreenShowsIt()
     {
-        var length = TimeSpan.FromSeconds(30);
-        Assert.Equal(length - PapelAnimado.AntesDoFim, PapelAnimado.EsperaAteEmenda(length, TimeSpan.Zero));
-        Assert.Equal(TimeSpan.FromSeconds(10) - PapelAnimado.AntesDoFim, PapelAnimado.EsperaAteEmenda(length, TimeSpan.FromSeconds(20)));
-        Assert.Equal(TimeSpan.Zero, PapelAnimado.EsperaAteEmenda(length, length - PapelAnimado.AntesDoFim));
-        Assert.Equal(TimeSpan.Zero, PapelAnimado.EsperaAteEmenda(length, length));
-        // A 1 ms da emenda: não dispara de 1 em 1 ms se o vídeo travar ali
-        Assert.Equal(PapelAnimado.EsperaMinima,
-                     PapelAnimado.EsperaAteEmenda(length, length - PapelAnimado.AntesDoFim - TimeSpan.FromMilliseconds(1)));
-        Assert.Null(PapelAnimado.EsperaAteEmenda(TimeSpan.FromMilliseconds(500), TimeSpan.Zero));   // curto demais
-        Assert.Null(PapelAnimado.EsperaAteEmenda(TimeSpan.Zero, TimeSpan.Zero));
+        IntPtr a = 1, b = 2;
+        Assert.Null(PapelAnimado.MotivoDasTelas(new[] { a, b }, IntPtr.Zero, new[] { a }));
+        Assert.Null(PapelAnimado.MotivoDasTelas(new[] { a, b }, b, Array.Empty<IntPtr>()));
+        Assert.NotNull(PapelAnimado.MotivoDasTelas(new[] { a, b }, b, new[] { a }));
+        Assert.NotNull(PapelAnimado.MotivoDasTelas(new[] { a }, IntPtr.Zero, new[] { a }));
+    }
+
+    [Theory]
+    [InlineData(2560, 1440, 2560, 1440)]       // o mesmo do vídeo
+    [InlineData(3840, 2160, 2560, 1440)]       // vídeo 4K: desenhado no tamanho da maior tela
+    [InlineData(1280, 720, 1280, 720)]         // menor que a tela: não aumenta (o compositor estica)
+    [InlineData(2160, 3840, 2160, 3840)]       // em pé: a largura de 2560 pede o vídeo inteiro
+    public void TheVideoIsDrawnNoLargerThanNeeded(double w, double h, double expectedW, double expectedH)
+    {
+        var screens = new[] { new Windows.Foundation.Size(1920, 1200), new Windows.Foundation.Size(2560, 1440) };
+        Assert.Equal(new Windows.Foundation.Size(expectedW, expectedH), TocadorDoPapel.TamanhoDoDesenho(new Windows.Foundation.Size(w, h), screens));
+        Assert.Null(TocadorDoPapel.TamanhoDoDesenho(new Windows.Foundation.Size(0, 0), screens));
     }
 
     [Fact]

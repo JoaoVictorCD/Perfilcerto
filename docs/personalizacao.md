@@ -45,13 +45,14 @@ Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro
 - **Vídeo:** um vídeo em loop, sem som, atrás dos ícones de todas as telas.
 - **Galeria:** lê a pasta que você escolher e mostra miniaturas. Um clique aplica.
 
-O vídeo usa bastante memória, por isso ele sai do caminho sozinho:
+Um tocador só serve todas as telas. Com duas telas e um vídeo de 2560x1440, ele ocupa uns 430 MB (medido em
+25/12/2026; antes, com um tocador por tela, 860 MB). Mesmo assim, ele sai do caminho sozinho:
 
 | Situação | O que acontece |
 |---|---|
 | Jogo aberto | O vídeo fecha, devolve a memória e volta depois |
 | Todas as telas cobertas por 3 minutos | O vídeo fecha e volta quando uma aparece |
-| Janela maximizada | Pausa só na tela dela |
+| Janela maximizada em todas as telas | Pausa; se uma tela mostrar a área de trabalho, continua |
 | Tela cheia, bloqueada ou apagada | Pausa |
 | Perfil Economia ou teste do PerfilCerto | Pausa |
 | Na bateria | Pausa, se você escolher |
