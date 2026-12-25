@@ -213,7 +213,7 @@ public static class MacShellHost
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
             {
-                problem ??= $"O MacShell.exe não abriu: {ex.Message}";
+                problem ??= $"O MacShell.exe não abriu: {Files.Reason(ex)}.";
             }
         }
         Log.Info("Aparência: o PerfilCerto parou de rodar o MacShell" + (OldInstalled ? "; MacShell.exe separado de volta" : ""));

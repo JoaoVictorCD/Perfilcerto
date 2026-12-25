@@ -334,7 +334,7 @@ public static class Updater
             }
             catch (Win32Exception ex) when (attempt < 3 && ex.NativeErrorCode != CancelledByUser)
             {
-                Log.Info($"A versão nova não abriu ({WindowsReason(ex)}); tentando de novo ({attempt} de 3)");
+                Log.Info($"A versão nova não abriu ({Files.Reason(ex)}); tentando de novo ({attempt} de 3)");
                 await wait(TimeSpan.FromSeconds(attempt));
             }
         }
@@ -368,12 +368,9 @@ public static class Updater
         }
     }
 
-    /// <summary>Só o texto do Windows: o do .NET vem com uma frase longa em inglês na frente.</summary>
-    private static string WindowsReason(Win32Exception ex) => $"{new Win32Exception(ex.NativeErrorCode).Message} (código {ex.NativeErrorCode})";
-
     /// <summary>A versão nova já está no lugar, mas não abriu: o que dizer antes de este programa fechar.</summary>
     public static string NotOpenedText(string version, string exe, Exception ex, bool barClosed) =>
-        $"A versão {version} foi instalada, mas não abriu: {(ex is Win32Exception w ? WindowsReason(w) : ex.Message)}\n\n" +
+        $"A versão {version} foi instalada, mas não abriu: {Files.Reason(ex)}.\n\n" +
         $"Abra o PerfilCerto de novo pelo atalho de sempre ou por este arquivo:\n{exe}\n\n" +
         (barClosed ? "A barra no estilo do Mac foi fechada e volta quando ele abrir.\n\n" : "") +
         $"Se ele não abrir, baixe a versão mais nova em https://github.com/{Repo}/releases. O erro ficou no perfilcerto.log.";

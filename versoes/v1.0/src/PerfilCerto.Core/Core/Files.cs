@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 
@@ -29,6 +30,8 @@ public static class Files
         UnauthorizedAccessException => "o Windows negou o acesso: o arquivo pode estar marcado como somente leitura ou em uso por outro programa",
         IOException when (ex.HResult & 0xFFFF) is SharingViolation or LockViolation => "outro programa está usando o arquivo",
         _ when IsDiskFull(ex) => "o disco está cheio",
+        // Só o texto do Windows, que vem no idioma dele: o do .NET põe uma frase longa em inglês na frente
+        Win32Exception { NativeErrorCode: not 0 } w => $"{new Win32Exception(w.NativeErrorCode).Message.TrimEnd('.', ' ')} (código {w.NativeErrorCode})",
         _ => ex.Message,
     };
 
