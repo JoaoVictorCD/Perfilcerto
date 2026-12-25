@@ -173,9 +173,16 @@ public partial class MainWindow
                 Show("");
             }
         }
+        catch (Exception ex)         // borda: ninguém espera esta tarefa, o erro sumiria
+        {
+            Log.Error("Drivers: a instalação parou", ex);
+            lines.Add($"A instalação parou: {ex.Message} Tente de novo; o detalhe está no perfilcerto.log.");
+        }
         finally
         {
             _installingDrivers = false;
+            BtnDrivers.IsEnabled = true;
+            RenderDrivers();             // religa os botões "Instalar" de cada linha
             BtnDriversStop.Visibility = Visibility.Collapsed;
             BtnDriversUpdateAll.IsEnabled = TestedModel.WritesAllowed;
         }
