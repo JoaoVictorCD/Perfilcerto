@@ -12,7 +12,7 @@ Todos são o mesmo `.exe`, aberto de jeitos diferentes:
 |---|---|---|
 | Janela e ícone | Sem argumentos, ou com `--bandeja` | Não |
 | Agente | `--agente`, pela tarefa agendada | Sim |
-| Barra do Mac | `--aparencia` | Não |
+| Estilo Mac (barra, widgets) | `--aparencia` | Não |
 | Vigia da barra | `--aparencia --vigia` | Não |
 | Vídeo do papel de parede | `--aparencia --papel` | Não |
 

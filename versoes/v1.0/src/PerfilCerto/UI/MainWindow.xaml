@@ -467,7 +467,7 @@
                         <Border Style="{StaticResource SegGroup}" Margin="0,0,0,14">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" IsChecked="True" Checked="SettingsPart_Checked" />
-                                <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Barra do Mac" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Estilo Mac" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Checked="SettingsPart_Checked" />
@@ -507,20 +507,24 @@
                         <StackPanel x:Name="PartMacBar" Visibility="Collapsed">
                             <Border Style="{StaticResource PanelBox}">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource PanelHead}" Text="Barra do Mac (MacShell)" />
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Estilo Mac (MacShell)" />
                                     <StackPanel Margin="14,0,14,14">
-                                        <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" />
+                                        <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
+                                                   Text="Instale só o que quiser e desinstale quando cansar. O que não está instalado não roda e não usa memória." />
+                                        <StackPanel x:Name="FeatureRows" Margin="0,10,0,0" />
+                                        <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Margin="0,8,0,0" />
+                                        <TextBlock x:Name="MacShellMemory" Style="{StaticResource Note}" />
                                         <ToggleButton x:Name="HowMacBar" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
                                         <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowMacBar, Converter={StaticResource BoolToVis}}"
-                                                   Text="Barra superior, dock, busca (Alt+Espaço) e widgets no estilo do macOS. Roda num processo separado, sem administrador: fechar ou atualizar o PerfilCerto não derruba a barra. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
+                                                   Text="Instalar não baixa nada da internet: as funções já vêm no PerfilCerto e somam 0,2 MB. Elas rodam num processo separado, sem administrador: fechar o PerfilCerto não derruba a barra. Desinstalar fecha a função, devolve a barra de tarefas do Windows e guarda as suas escolhas para se quiser voltar. As configurações continuam em %LOCALAPPDATA%\MacShell (config.txt, dock.txt, logo e papel de parede)." />
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                             <Button x:Name="BtnMacShell" Style="{StaticResource BtnPrimary}" Click="MacShell_Click" />
                                             <Button x:Name="BtnMacShellOff" Style="{StaticResource Btn}" Margin="10,0,0,0" Click="MacShellOff_Click" />
                                         </StackPanel>
                                         <TextBlock x:Name="MacShellStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
-                                        <TextBlock Style="{StaticResource Label}" Text="Barra e dock" Margin="0,18,0,6" />
+                                        <TextBlock x:Name="MacShellOptionsTitle" Style="{StaticResource Label}" Text="Opções" Margin="0,18,0,6" />
                                         <StackPanel x:Name="MacShellOptionRows" />
-                                        <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0"
+                                        <TextBlock x:Name="MacShellOptionsNote" Style="{StaticResource Note}" Margin="0,2,0,0"
                                                    Text="Cada mudança grava no config.txt e reabre a barra (leva uns 3 segundos). Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps." />
                                     </StackPanel>
                                 </StackPanel>
@@ -567,7 +571,7 @@
                                         <TextBlock x:Name="VideoWallStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
                                         <ToggleButton x:Name="HowVideo" Style="{StaticResource HowToggle}" Content="Quando ele para ou fecha" Margin="0,4,0,0" />
                                         <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowVideo, Converter={StaticResource BoolToVis}}"
-                                                   Text="Com um jogo aberto (da Steam, Epic, Ubisoft ou reconhecido pelo Windows), ele fecha para liberar a memória, aparece o papel de parede comum, e volta depois do jogo. Também fecha com todas as telas cobertas há 3 minutos por janelas maximizadas (ou pelo programa em uso em tela cheia), e volta quando uma aparecer. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido em Barra do Mac, na bateria. O vídeo é copiado para a pasta do MacShell." />
+                                                   Text="Com um jogo aberto (da Steam, Epic, Ubisoft ou reconhecido pelo Windows), ele fecha para liberar a memória, aparece o papel de parede comum, e volta depois do jogo. Também fecha com todas as telas cobertas há 3 minutos por janelas maximizadas (ou pelo programa em uso em tela cheia), e volta quando uma aparecer. Fica parado (no último quadro) com jogo ou vídeo em tela cheia, com uma janela maximizada (só na tela dela), no perfil Economia, durante os testes do PerfilCerto e, se escolhido em Estilo Mac, na bateria. O vídeo é copiado para a pasta do MacShell." />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

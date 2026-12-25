@@ -6,6 +6,7 @@ namespace MacShell
 {
     class Config
     {
+        public bool Barra = true;                  // barra superior, dock e busca (nao: so os widgets e o video)
         public bool Escuro = true;
         public bool Animacoes = true;
         public int TamanhoIcone = 48;
@@ -34,6 +35,7 @@ namespace MacShell
                     File.WriteAllText(Arquivo,
                         "# Configuracoes do MacShell\r\n" +
                         "# Depois de salvar, clique com o botao direito no dock > Recarregar\r\n\r\n" +
+                        "# barra superior, dock e busca: sim ou nao\r\nbarra=sim\r\n\r\n" +
                         "# tema: escuro ou claro\r\ntema=escuro\r\n\r\n" +
                         "# animacoes: sim ou nao (icones crescem ao passar o mouse)\r\nanimacoes=sim\r\n\r\n" +
                         "# tamanho dos icones do dock, de 32 a 72\r\ntamanho_icone=48\r\n\r\n" +
@@ -60,7 +62,8 @@ namespace MacShell
                     string bruto = l.Substring(i + 1).Trim();
                     string v = bruto.ToLowerInvariant();
                     bool sim = v == "sim" || v == "s" || v == "true" || v == "1";
-                    if (k == "tema") c.Escuro = v != "claro";
+                    if (k == "barra") c.Barra = sim;
+                    else if (k == "tema") c.Escuro = v != "claro";
                     else if (k == "animacoes") c.Animacoes = sim;
                     else if (k == "tamanho_icone")
                     {

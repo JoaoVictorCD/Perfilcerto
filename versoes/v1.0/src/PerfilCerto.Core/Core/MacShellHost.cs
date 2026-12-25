@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -14,6 +15,7 @@ namespace PerfilCerto.Core;
 public static class MacShellHost
 {
     public const string Arg = "--aparencia";
+    private const string VideoArg = "--papel ";
     private const string InstanceMutex = "MacShell_Instancia_v1";
     private const string QuitEvent = "MacShell_Sair_v1";
 
@@ -94,32 +96,63 @@ public static class MacShellHost
     /// <summary>Encerra a barra aberta com --aparencia (nunca o vigia dela, nem o MacShell.exe antigo).</summary>
     private static void KillStuck()
     {
+        foreach (var (pid, cmd) in Processes())
+        {
+            if (cmd.Contains("--vigia", StringComparison.Ordinal) || pid == Environment.ProcessId) continue;
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                p.Kill();
+                p.WaitForExit(3000);
+                Log.Info($"Aparência: {(cmd.Contains(VideoArg, StringComparison.Ordinal) ? "o papel animado" : "a barra")} (processo {pid}) não fechou ao pedido; encerrada");
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    /// <summary>Os processos abertos com --aparencia: a barra, o vigia dela e o vídeo.</summary>
+    private static List<(int Pid, string CommandLine)> Processes()
+    {
+        var found = new List<(int, string)>();
         try
         {
             using var searcher = new System.Management.ManagementObjectSearcher(
                 "SELECT ProcessId, CommandLine FROM Win32_Process WHERE CommandLine LIKE '%" + Arg + "%'");
             foreach (var o in searcher.Get())
-            {
-                using (o)
-                {
-                    string cmd = o["CommandLine"] as string ?? "";
-                    int pid = Convert.ToInt32(o["ProcessId"]);
-                    if (cmd.Contains("--vigia", StringComparison.Ordinal) || pid == Environment.ProcessId) continue;
-                    try
-                    {
-                        using var p = Process.GetProcessById(pid);
-                        p.Kill();
-                        p.WaitForExit(3000);
-                        Log.Info($"Aparência: {(cmd.Contains("--papel", StringComparison.Ordinal) ? "o papel animado" : "a barra")} (processo {pid}) não fechou ao pedido; encerrada");
-                    }
-                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
-                }
-            }
+                using (o) found.Add((Convert.ToInt32(o["ProcessId"]), o["CommandLine"] as string ?? ""));
         }
         catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException)
         {
-            Log.Error("Aparência: não foi possível procurar a barra travada", ex);
+            Log.Error("Aparência: não foi possível listar os processos da barra", ex);
         }
+        return found;
+    }
+
+    /// <summary>A memória em uso agora, em MB: barra, widgets e vigia juntos, e o vídeo. null = não está aberto.
+    /// Pergunta ao WMI, que demora: fora da thread da janela.</summary>
+    public static (int? BarMb, int? VideoMb) MemoryInUse()
+    {
+        long bar = 0, video = 0;
+        string? own = Path.GetFileName(Environment.ProcessPath);
+        foreach (var (pid, cmd) in Processes())
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                if (!(p.ProcessName + ".exe").Equals(own, StringComparison.OrdinalIgnoreCase)) continue;
+                if (cmd.Contains(VideoArg, StringComparison.Ordinal)) video += p.PrivateMemorySize64;
+                else bar += p.PrivateMemorySize64;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }   // fechou agora
+        static int? Mb(long bytes) => bytes == 0 ? null : (int)(bytes / (1024 * 1024));
+        return (Mb(bar), Mb(video));
+    }
+
+    public static string DescribeMemory(int? barMb, int? videoMb)
+    {
+        if (barMb is null && videoMb is null) return "";
+        string bar = barMb is int b ? $"{b:N0} MB na barra, nos widgets e no controle do vídeo" : "";
+        string video = videoMb is int v ? $"{v:N0} MB no papel animado" : "";
+        return $"Memória em uso agora: {bar}{(bar.Length > 0 && video.Length > 0 ? "; " : "")}{video}.";
     }
 
     public static void Start(string exe) =>
@@ -224,11 +257,10 @@ public static class MacShellHost
     public static string Describe(bool enabled)
     {
         if (enabled)
-            return IsRunning ? "Rodando pelo PerfilCerto. Abre junto com ele e lê os sensores dele em vez de medir de novo."
-                             : "Ligado, mas fechado agora. Abre de novo ao clicar abaixo ou na próxima vez que o PerfilCerto abrir.";
+            return IsRunning ? "Aberto agora. Abre junto com o PerfilCerto e lê os sensores dele em vez de medir de novo."
+                             : "Instalado, mas fechado agora. Abre de novo ao clicar abaixo ou na próxima vez que o PerfilCerto abrir.";
         if (OldRunning)
             return "O MacShell.exe separado (compilado no PC) está rodando. Passar para o PerfilCerto fecha ele, guarda o atalho dele da inicialização e abre a mesma barra, com as mesmas configurações, pelo PerfilCerto.";
-        return OldInstalled ? "Desligado. O MacShell.exe separado está instalado, mas fechado."
-                            : "Desligado. Ligar abre a barra superior, o dock, a busca (Alt+Espaço) e os widgets no estilo do macOS.";
+        return "Nada instalado: nenhum processo do estilo Mac fica aberto.";
     }
 }

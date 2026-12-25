@@ -62,6 +62,10 @@ Com a placa desligada no modo Eco, a parte dela não é testada e vale o resulta
 - Limita a carga em 60, 80 ou 100%, os mesmos valores do MyASUS, com a opção "Carregar até 100% uma vez".
 - O limite é aplicado de novo ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows.
 
+**Ao sair da tomada** (desligado de início): troca sozinho para o Economia e volta ao perfil de antes quando
+a tomada é ligada. Se você escolher outro perfil na bateria, vale a sua escolha. Durante um teste, a troca
+espera ele terminar.
+
 ### Drivers
 
 - A placa NVIDIA é comparada com o site da NVIDIA. O resto e a BIOS, com a página de suporte da ASUS.

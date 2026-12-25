@@ -17,12 +17,22 @@ Vale na hora, sem reabrir o programa.
 
 Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro do `.exe`.
 
-## Barra do Mac
+## Estilo Mac
 
-É o **MacShell**: barra superior, dock, busca com Alt+Espaço e widgets no estilo do macOS.
+É o **MacShell**. São três funções, e você instala só as que quiser:
 
+| Função | O que é |
+|---|---|
+| Barra e dock | Barra superior, dock e busca com Alt+Espaço, no lugar da barra de tarefas |
+| Widgets de desempenho | Processador, memória, placa de vídeo, disco e rede na área de trabalho |
+| Papel de parede animado | Um vídeo em loop atrás dos ícones; a que mais usa memória |
+
+- **Instalar** não baixa nada: o código já vem no `.exe` (0,18 MB, medido em 25/12/2026).
+- **Desinstalar** fecha a função, devolve a barra de tarefas do Windows e guarda as suas escolhas. No papel
+  animado, pergunta se as cópias dos vídeos vão para a Lixeira.
+- Sem nenhuma instalada, nenhum processo do MacShell fica aberto. A aba mostra a memória em uso agora.
 - Roda num processo separado e sem administrador. Se a barra travar, os perfis não são afetados.
-- Aqui ficam as opções de tema, tamanho dos ícones, widgets, bateria, tecla Windows e dock.
+- Aqui ficam as opções de tema, tamanho dos ícones, bateria, tecla Windows e dock.
 - Quem usava o `MacShell.exe` separado pode usar "Passar para o PerfilCerto", com as mesmas
   configurações, e desfazer com "Voltar para o MacShell.exe".
 - O dock que se esconde não reserva espaço na tela. Cada mudança nesse espaço fazia o Windows parar

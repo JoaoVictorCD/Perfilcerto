@@ -11,7 +11,7 @@ namespace MacShell
     partial class ShellMac
     {
         // ---- acoes usadas pelas janelas
-        public void AbrirBusca() { busca.Alternar(); }
+        public void AbrirBusca() { if (busca != null) busca.Alternar(); }
 
         public void AbrirApps() { if (apps != null) apps.Alternar(Native.MonitorDoMouse()); }
 
@@ -51,10 +51,10 @@ namespace MacShell
 
         public void AdicionarMenuGeral(ContextMenu cm)
         {
-            cm.Items.Add(Mi("Editar apps do Dock...", () => Abrir.Notepad(DockArquivo.Arquivo)));
+            if (cfg.Barra) cm.Items.Add(Mi("Editar apps do Dock...", () => Abrir.Notepad(DockArquivo.Arquivo)));
             cm.Items.Add(Mi("Configurações do MacShell...", () => Abrir.Notepad(Config.Arquivo)));
-            cm.Items.Add(Mi(barraWinEscondida ? "Mostrar barra de tarefas do Windows" : "Esconder barra de tarefas do Windows", AlternarBarraWindows));
-            if (File.Exists(Janelas.ArquivoOcultos))
+            if (cfg.Barra) cm.Items.Add(Mi(barraWinEscondida ? "Mostrar barra de tarefas do Windows" : "Esconder barra de tarefas do Windows", AlternarBarraWindows));
+            if (cfg.Barra && File.Exists(Janelas.ArquivoOcultos))
                 cm.Items.Add(Mi("Mostrar ícones escondidos da barra", () => { Janelas.MostrarOcultos(); AtualizarBandejaAgora(); }));
             cm.Items.Add(Mi("Recarregar", Reiniciar));
             cm.Items.Add(new Separator());

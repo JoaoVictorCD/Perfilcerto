@@ -18,7 +18,7 @@ medidos e ajustados no próprio notebook, além dos perfis de fábrica da ASUS.
 | Otimizar | Procura o clock estável da placa de vídeo e mede a curva da CPU |
 | Pontuação | Compara os perfis com um teste 3D próprio e faz teste de estresse |
 | Diagnóstico | Confere em uns 15 segundos se cada função responde |
-| Bateria | Saúde da bateria e limite de carga (60, 80 ou 100%) |
+| Bateria | Saúde da bateria e limite de carga (60, 80 ou 100%) e troca de perfil ao sair da tomada |
 | Drivers | Compara e instala drivers dos sites oficiais da ASUS e da NVIDIA |
 | Personalização | Visual do programa, barra no estilo do Mac, papel de parede animado e ajustes do Windows |
 | Sobre | Versão, atualização e iniciar com o Windows |

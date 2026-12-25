@@ -39,22 +39,7 @@ namespace MacShell
             AplicarEstilos();
             MsgTaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
 
-            if (cfg.EsconderBarraWindows) EsconderBarraWindows();
-
-            // Uma barra e um dock em cada monitor. Se a barra do Windows (escondida) ainda reserva
-            // um espaco no topo de um monitor, a nossa barra ocupa exatamente esse espaco.
-            foreach (var tela in Tela.Listar())
-            {
-                int alturaTopo = barraWinEscondida ? tela.Trabalho.top - tela.Area.top : 0;
-                if (alturaTopo < 0 || alturaTopo > 80) alturaTopo = 0;
-                var b = new BarraTopo(this, cfg, tema, tela);
-                b.Mostrar(alturaTopo);
-                barras.Add(b);
-                var d = new DockJanela(this, cfg, tema, tela);
-                d.Mostrar();
-                docks.Add(d);
-            }
-            modoSobreposto = barras.Any(x => x.Sobreposta);
+            if (cfg.Barra) MontarBarras();
             CanalPerfilCerto.Iniciar(); // usa o que o PerfilCerto ja mede, quando ele estiver aberto
             if (!string.IsNullOrWhiteSpace(cfg.PapelAnimado))
                 papelAnimado = new ProcessoDoPapel(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);   // o relógio de 1 s abre
@@ -67,21 +52,11 @@ namespace MacShell
                 }
                 catch (Exception ex) { Programa.Log("Widgets: " + ex); widgets = null; }
             }
-            busca = new Busca(this, tema);
-            busca.Preparar();
-            apps = new MenuApps(this, tema);
-            var aquecer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(6) };
-            aquecer.Tick += (s, e) => { aquecer.Stop(); try { apps.Preaquecer(); } catch (Exception ex) { Programa.Log("Apps: " + ex.Message); } };
-            aquecer.Start();
-            if (cfg.TeclaWindowsAbreApps)
-            {
-                teclaWindows = new TeclaWindows(AbrirApps);
-                teclaWindows.Iniciar();
-            }
+            if (cfg.Barra) PrepararBuscaEApps();
 
             procEvento = new Native.WinEventProc(AoMudarJanela);
             ganchoEvento = Native.SetWinEventHook(3, 3, IntPtr.Zero, procEvento, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
-            if (cfg.EncolherDockMaximizado || cfg.EsconderDockMaximizado)
+            if (cfg.Barra && (cfg.EncolherDockMaximizado || cfg.EsconderDockMaximizado))
             {
                 procPosicao = new Native.WinEventProc(AoMudarPosicao);
                 SeguirJanelaDaFrente(Native.GetForegroundWindow());
@@ -100,16 +75,52 @@ namespace MacShell
                     papelAnimado.Atualizar(cheia, Janelas.TudoCoberto(cheia));
                 }
             });
-            CriarTimer(2000, () => { foreach (var b in barras) if (b.Monitor != monitorCheio) b.AtualizarRelogio(); });
-            CriarTimer(1500, AtualizarDocks);
+            if (cfg.Barra) CriarTimer(2000, () => { foreach (var b in barras) if (b.Monitor != monitorCheio) b.AtualizarRelogio(); });
+            if (cfg.Barra || papelAnimado != null) CriarTimer(1500, AtualizarDocks);
             if (widgets != null) CriarTimer(2000, () => widgets.AoRelogio(emTelaCheia));
-            CriarTimer(5000, () => { if (!emTelaCheia) AtualizarBandejaAgora(); });
+            if (cfg.Barra) CriarTimer(5000, () => { if (!emTelaCheia) AtualizarBandejaAgora(); });
 
             AtualizarAppAtivo(Native.GetForegroundWindow());
             foreach (var b in barras) b.AtualizarRelogio();
             AtualizarBandejaAgora();
             assinaturaTelas = AssinaturaTelas();
-            Vigia.Iniciar(JanelaUtil.Handle(barras[0].Janela));
+            if (cfg.Barra) Vigia.Iniciar(JanelaUtil.Handle(barras[0].Janela));
+        }
+
+        // Barra e dock instalados: escondem a barra do Windows e tomam o lugar dela
+        void MontarBarras()
+        {
+            if (cfg.EsconderBarraWindows) EsconderBarraWindows();
+
+            // Uma barra e um dock em cada monitor. Se a barra do Windows (escondida) ainda reserva
+            // um espaco no topo de um monitor, a nossa barra ocupa exatamente esse espaco.
+            foreach (var tela in Tela.Listar())
+            {
+                int alturaTopo = barraWinEscondida ? tela.Trabalho.top - tela.Area.top : 0;
+                if (alturaTopo < 0 || alturaTopo > 80) alturaTopo = 0;
+                var b = new BarraTopo(this, cfg, tema, tela);
+                b.Mostrar(alturaTopo);
+                barras.Add(b);
+                var d = new DockJanela(this, cfg, tema, tela);
+                d.Mostrar();
+                docks.Add(d);
+            }
+            modoSobreposto = barras.Any(x => x.Sobreposta);
+        }
+
+        void PrepararBuscaEApps()
+        {
+            busca = new Busca(this, tema);
+            busca.Preparar();
+            apps = new MenuApps(this, tema);
+            var aquecer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(6) };
+            aquecer.Tick += (s, e) => { aquecer.Stop(); try { apps.Preaquecer(); } catch (Exception ex) { Programa.Log("Apps: " + ex.Message); } };
+            aquecer.Start();
+            if (cfg.TeclaWindowsAbreApps)
+            {
+                teclaWindows = new TeclaWindows(AbrirApps);
+                teclaWindows.Iniciar();
+            }
         }
 
         static void CriarTimer(int ms, Action acao)
@@ -156,6 +167,7 @@ namespace MacShell
 
         public void AtualizarBandejaAgora()
         {
+            if (barras.Count == 0) return;
             var lista = Janelas.SegundoPlano(meuPid, papelAnimado != null ? papelAnimado.Pid : 0);
             foreach (var b in barras) b.AtualizarBandeja(lista);
         }

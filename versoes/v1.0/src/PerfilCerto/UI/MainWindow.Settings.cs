@@ -155,13 +155,15 @@ public partial class MainWindow
         bool enabled = Config.Load().MacShell;
         bool running = MacShellHost.IsRunning;
         MacShellState.Text = MacShellHost.Describe(enabled);
-        BtnMacShell.Content = enabled ? (running ? "Reabrir a barra" : "Abrir a barra")
-                            : MacShellHost.OldRunning || MacShellHost.OldInstalled ? "Passar para o PerfilCerto" : "Ligar";
-        BtnMacShellOff.Content = MacShellHost.OldInstalled ? "Voltar para o MacShell.exe" : "Desligar";
-        BtnMacShellOff.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        bool oldRunning = !enabled && MacShellHost.OldRunning;
+        BtnMacShell.Content = oldRunning ? "Passar para o PerfilCerto" : running ? "Reabrir" : "Abrir";
+        BtnMacShell.Visibility = enabled || oldRunning ? Visibility.Visible : Visibility.Collapsed;
+        BtnMacShellOff.Content = "Voltar para o MacShell.exe";
+        BtnMacShellOff.Visibility = enabled && MacShellHost.OldInstalled ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
         MacShellStatus.Text = message ?? "";
-        ShowMacShellOptions();
+        ShowFeatures(enabled, oldRunning);
+        ShowMacShellOptions(enabled);
         ShowWallpaper();
         ShowVideoWallpaper();
     }
@@ -169,7 +171,7 @@ public partial class MainWindow
     // -- opções do config.txt do MacShell ------------------------------------------------
     private bool _macShellOptionsUpdating;
 
-    private void ShowMacShellOptions()
+    private void ShowMacShellOptions(bool enabled)
     {
         _macShellOptionsUpdating = true;
         if (MacShellOptionRows.Children.Count == 0)
@@ -199,6 +201,14 @@ public partial class MainWindow
                 rb.IsChecked = values.TryGetValue((string)choices.Tag, out var v) && v == (string)rb.Tag;
                 rb.IsEnabled = !_macShellBusy;
             }
+        bool any = false;
+        foreach (var (row, option) in MacShellOptionRows.Children.OfType<Grid>().Zip(MacShellSettings.Options))
+        {
+            bool useful = option.For.Any(f => MacShellFeatures.Installed(f, enabled));
+            row.Visibility = useful ? Visibility.Visible : Visibility.Collapsed;
+            any |= useful;
+        }
+        MacShellOptionsTitle.Visibility = MacShellOptionsNote.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         _macShellOptionsUpdating = false;
     }
 
@@ -326,11 +336,12 @@ public partial class MainWindow
         {
             message = await Task.Run(() =>
             {
-                string? path = MacShellSettings.SetVideo(source);
-                Log.Info(path is null ? "Aparência: papel de parede animado desligado" : $"Aparência: papel de parede animado {System.IO.Path.GetFileName(path)}");
-                if (!Config.Load().MacShell || exe is null)
-                    return "Gravado no config.txt. Vale quando a barra do MacShell abrir pelo PerfilCerto.";
-                return MacShellHost.Restart(exe) ?? (path is null ? "Desligado." : "Pronto: o vídeo aparece em instantes atrás dos ícones (com um jogo aberto, só depois dele).");
+                if (exe is null) return "Não foi possível: o Windows não disse onde está o PerfilCerto.";
+                string? problem = source is null ? MacShellFeatures.Uninstall(exe, MacShellFeatures.Video)
+                                                 : MacShellFeatures.Install(exe, MacShellFeatures.Video, source);
+                if (problem is not null) return problem;
+                Log.Info(source is null ? "Aparência: papel de parede animado desligado" : $"Aparência: papel de parede animado {System.IO.Path.GetFileName(source)}");
+                return source is null ? "Desligado." : "Pronto: o vídeo aparece em instantes atrás dos ícones (com um jogo aberto, só depois dele).";
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

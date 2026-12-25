@@ -231,7 +231,7 @@ public sealed class TrueMessagesTests : IDisposable
 
     [Theory]
     [InlineData(true, true, "pausa sozinho")]
-    [InlineData(true, false, "Só aparece com a barra")]
+    [InlineData(true, false, "Só aparece com o estilo Mac")]
     [InlineData(false, true, "não existe mais")]
     public void TheVideoIsChosenNotPlaying(bool exists, bool bar, string expected)
     {

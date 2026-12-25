@@ -12,24 +12,35 @@ namespace PerfilCerto.Core;
 /// </summary>
 public static class MacShellSettings
 {
-    public sealed record Option(string Key, string Label, string Default, (string Value, string Name)[] Choices);
+    /// <param name="For">As funções (MacShellFeatures) em que a opção vale; sem nenhuma delas, ela não aparece.</param>
+    public sealed record Option(string Key, string Label, string Default, (string Value, string Name)[] Choices, params string[] For);
+
+    private const string Bar = MacShellFeatures.Bar, Widgets = MacShellFeatures.Widgets;
 
     private static readonly (string, string)[] YesNo = { ("sim", "Sim"), ("nao", "Não") };
 
     public static readonly Option[] Options =
     {
-        new("tema", "Tema da barra e do dock", "escuro", new[] { ("escuro", "Escuro"), ("claro", "Claro") }),
-        new("tamanho_icone", "Tamanho dos ícones do dock", "48", new[] { ("40", "P"), ("48", "M"), ("56", "G"), ("64", "GG") }),
-        new("animacoes", "Ícones crescem ao passar o mouse", "sim", YesNo),
-        new("widgets", "Widgets de desempenho na área de trabalho", "sim", YesNo),
-        new("bateria", "Porcentagem da bateria na barra", "sim", YesNo),
-        new("icones_coloridos", "Ícones da barra coloridos (não: cinza, como no Mac)", "nao", YesNo),
-        new("tecla_windows_abre_apps", "Tecla Windows abre os apps do MacShell (não: o Iniciar)", "sim", YesNo),
-        new("esconder_barra_windows", "Esconder a barra de tarefas do Windows", "sim", YesNo),
-        new("encolher_dock_maximizado", "Encolher o dock com janela maximizada", "sim", YesNo),
-        new("esconder_dock_maximizado", "Esconder o dock com janela maximizada ou encaixada", "sim", YesNo),
-        new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "Pausar"), ("tocar", "Tocar") }),
+        new("tema", "Tema da barra e do dock", "escuro", new[] { ("escuro", "Escuro"), ("claro", "Claro") }, Bar, Widgets),
+        new("tamanho_icone", "Tamanho dos ícones do dock", "48", new[] { ("40", "P"), ("48", "M"), ("56", "G"), ("64", "GG") }, Bar),
+        new("animacoes", "Ícones crescem ao passar o mouse", "sim", YesNo, Bar),
+        new("bateria", "Porcentagem da bateria na barra", "sim", YesNo, Bar),
+        new("icones_coloridos", "Ícones da barra coloridos (não: cinza, como no Mac)", "nao", YesNo, Bar),
+        new("tecla_windows_abre_apps", "Tecla Windows abre os apps do MacShell (não: o Iniciar)", "sim", YesNo, Bar),
+        new("esconder_barra_windows", "Esconder a barra de tarefas do Windows", "sim", YesNo, Bar),
+        new("encolher_dock_maximizado", "Encolher o dock com janela maximizada", "sim", YesNo, Bar),
+        new("esconder_dock_maximizado", "Esconder o dock com janela maximizada ou encaixada", "sim", YesNo, Bar),
+        new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "Pausar"), ("tocar", "Tocar") }, VideoKey),
     };
+
+    /// <summary>Ligar e desligar cada função: gravadas aqui, mas escolhidas nos cartões (MacShellFeatures).</summary>
+    private static readonly Option[] Switches =
+    {
+        new(Bar, "Barra superior, dock e busca", "sim", YesNo),
+        new(Widgets, "Widgets de desempenho na área de trabalho", "sim", YesNo),
+    };
+
+    private static IEnumerable<Option> Known => Options.Concat(Switches);
 
     /// <summary>A chave do vídeo do papel de parede animado (caminho; vazio = desligado).</summary>
     public const string VideoKey = "papel_animado";
@@ -41,7 +52,7 @@ public static class MacShellSettings
         $"Escolhido: {Path.GetFileName(video)}" +
         (!exists ? " (o arquivo não existe mais)."
          : barRunning ? ". Ele pausa sozinho quando algo cobre a tela e, se a opção estiver ligada, na bateria."
-         : ". Só aparece com a barra do Mac aberta.");
+         : ". Só aparece com o estilo Mac aberto.");
 
     /// <summary>O vídeo configurado, ou null.</summary>
     public static string? Video(string? file = null)
@@ -70,7 +81,7 @@ public static class MacShellSettings
         {
             if (!VideoExtensions.Contains(Path.GetExtension(source).ToLowerInvariant()))
                 throw new ArgumentException("Escolha um vídeo MP4, M4V, MOV ou WMV.");
-            string folder = Directory.CreateDirectory(Path.Combine(MacShellHost.DataFolder, "papeis-animados")).FullName;
+            string folder = Directory.CreateDirectory(VideoCopies.DefaultFolder).FullName;
             path = Path.Combine(folder, Path.GetFileName(source));
             var from = new FileInfo(source);
             var to = new FileInfo(path);
@@ -95,7 +106,7 @@ public static class MacShellSettings
     /// <summary>Os valores de hoje (o padrão do MacShell para o que o arquivo não tiver).</summary>
     public static Dictionary<string, string> Read(string? file = null)
     {
-        var values = Options.ToDictionary(o => o.Key, o => o.Default);
+        var values = Known.ToDictionary(o => o.Key, o => o.Default);
         file ??= File;
         if (!System.IO.File.Exists(file)) return values;
         foreach (string raw in System.IO.File.ReadAllLines(file))
@@ -115,7 +126,7 @@ public static class MacShellSettings
     /// <summary>Grava uma opção (só valores da lista).</summary>
     public static void Write(string key, string value, string? file = null)
     {
-        var option = Options.FirstOrDefault(o => o.Key == key) ?? throw new ArgumentException($"opção desconhecida: {key}");
+        var option = Known.FirstOrDefault(o => o.Key == key) ?? throw new ArgumentException($"opção desconhecida: {key}");
         if (!option.Choices.Any(c => c.Value == value)) throw new ArgumentException($"valor inválido para {key}: {value}");
         SetLine(key, value, option.Label, file);
     }
