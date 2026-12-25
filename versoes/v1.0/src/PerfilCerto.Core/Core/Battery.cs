@@ -29,12 +29,22 @@ public static class Battery
         _ => "Capacidade total",
     };
 
-    public static bool Supported(AsusAcpi? asus)
+    /// <summary>null = não deu para perguntar à BIOS agora (não é o mesmo que "não tem").</summary>
+    public static bool? Supported(AsusAcpi? asus)
     {
-        if (asus is null) return false;
+        if (!TestedModel.AsusBasicsAllowed) return false;
+        if (asus is null) return null;
         try { return asus.Get(ChargeLimitDevice) >= 0; }
-        catch (Exception) { return false; }
+        catch (Exception ex)
+        {
+            Log.Error("Limite de carga: não deu para perguntar à BIOS se ele existe", ex);
+            return null;
+        }
     }
+
+    /// <summary>O limite que vale agora: 100 durante a carga completa; null = sem limite ou sem confirmação da BIOS.</summary>
+    public static int? LimitInForce(int? limit, bool fullOnce, string? problem) =>
+        problem is not null || limit is null ? null : fullOnce ? 100 : limit;
 
     /// <summary>Só os valores do fabricante: o mais próximo de 60, 80 ou 100.</summary>
     public static int Normalize(int pct) => pct > 90 ? 100 : pct >= 70 ? 80 : 60;
@@ -48,14 +58,16 @@ public static class Battery
     public static string? LimitProblem => _limitProblem;
 
     /// <summary>A linha sob o limite de carga. Só diz que o limite vale quando a BIOS o aceitou.</summary>
-    public static (string Text, bool Warning) DescribeLimit(bool supported, int? limit, bool fullOnce, string? problem)
+    public static (string Text, bool Warning) DescribeLimit(bool? supported, int? limit, bool fullOnce, string? problem)
     {
         if (problem is not null && limit is int chosen)          // antes do "não tem": sem acesso à BIOS não dá para saber
             return ((fullOnce ? "A carga até 100% foi pedida" : $"O limite de {chosen}% foi escolhido") + $", mas pode não estar valendo. {problem} " +
                     (problem == NoBiosAccess ? "Feche-o pelo ícone perto do relógio (Sair) e abra de novo."
                      : "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada" +
                        (fullOnce ? "." : "; para tentar já, escolha outro limite e volte a este.")), true);
-        if (!supported) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);
+        if (supported is null)
+            return ("Não deu para confirmar com a BIOS da ASUS se este notebook tem o limite de carga. O PerfilCerto pergunta de novo a cada minuto.", true);
+        if (supported == false) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);
         if (limit is not int l)
             return ("Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).", false);
         return (fullOnce

@@ -126,8 +126,19 @@ public static class WindowsTweaks
         }
     }
 
-    /// <summary>Volta cada valor ao de antes (ou apaga, se não existia) e tira do backup.</summary>
-    public static void Undo(Tweak t) => Restore(t.Values);
+    /// <summary>Volta cada valor ao de antes (ou apaga, se não existia) e tira do backup. Lança erro se algum não voltou.</summary>
+    public static void Undo(Tweak t)
+    {
+        var unreadable = Unreadable(t.Values, LoadBackup());
+        Restore(t.Values);
+        if (unreadable.Count > 0)
+            throw new InvalidOperationException($"o valor de antes de {string.Join(", ", unreadable)} está ilegível no backup.json, " +
+                                                "e por segurança não foi mexido; mude pelas Configurações do Windows");
+    }
+
+    /// <summary>Os valores que existiam antes, mas cujo conteúdo guardado não dá para ler: não há para onde voltar.</summary>
+    public static List<string> Unreadable(IEnumerable<Value> values, IReadOnlyDictionary<string, Saved> backup) =>
+        values.Where(v => backup.TryGetValue(v.BackupKey, out var s) && s.Existed && s.Data is null).Select(v => v.Name).ToList();
 
     public static void Restore(IEnumerable<Value> values)
     {

@@ -359,7 +359,8 @@ public partial class MainWindow
                 applied = WindowsTweaks.IsApplied(t);
                 canUndo = WindowsTweaks.CanUndo(t);
             }
-            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException
+                                          or System.Text.Json.JsonException)
             {
                 Log.Error($"Ajuste do Windows sem leitura: {t.Title}", ex);
                 applied = canUndo = false;
@@ -389,7 +390,7 @@ public partial class MainWindow
             {
                 var button = new Button
                 {
-                    Content = applied ? "Desfazer" : "Aplicar", Tag = t, Style = (Style)FindResource("Btn"),
+                    Content = applied ? "Desfazer" : "Aplicar", Tag = (t, applied), Style = (Style)FindResource("Btn"),
                     VerticalAlignment = VerticalAlignment.Center, IsEnabled = !_tweaksBusy,
                 };
                 button.Click += WindowsTweak_Click;
@@ -404,20 +405,23 @@ public partial class MainWindow
 
     private async void WindowsTweak_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: WindowsTweaks.Tweak t }) return;
-        bool undo = WindowsTweaks.IsApplied(t);
+        // O que o botão mostrava, e não o estado de agora: o clique nunca faz o contrário do que está escrito
+        if (sender is not Button { Tag: (WindowsTweaks.Tweak t, bool undo) }) return;
         _tweaksBusy = true;
         ShowWindowsTweaks(undo ? "Desfazendo..." : "Aplicando...");
         string message;
         try
         {
-            await Task.Run(() =>
+            bool changed = await Task.Run(() =>
             {
+                if (WindowsTweaks.IsApplied(t) != undo) return false;
                 if (undo) WindowsTweaks.Undo(t);
                 else WindowsTweaks.Apply(t);
+                return true;
             });
-            Log.Info($"Ajuste do Windows {(undo ? "desfeito" : "aplicado")}: {t.Title}");
-            message = $"{t.Title}: {(undo ? "desfeito" : "aplicado")}." + (t.After is null ? "" : " " + t.After);
+            if (changed) Log.Info($"Ajuste do Windows {(undo ? "desfeito" : "aplicado")}: {t.Title}");
+            message = !changed ? $"{t.Title}: mudou fora do PerfilCerto, e nada foi mexido. Confira a situação na lista e clique de novo se quiser."
+                : $"{t.Title}: {(undo ? "desfeito" : "aplicado")}." + (t.After is null ? "" : " " + t.After);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

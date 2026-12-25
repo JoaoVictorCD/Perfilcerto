@@ -144,7 +144,7 @@ public static class VendorDrivers
     // -- comum ----------------------------------------------------------------------
     private static string Compare(string available, string? installed) =>
         installed is not null && Version.TryParse(available, out var a) && Version.TryParse(installed, out var b)
-            ? (a > b ? "nova" : "em-dia") : "nao-detectado";
+            ? (a > b ? "nova" : "em-dia") : "sem-comparar";
 
     private static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";

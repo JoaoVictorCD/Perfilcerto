@@ -431,7 +431,7 @@
                                             Visibility="Collapsed" Click="DriversUpdateAll_Click" />
                                     <Button x:Name="BtnDriversStop" Style="{StaticResource Btn}" Content="Parar depois deste" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DriversStop_Click" />
-                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="Mostrar também os que não se aplicam"
+                                    <Button x:Name="BtnDriversAll" Style="{StaticResource Btn}" Content="Mostrar também os que não foram comparados"
                                             Margin="10,0,0,0" Visibility="Collapsed" Click="DriversAll_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="DriversStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />

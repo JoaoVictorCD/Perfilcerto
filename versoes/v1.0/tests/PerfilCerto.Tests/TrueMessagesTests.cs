@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Win32;
 using PerfilCerto.Core;
+using PerfilCerto.Hardware;
 using Xunit;
 
 namespace PerfilCerto.Tests;
@@ -50,6 +52,95 @@ public sealed class TrueMessagesTests : IDisposable
         Assert.Contains("Vale a lista da ASUS", text);
         var nothing = new DriverCheck(new() { Item(true) }, DriverCheck.MissingFrom(new[] { Item(true) }), "O site da NVIDIA não respondeu.");
         Assert.DoesNotContain("Vale a lista da ASUS", nothing.Sources());
+    }
+
+    [Fact]
+    public void FirmwareIsNotCalledAMissingApp()
+    {
+        var none = new List<DriverUpdates.LocalDriver>();
+        var firmware = new DriverItem { Title = "Thunderbolt Firmware", Version = "1.2", IsBios = true };
+        DriverUpdates.Resolve(firmware, "312", none);
+        Assert.Equal("sem-comparar", firmware.Status);
+        var app = new DriverItem { Title = "TX Mascot", Version = "4.3.1" };
+        DriverUpdates.Resolve(app, "312", none);
+        Assert.Equal("nao-detectado", app.Status);
+    }
+
+    [Theory]
+    [InlineData("pnputil", 0, true, false)]
+    [InlineData("pnputil", 259, false, false)]
+    [InlineData("pnputil", 3010, true, true)]
+    [InlineData("instalador", 1641, true, true)]
+    [InlineData("msi", 0, true, false)]
+    public void NothingToApplyIsNotCalledInstalled(string kind, int code, bool changed, bool reboot)
+    {
+        var o = DriverInstaller.Explain(kind, code)!;
+        Assert.Equal((changed, reboot), (o.Changed, o.Reboot));
+        Assert.Equal(kind == "pnputil" && code == 0, o.Text == "instalado");
+    }
+
+    [Theory]
+    [InlineData("instalador", 259)]      // só no pnputil quer dizer "nada novo"
+    [InlineData("msi", 1602)]            // cancelado
+    [InlineData("pnputil", 1)]
+    public void OtherExitCodesAreFailures(string kind, int code) => Assert.Null(DriverInstaller.Explain(kind, code));
+
+    [Fact]
+    public void TheLastCheckRemembersThatTheNvidiaSiteFailed()
+    {
+        LastDriverCheck.From(new[] { Item(true), Item(false) }, DateTime.Now, null, "O site da NVIDIA não respondeu.").Save(Config.Load(ConfigFile));
+        string text = LastDriverCheck.Load(Config.Load(ConfigFile))!.Describe();
+        Assert.Contains("Pela lista da ASUS", text);
+        Assert.Contains("O site da NVIDIA não respondeu.", text);
+    }
+
+    [Theory]
+    [InlineData(80, false, null, 80)]
+    [InlineData(80, true, null, 100)]
+    [InlineData(80, true, "recusou", null)]
+    [InlineData(null, false, null, null)]
+    public void TheBarShowsTheLimitInForce(int? limit, bool once, string? problem, int? expected) =>
+        Assert.Equal(expected, Battery.LimitInForce(limit, once, problem));
+
+    [Fact]
+    public void AFailedQuestionToTheBiosIsNotANo()
+    {
+        var (text, warning) = Battery.DescribeLimit(null, 80, false, null);
+        Assert.True(warning);
+        Assert.Contains("Não deu para confirmar", text);
+        Assert.DoesNotContain("não tem o limite", text);
+    }
+
+    [Fact]
+    public void AnUnreadableOldValueIsReported()
+    {
+        var values = new WindowsTweaks.Value[]
+        {
+            new(@"HKCU\Software\PerfilCertoTeste", "Bom", 1, RegistryValueKind.DWord), new(@"HKCU\Software\PerfilCertoTeste", "Ruim", 1, RegistryValueKind.DWord),
+            new(@"HKCU\Software\PerfilCertoTeste", "NaoExistia", 1, RegistryValueKind.DWord), new(@"HKCU\Software\PerfilCertoTeste", "SemBackup", 1, RegistryValueKind.DWord),
+        };
+        WindowsTweaks.Saved S(string name, bool existed, object? data) => new("", name, existed, data, RegistryValueKind.DWord);
+        var backup = new Dictionary<string, WindowsTweaks.Saved>
+        {
+            [values[0].BackupKey] = S("Bom", true, 0), [values[1].BackupKey] = S("Ruim", true, null), [values[2].BackupKey] = S("NaoExistia", false, null),
+        };
+        Assert.Equal(new[] { "Ruim" }, WindowsTweaks.Unreadable(values, backup));
+    }
+
+    [Fact]
+    public void ALockedConfigIsNotCalledNoProfiles()
+    {
+        Assert.Contains("Ainda não há perfis", ProfileService.WhyMissing(ProfileNames.Economia, Config.Load(ConfigFile)));
+        File.WriteAllText(ConfigFile, "{}");
+        using (new FileStream(ConfigFile, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            string why = ProfileService.WhyMissing(ProfileNames.Economia, Config.Load(ConfigFile))!;
+            Assert.Contains("Não deu para ler o config.json", why);
+            Assert.DoesNotContain("Ainda não há perfis", why);
+        }
+        var factory = Config.Load(ConfigFile);
+        factory.Source = Config.SourceFactory;
+        Assert.Null(ProfileService.WhyMissing(ProfileNames.Economia, factory));
     }
 
     [Fact]

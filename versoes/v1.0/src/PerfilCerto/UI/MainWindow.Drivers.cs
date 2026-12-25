@@ -29,7 +29,7 @@ public partial class MainWindow
 
     private static void RememberDriverCheck(DriverCheck check)
     {
-        try { LastDriverCheck.From(check.Items, DateTime.Now, check.Missing).Save(Config.Load()); }
+        try { LastDriverCheck.From(check.Items, DateTime.Now, check.Missing, check.NvidiaNote).Save(Config.Load()); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // A lista de agora aparece normalmente; só o resumo para a próxima abertura se perde.
@@ -52,8 +52,8 @@ public partial class MainWindow
             var plan = DriverInstaller.Plan(_drivers);
             DriversStatus.Text = (prefix ?? "") + check.Headline() +
                 $"Modelo {model}, BIOS {bios}. Verificado às {DateTime.Now:HH:mm}." +
-                (hidden > 0 ? $" {hidden} itens da lista da ASUS não se aplicam aqui (peça de outra versão do modelo, app da " +
-                              "Microsoft Store ou app opcional não instalado): \"Mostrar também\" lista e explica cada um." : "") +
+                (hidden > 0 ? $" {hidden} itens ficaram fora da comparação (peça de outra versão do modelo, app da Microsoft Store, app não " +
+                              "encontrado ou firmware sem versão para comparar): \"Mostrar também\" lista e explica cada um." : "") +
                 check.Sources();
             Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens ({string.Join(", ", _drivers.GroupBy(d => d.Source).Select(g => $"{g.Key} {g.Count()}"))})");
             BtnDriversAll.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -77,7 +77,8 @@ public partial class MainWindow
     {
         "loja" => "A ASUS manda este app pela Microsoft Store, sem número de versão: se ele estiver instalado, a própria loja o atualiza.",
         "sem-peca" => "A ASUS vende este modelo com peças diferentes (por exemplo, Wi-Fi Intel ou Realtek) e lista os drivers de todas. Este notebook não tem esta peça.",
-        "nao-detectado" => "App opcional da ASUS que não está instalado neste notebook (ou foi instalado por fora, sem registro da ASUS).",
+        "nao-detectado" => "App da ASUS que não foi encontrado neste notebook: não está instalado, ou foi instalado sem o registro da ASUS.",
+        "sem-comparar" => "O notebook não informa a versão instalada deste item (por exemplo, firmware): não dá para saber se há algo novo.",
         _ => null,
     };
 
@@ -122,7 +123,7 @@ public partial class MainWindow
         var lines = new List<string>();
         void Show(string current) => DriversProgress.Text = string.Join("\n", lines.Append(current).Where(x => x != ""));
         bool reboot = false;
-        int okCount = 0;
+        int okCount = 0, nothing = 0;
         try
         {
             Show("Criando o ponto de restauração do Windows...");
@@ -151,11 +152,11 @@ public partial class MainWindow
                 string head = $"{i + 1}/{plan.Count}  {d.Title} {d.Version}";
                 try
                 {
-                    string result = await DriverInstaller.InstallAsync(d,
+                    var result = await DriverInstaller.InstallAsync(d,
                         st => Dispatcher.BeginInvoke(new Action(() => Show($"{head}: {st}"))), CancellationToken.None);
-                    reboot |= result.Contains("reinício");
-                    okCount++;
-                    lines.Add($"{head}: {result}");
+                    reboot |= result.Reboot;
+                    if (result.Changed) okCount++; else nothing++;
+                    lines.Add($"{head}: {result.Text}");
                 }
                 catch (Exception ex)
                 {
@@ -179,7 +180,8 @@ public partial class MainWindow
             BtnDriversUpdateAll.IsEnabled = TestedModel.WritesAllowed;
         }
         Show("Conferindo as versões de novo...");
-        await CheckDrivers($"{okCount} de {plan.Count} instalados. " +
+        await CheckDrivers($"{okCount} de {plan.Count} concluídos sem erro. " +
+                           (nothing > 0 ? $"{nothing} sem nada novo para aplicar. " : "") +
                            (reboot || okCount > 0 ? "Reinicie o notebook para terminar. " : ""));
         Show("");
     }
@@ -187,7 +189,7 @@ public partial class MainWindow
     private void DriversAll_Click(object sender, RoutedEventArgs e)
     {
         _driversAll = !_driversAll;
-        BtnDriversAll.Content = _driversAll ? "Esconder os que não se aplicam" : "Mostrar também os que não se aplicam";
+        BtnDriversAll.Content = _driversAll ? "Esconder os que não foram comparados" : "Mostrar também os que não foram comparados";
         RenderDrivers();
     }
 
@@ -211,7 +213,7 @@ public partial class MainWindow
                       d.Status switch
                       {
                           "nova" => "NOVA VERSÃO", "em-dia" => "EM DIA", "loja" => "PELA LOJA",
-                          "sem-peca" => "SEM ESSA PEÇA", _ => "NÃO INSTALADO",
+                          "sem-peca" => "SEM ESSA PEÇA", "nao-detectado" => "NÃO ENCONTRADO", _ => "SEM COMPARAR",
                       } };
         string status = d?.Status switch { "nova" => "Warn", "em-dia" => "Ok", _ => "Faint" };
         var cells = new List<Table.Cell>();

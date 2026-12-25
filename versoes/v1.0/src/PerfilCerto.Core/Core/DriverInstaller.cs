@@ -45,8 +45,21 @@ public static class DriverInstaller
         items.Where(d => d.Status == "nova" && !d.IsBios && DriverUpdates.IsOfficialUrl(d.Url))
              .OrderBy(Rank).ThenBy(d => d.Title).ToList();
 
-    /// <summary>Baixa, extrai e instala um driver. Devolve o resumo; lança exceção se falhar.</summary>
-    public static async Task<string> InstallAsync(DriverItem d, Action<string> status, CancellationToken ct)
+    /// <summary>O fim de uma instalação. Changed = false: o Windows não tinha nada novo para aplicar.</summary>
+    public sealed record Outcome(string Text, bool Changed, bool Reboot);
+
+    /// <summary>O que o código de saída quer dizer; null = falhou.</summary>
+    public static Outcome? Explain(string kind, int code) => code switch
+    {
+        3010 or 1641 => new("concluído (pede reinício)", true, true),
+        0 when kind == "pnputil" => new("instalado", true, false),
+        0 => new("o instalador terminou sem erro", true, false),       // a versão é conferida depois, na lista
+        259 when kind == "pnputil" => new("nada novo para aplicar", false, false),
+        _ => null,
+    };
+
+    /// <summary>Baixa, extrai e instala um driver. Lança exceção se falhar.</summary>
+    public static async Task<Outcome> InstallAsync(DriverItem d, Action<string> status, CancellationToken ct)
     {
         if (!TestedModel.WritesAllowed) throw new InvalidOperationException(TestedModel.BlockedText);
         if (d.IsBios) throw new InvalidOperationException("A BIOS é atualizada à mão.");
@@ -72,12 +85,10 @@ public static class DriverInstaller
         status(kind == "pnputil" ? "instalando o driver pelo Windows" : $"instalando: siga o instalador da {d.Source} na tela");
         Log.Info($"Drivers: instalando {d.Title} {d.Version} ({kind}: {Path.GetFileName(exe)} {args})");
         int code = await Task.Run(() => RunAndWait(exe, args, Path.GetDirectoryName(exe)!), ct);
-        bool reboot = code is 3010 or 1641;
-        bool ok = code is 0 or 3010 or 1641 || (kind == "pnputil" && code == 259);   // 259: nada novo para aplicar
         Log.Info($"Drivers: {d.Title} terminou com código {code}");
-        if (!ok) throw new InvalidOperationException($"o instalador terminou com o código {code}");
+        var outcome = Explain(kind, code) ?? throw new InvalidOperationException($"o instalador terminou com o código {code}");
         try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        return reboot ? "instalado (pede reinício)" : "instalado";
+        return outcome;
     }
 
     private static string Safe(string s)

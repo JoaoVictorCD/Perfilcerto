@@ -36,6 +36,13 @@ public sealed class ProfileService
         return cfg.Profiles.TryGetValue(name, out var p) ? p : null;
     }
 
+    /// <summary>Por que não há o que aplicar neste nome; null = há.</summary>
+    public static string? WhyMissing(string name, Config cfg) =>
+        cfg.Unread ? "Não deu para ler o config.json agora, onde ficam os perfis. Feche outros programas que usem o arquivo e tente de novo."
+        : Resolve(name, cfg) is not null ? null
+        : name == ProfileNames.Manual ? "O perfil Manual ainda não foi configurado."
+        : "Ainda não há perfis. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.";
+
     public static Profile FactoryProfile(string name) => new()
     {
         Name = name,
@@ -58,7 +65,9 @@ public sealed class ProfileService
     /// <summary>Aplica um perfil. Uma troca de cada vez (janela e bandeja).</summary>
     public SwitchResult Apply(string name, bool allowEco = true)
     {
-        var source = Config.Load().Source;
+        var now = Config.Load();
+        if (now.Unread) return SwitchResult.NotApplied(name, WhyMissing(name, now)!);
+        string source = now.Source;
         if (!TestedModel.CanApply(name, source)) return SwitchResult.NotApplied(name, TestedModel.BlockedText);
         if (!TestedModel.WritesAllowed) return ApplyFactoryOnly(name);
         lock (_switchGate)
@@ -72,12 +81,7 @@ public sealed class ProfileService
                 var cfg = Config.Load();
                 Log.Info($"Trocando para {name} (fonte {cfg.Source})");
                 var prof = Resolve(name, cfg);
-                if (prof is null)
-                {
-                    return SwitchResult.NotApplied(name, name == ProfileNames.Manual
-                        ? "O perfil Manual ainda não foi configurado."
-                        : "Ainda não há perfis. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.");
-                }
+                if (prof is null || cfg.Unread) return SwitchResult.NotApplied(name, WhyMissing(name, cfg)!);
                 var caps = Capabilities.Load();
                 bool wantEco = allowEco && name == ProfileNames.Economia && cfg.Source == Config.SourcePerfilCerto
                                && cfg.EcoGpuInEconomy && Asus is not null && caps.Allowed("asus_eco_gpu");

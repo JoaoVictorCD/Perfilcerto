@@ -25,9 +25,10 @@ public sealed class DriverItem
     /// <summary>
     /// "nova", "em-dia"; ou, quando não há o que comparar: "sem-peca" (peça de outra versão do modelo,
     /// como Wi-Fi Intel num notebook com Wi-Fi Realtek), "loja" (app que a ASUS manda pela Microsoft
-    /// Store, sem número de versão) ou "nao-detectado" (app opcional que não está instalado).
+    /// Store, sem número de versão), "nao-detectado" (app da ASUS que não foi encontrado aqui) ou
+    /// "sem-comparar" (firmware e o que não informa a versão instalada).
     /// </summary>
-    public string Status { get; set; } = "nao-detectado";
+    public string Status { get; set; } = "sem-comparar";
     public bool IsBios { get; init; }
     /// <summary>De onde veio: ASUS, NVIDIA ou Intel.</summary>
     public string Source { get; init; } = "ASUS";
@@ -216,7 +217,8 @@ public static class DriverUpdates
                                                         && d.Entry.Contains(key, StringComparison.OrdinalIgnoreCase)).Select(d => d.Version));
         }
         item.Installed = found;
-        if (found is not null && System.Version.TryParse(item.Version, out var a) && System.Version.TryParse(found, out var b))
+        if (found is null && item.HardwareIds.Length == 0) item.Status = "nao-detectado";
+        else if (found is not null && System.Version.TryParse(item.Version, out var a) && System.Version.TryParse(found, out var b))
             item.Status = a > b ? "nova" : "em-dia";
     }
 

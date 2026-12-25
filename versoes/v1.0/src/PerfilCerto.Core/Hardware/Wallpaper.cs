@@ -71,10 +71,11 @@ public static class Wallpaper
     public static async Task<string?> RestoreAsync()
     {
         var backup = WindowsTweaks.LoadBackup();
+        bool unreadable = WindowsTweaks.Unreadable(WindowsTweaks.WallpaperValues.Take(1), backup).Count > 0;
         string before = backup.TryGetValue(WindowsTweaks.WallpaperValues[0].BackupKey, out var saved) && saved.Existed
             ? saved.Data as string ?? "" : "";
         WindowsTweaks.Restore(WindowsTweaks.WallpaperValues);
-        SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast);
+        if (!unreadable) SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast);
         string? lockImage = OriginalLockImage(MacShellHost.DataFolder);
         if (lockImage is not null)
         {
@@ -86,9 +87,10 @@ public static class Wallpaper
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Error("Imagem da tela de bloqueio", ex);
-                return "Papel de parede de volta; a tela de bloqueio não voltou (escolha em Configurações > Personalização).";
+                return (unreadable ? "O papel de parede não voltou (o de antes está ilegível no backup.json)" : "Papel de parede de volta") + "; a tela de bloqueio não voltou (escolha em Configurações > Personalização).";
             }
         }
+        if (unreadable) return "O papel de parede de antes está ilegível no backup.json e não voltou: escolha outro em Configurações > Personalização.";
         Log.Info("Papel de parede: de volta ao de antes");
         return null;
     }

@@ -32,7 +32,8 @@ public partial class App
             var cfg = Config.Load();
             string? test = Optimizing ? "otimizacao" : Benchmarking ? "pontuacao" : Diagnosing ? "diagnostico" : Updating ? "atualizando" : null;
             feed.Publish(StatusSnapshot.Build(Version, reading, cfg.ActiveProfile, cfg.Source, _switchingTo, test,
-                                              Battery.Quick(), Battery.LimitProblem is null ? cfg.ChargeLimit : null));   // sem confirmação da BIOS: "não sei"
+                                              Battery.Quick(),
+                                              Battery.LimitInForce(cfg.ChargeLimit, cfg.ChargeFullOnce, Battery.LimitProblem)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

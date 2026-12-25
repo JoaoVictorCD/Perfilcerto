@@ -213,7 +213,7 @@ public partial class MainWindow
         {
             var missing = new TextBlock
             {
-                Text = "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
+                Text = cfg.Unread ? ProfileService.WhyMissing(name, cfg)! : "Ainda não medido. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.",
                 Style = (Style)FindResource("Note"), Margin = new Thickness(0, 8, 0, 8),
             };
             Grid.SetColumnSpan(missing, 2);
