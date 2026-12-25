@@ -35,7 +35,11 @@ public static class AsusServices
 
     public const int Automatic = 2, Manual = 3, Disabled = 4;
 
-    public sealed record State(Entry Entry, bool Running, int StartType);
+    public sealed record State(Entry Entry, bool Running, int StartType)
+    {
+        /// <summary>Falta desativar ou parar. Um serviço desativado ainda pode estar rodando.</summary>
+        public bool Active => Running || StartType != Disabled;
+    }
 
     public static bool IsSafe(string name) => Safe.Any(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -73,12 +77,20 @@ public static class AsusServices
     public static Dictionary<string, int> DisableHere()
     {
         var before = new Dictionary<string, int>();
-        foreach (var e in Safe)
+        try
         {
-            if (StartTypeOf(e.Name) is not int start || start == Disabled) continue;
-            before[e.Name] = start;
-            SetStartType(e.Name, Disabled);
-            ServiceControl.Stop(e.Name, 10);
+            foreach (var state in Read().Where(s => s.Active))
+            {
+                string name = state.Entry.Name;
+                ServiceControl.SetStartType(name, Disabled);      // também nos já desativados: até a alpha.82 só o registro mudava
+                if (state.StartType != Disabled) before[name] = state.StartType;
+                ServiceControl.Stop(name, 10);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            RestoreHere(before);              // sem devolver o "antes", os que já mudaram não teriam volta
+            throw;
         }
         return before;
     }
@@ -89,7 +101,7 @@ public static class AsusServices
         foreach (var (name, start) in before)
         {
             if (!IsSafe(name) || start is not (Automatic or Manual) || StartTypeOf(name) is null) continue;
-            SetStartType(name, start);
+            ServiceControl.SetStartType(name, start);
             if (start == Automatic) ServiceControl.Start(name, 10);
         }
     }
@@ -98,12 +110,6 @@ public static class AsusServices
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
         return key?.GetValue("Start") is int v ? v : null;
-    }
-
-    private static void SetStartType(string name, int start)
-    {
-        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}", writable: true);
-        key?.SetValue("Start", start, RegistryValueKind.DWord);
     }
 
     // -- o "antes", guardado em config.json para reativar depois (até de outra versão) --------

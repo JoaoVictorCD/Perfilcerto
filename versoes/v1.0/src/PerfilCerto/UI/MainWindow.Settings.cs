@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -54,6 +55,10 @@ public partial class MainWindow
 
     // -- aba Personalização: serviços da ASUS -------------------------------------------------
     private bool _asusServicesBusy;
+    private bool _asusServicesStuck;                       // um não parou: o botão ainda precisa oferecer "Reativar"
+
+    private bool AsusServicesToDisable(IEnumerable<AsusServices.State> states) =>
+        states.Any(s => _asusServicesStuck ? s.StartType != AsusServices.Disabled : s.Active);
 
     private void ShowAsusServices(string? message = null)
     {
@@ -71,16 +76,16 @@ public partial class MainWindow
             bool disabled = st.StartType == AsusServices.Disabled;
             var status = new TextBlock
             {
-                Text = disabled ? "DESATIVADO" : st.Running ? "RODANDO" : "PARADO",
+                Text = st.Running ? "RODANDO" : disabled ? "DESATIVADO" : "PARADO",
                 FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
             };
-            status.SetResourceReference(TextBlock.ForegroundProperty, disabled ? "Ok" : st.Running ? "Warn" : "Dim");
+            status.SetResourceReference(TextBlock.ForegroundProperty, st.Running ? "Warn" : disabled ? "Ok" : "Dim");
             Grid.SetColumn(status, 1);
             row.Children.Add(name);
             row.Children.Add(status);
             AsusServiceRows.Children.Add(row);
         }
-        bool anyActive = states.Any(s => s.StartType != AsusServices.Disabled);
+        bool anyActive = AsusServicesToDisable(states);
         BtnAsusServices.Visibility = states.Count == 0 || (!anyActive && remembered.Count == 0) ? Visibility.Collapsed : Visibility.Visible;
         BtnAsusServices.Content = anyActive ? "Desativar os serviços" : "Reativar como estava";
         BtnAsusServices.IsEnabled = !_asusServicesBusy;
@@ -91,7 +96,8 @@ public partial class MainWindow
 
     private async void AsusServices_Click(object sender, RoutedEventArgs e)
     {
-        bool disable = AsusServices.Read().Any(s => s.StartType != AsusServices.Disabled);
+        var active = AsusServices.Read().Where(s => s.Active).ToList();
+        bool disable = AsusServicesToDisable(active);
         _asusServicesBusy = true;
         BtnAsusServices.IsEnabled = false;
         AsusServicesStatus.Text = disable ? "Desativando..." : "Reativando...";
@@ -108,11 +114,16 @@ public partial class MainWindow
                     try { AsusServices.Remember(before); }
                     catch (Exception) { AsusServices.Restore(before); throw; }
                     Log.Info($"Serviços da ASUS desativados: {string.Join(", ", before.Keys)}");
-                    return $"{before.Count} serviço(s) desativado(s). \"Reativar\" volta como estava.";
+                    int running = AsusServices.Read().Count(s => s.Running);
+                    _asusServicesStuck = running > 0;
+                    return running > 0
+                        ? $"Desativados, mas {running} ainda não parou. Reinicie o Windows para terminar."
+                        : $"{active.Count} serviço(s) desativado(s). \"Reativar\" volta como estava.";
                 }
                 var saved = AsusServices.Remembered(cfg);
                 AsusServices.Restore(saved);
                 AsusServices.Forget();
+                _asusServicesStuck = false;
                 Log.Info($"Serviços da ASUS reativados: {string.Join(", ", saved.Keys)}");
                 return $"{saved.Count} serviço(s) reativado(s) como estavam.";
             });
