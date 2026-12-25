@@ -143,6 +143,12 @@ instância única, para não brigarem pelo hardware).
   outros programas, como o Claude, conseguem clicar na janela. Sem o agente, o
   programa abre como administrador, como antes. O agente escreve em
   `agente.log`.
+- Programa protegido: com o .exe em Arquivos de Programas, só administradores
+  podem trocá-lo. A atualização baixa e confere o arquivo ali mesmo, e o agente
+  conserta a permissão que as versões até a alpha.74 deixavam. Nada é extraído em
+  `%TEMP%\.net`: as DLLs do WPF ficam em `%LOCALAPPDATA%\PerfilCerto\nativo`, e o
+  agente não usa nenhuma delas. Numa pasta comum (Downloads, por exemplo) essa
+  proteção não existe.
 - Atualização pela aba Sobre: procura nas Releases, baixa só ao clicar,
   confere o SHA-256 e reabre na versão nova.
 - Aparência do Mac (Personalização, parte Barra do Mac): o MacShell (barra superior, dock, busca com
@@ -205,6 +211,9 @@ própria memória. Medido em 24/12/2026 só com a janela, dados de teste: 117 MB
 | `src/PerfilCerto.Core/Hardware/NvServices.cs` | Serviços da NVIDIA (modo Eco) |
 | `src/PerfilCerto.Core/Hardware/Apps.cs` | Programas que brigam com o PerfilCerto (G-Helper etc.) |
 | `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python. Grava só o que mudou; arquivo estragado vira cópia `config.json.ruim-DATA` |
+| `src/PerfilCerto/AgentMode.cs` | Os modos sem janela e com administrador: o agente e a instalação dele |
+| `src/PerfilCerto.Core/Core/WpfNative.cs` | Carrega as DLLs nativas do WPF sem passar pela pasta temporária |
+| `src/PerfilCerto.Core/Hardware/ProtectedFile.cs` | Conserta a permissão do .exe: só administradores podem trocá-lo |
 | `src/PerfilCerto.Core/Core/FreezeWatch.cs` | Mede as travadas da janela e o que a thread dela fez nesse tempo |
 | `src/PerfilCerto.Core/Core/BenchRestore.cs` | O que dizer sobre a volta ao perfil de antes, no fim da pontuação |
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |

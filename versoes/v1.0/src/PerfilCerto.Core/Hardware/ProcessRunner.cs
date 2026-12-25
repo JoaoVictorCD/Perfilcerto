@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 
 namespace PerfilCerto.Hardware;
 
@@ -9,7 +10,9 @@ public static class ProcessRunner
     /// <returns>Código de saída (-1 se passou do tempo) e o texto da saída padrão e de erro.</returns>
     public static (int Code, string Output) Run(string exe, string args, int timeoutMs = 15000)
     {
-        var psi = new ProcessStartInfo(exe, args)
+        // Pelo caminho completo: só com o nome, o Windows procuraria antes na pasta atual
+        string inSystem = Path.Combine(Environment.SystemDirectory, exe + ".exe");
+        var psi = new ProcessStartInfo(File.Exists(inSystem) ? inSystem : exe, args)
         {
             CreateNoWindow = true, UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true,

@@ -19,60 +19,9 @@ namespace PerfilCerto.App;
 /// </summary>
 public partial class App
 {
-    private const string AgentMutexName = @"Local\PerfilCertoAgente";
     private static readonly TimeSpan AgentStartWait = TimeSpan.FromSeconds(15);
 
     private AgentClient? _agent;
-    private Mutex? _agentMutex;
-
-    /// <summary>--agente: só o servidor, sem janela nem ícone. Fecha quando a janela pedir.</summary>
-    private void RunAgentMode()
-    {
-        Paths.LogName = "agente.log";
-        string? exe = Environment.ProcessPath;
-        if (!Elevation.IsAdmin || exe is null)
-        {
-            Log.Info("Agente: aberto sem administrador; encerrando");
-            Shutdown(1);
-            return;
-        }
-        // Depois de uma atualização o agente antigo ainda pode estar saindo: espera a vez.
-        _agentMutex = new Mutex(false, AgentMutexName);
-        bool owned;
-        try { owned = _agentMutex.WaitOne(TimeSpan.FromSeconds(20)); }
-        catch (AbandonedMutexException) { owned = true; }
-        if (!owned)
-        {
-            Log.Info("Agente: outro agente já está rodando; encerrando");
-            Shutdown(0);
-            return;
-        }
-        Updater.CleanupOld();                       // o .exe antigo da atualização fica numa pasta de administrador
-        var server = new AgentServer(Version, exe);
-        new Thread(() =>
-        {
-            server.Run();
-            Dispatcher.Invoke(() =>
-            {
-                _agentMutex?.ReleaseMutex();
-                if (server.RestartWith is string next)
-                {
-                    Log.Info($"Agente: abrindo a versão nova ({next})");
-                    Process.Start(new ProcessStartInfo(next, "--agente") { UseShellExecute = false });
-                }
-                Shutdown(0);
-            });
-        }) { IsBackground = true, Name = "agente" }.Start();
-    }
-
-    /// <summary>--instalar-agente (aberto com a confirmação de administrador pela janela).</summary>
-    private void RunInstallMode()
-    {
-        string? exe = Environment.ProcessPath;
-        string? error = !Elevation.IsAdmin ? "sem administrador" : exe is null ? "caminho do programa desconhecido" : StartupTasks.InstallAgent(exe);
-        Log.Info(error is null ? $"Agente instalado ({exe})" : $"Instalar o agente falhou: {error}");
-        Shutdown(error is null ? 0 : 1);
-    }
 
     /// <summary>
     /// Janela sem administrador: conecta ao agente, abrindo-o pela tarefa se preciso (e trocando um
@@ -205,7 +154,7 @@ public partial class App
         _mutex = null;
         // O Explorer abre programas sem administrador; ele não repassa argumentos, então a bandeja
         // fica para a próxima entrada no Windows.
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{exe}\"") { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{exe}\"") { UseShellExecute = false });
         return true;
     }
 }

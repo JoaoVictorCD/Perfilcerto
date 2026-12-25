@@ -20,7 +20,18 @@
     <Description>PerfilCerto - perfis de energia e desempenho</Description>
     <Copyright>GPL-3.0</Copyright>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Nada é extraído em %TEMP%: as DLLs nativas do WPF vão como recurso e WpfNative.cs as carrega -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
+  <Target Name="EmbedWpfNative" AfterTargets="ResolveRuntimePackAssets" Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <WpfNative Include="@(RuntimePackAsset)" Condition="'%(RuntimePackAsset.AssetType)' == 'native' and $([System.String]::Copy('%(Filename)').EndsWith('_cor3'))" />
+      <EmbeddedResource Include="@(WpfNative)" LogicalName="nativo/%(Filename)%(Extension)" />
+    </ItemGroup>
+    <!-- Um .NET novo pode mudar a lista: melhor falhar aqui do que publicar um programa que não abre -->
+    <Error Condition="'@(WpfNative->Count())' != '5'" Text="Esperava 5 DLLs nativas do WPF e achei @(WpfNative->Count()): @(WpfNative->'%(Filename)'). Confira WpfNative.cs." />
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\PerfilCerto.Core\PerfilCerto.Core.csproj" />
     <ProjectReference Include="..\PerfilCerto.Aparencia\PerfilCerto.Aparencia.csproj" />

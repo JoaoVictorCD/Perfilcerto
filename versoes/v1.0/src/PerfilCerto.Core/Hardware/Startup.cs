@@ -91,7 +91,9 @@ public static class Startup
     /// </summary>
     public static string? InstallAgent(string exe)
     {
-        string file = Path.Combine(Path.GetTempPath(), "PerfilCerto-agente.xml");
+        // Ao lado do .exe, não em %TEMP%: lá outro programa poderia trocar o arquivo antes de o Agendador ler,
+        // e a tarefa abriria com administrador o que ele quisesse
+        string file = exe + ".agente.xml";
         using (var id = WindowsIdentity.GetCurrent())
             File.WriteAllText(file, AgentXml(exe, id.Name), Encoding.Unicode);
         try

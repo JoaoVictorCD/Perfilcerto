@@ -43,8 +43,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args.Contains("--agente")) { RunAgentMode(); return; }
-        if (e.Args.Contains("--instalar-agente")) { RunInstallMode(); return; }
         Appearance.Load().Apply(Resources);          // visual escolhido em Personalização, antes da janela abrir
         DispatcherUnhandledException += (_, ev) =>
         {

@@ -159,7 +159,7 @@ public static class Updater
         _ => ex.Message,
     };
 
-    private static async Task<byte[]> DownloadAsset(HttpClient c, long id, IProgress<double>? progress, long total, CancellationToken ct)
+    private static async Task DownloadAsset(HttpClient c, long id, Stream to, IProgress<double>? progress, long total, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{id}");
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
@@ -167,34 +167,71 @@ public static class Updater
         using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
         await using var s = await resp.Content.ReadAsStreamAsync(ct);
-        using var ms = new MemoryStream();
-        var buf = new byte[81920];
-        int n;
-        while ((n = await s.ReadAsync(buf, ct)) > 0)
-        {
-            ms.Write(buf, 0, n);
-            if (total > 0) progress?.Report((double)ms.Length / total);
-        }
-        return ms.ToArray();
+        await CopyAsync(s, to, n => { if (total > 0) progress?.Report((double)n / total); }, StallLimit, ct);
     }
 
-    /// <summary>Baixa o .exe novo e confere o SHA-256. Devolve o caminho do arquivo baixado.</summary>
+    /// <summary>O HttpClient só limita a espera até a resposta começar; depois dela, o limite é este.</summary>
+    private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>Copia aos poucos e desiste se passar do limite sem chegar nada (conexão parada no meio).</summary>
+    public static async Task CopyAsync(Stream from, Stream to, Action<long> copied, TimeSpan stall, CancellationToken ct)
+    {
+        var buf = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            int n;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                limit.CancelAfter(stall);
+                try { n = await from.ReadAsync(buf, limit.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new IOException("O download parou no meio (a internet parou de responder).");
+                }
+            }
+            if (n == 0) return;
+            await to.WriteAsync(buf.AsMemory(0, n), ct);
+            copied(total += n);
+        }
+    }
+
+    /// <summary>
+    /// Baixa o .exe novo direto para o disco e confere o SHA-256. Fica ao lado do .exe em uso: em Arquivos de
+    /// Programas ninguém sem administrador troca o arquivo entre a conferência e a instalação, e ele já nasce
+    /// com a permissão da pasta. Devolve o caminho do arquivo baixado.
+    /// </summary>
     public static async Task<string> DownloadAsync(UpdateInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         if (info.ShaAssetId is null)
             throw new InvalidOperationException("Esta versão não publicou o SHA-256: por segurança, não será instalada.");
+        string path = (CurrentExe() ?? throw new InvalidOperationException("Só dá para atualizar o PerfilCerto-v1.exe publicado.")) + ".novo";
         using var c = Client();
-        byte[] shaFile = await DownloadAsset(c, info.ShaAssetId.Value, null, 0, ct);
-        string expected = ExtractHash(shaFile);
-        byte[] exe = await DownloadAsset(c, info.ExeAssetId, progress, info.SizeBytes, ct);
-        string actual = Convert.ToHexString(SHA256.HashData(exe));
-        if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("O arquivo baixado não confere com o SHA-256 publicado: a atualização foi cancelada.");
-        string dir = Path.Combine(Path.GetTempPath(), "PerfilCerto-atualizacao");
-        Directory.CreateDirectory(dir);
-        string path = Path.Combine(dir, ExeAsset);
-        await File.WriteAllBytesAsync(path, exe, ct);
+        using var shaFile = new MemoryStream();
+        await DownloadAsset(c, info.ShaAssetId.Value, shaFile, null, 0, ct);
+        string expected = ExtractHash(shaFile.ToArray());
+        try
+        {
+            await using var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+            await DownloadAsset(c, info.ExeAssetId, file, progress, info.SizeBytes, ct);
+            file.Flush(flushToDisk: true);
+            file.Position = 0;
+            string actual = Convert.ToHexString(await SHA256.HashDataAsync(file, ct));
+            if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("O arquivo baixado não confere com o SHA-256 publicado: a atualização foi cancelada.");
+        }
+        catch
+        {
+            DeleteQuietly(path);
+            throw;
+        }
         return path;
+    }
+
+    private static void DeleteQuietly(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // só sobra: a próxima abertura tenta de novo
     }
 
     /// <summary>Baixa e confere, tentando de novo duas vezes se a rede cair (espera 10 s entre as tentativas).</summary>
@@ -275,12 +312,8 @@ public static class Updater
         if (exe is null) return;
         string? dir = Path.GetDirectoryName(exe);
         if (dir is null) return;
-        foreach (string old in Directory.GetFiles(dir, Path.GetFileName(exe) + ".old*"))
-        {
-            try { File.Delete(old); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        foreach (string old in Directory.GetFiles(dir, Path.GetFileName(exe) + ".old*")) DeleteQuietly(old);
+        DeleteQuietly(exe + ".novo");           // download interrompido (o que está em andamento não deixa apagar)
     }
 
     public static void StartNew(string exe) =>
