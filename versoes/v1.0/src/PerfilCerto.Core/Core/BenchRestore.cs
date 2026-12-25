@@ -8,6 +8,11 @@ namespace PerfilCerto.Core;
 /// </summary>
 public sealed record BenchRestore(string Text, bool Confirmed)
 {
+    /// <summary>O que dizer quando a pontuação acabou sem nenhum resultado. restore null = ela nem começou.</summary>
+    public static string WithoutResults(BenchRestore? restore) => restore is null
+        ? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar."
+        : $"Pontuação cancelada antes do primeiro resultado. {restore.Text}";
+
     /// <param name="saveProblem">A falha ao gravar a fonte de antes; null = gravada.</param>
     /// <param name="warnings">Os avisos da troca de volta: o arquivo pode estar certo sem o hardware ter aceitado tudo.</param>
     public static BenchRestore From(string beforeSource, string? beforeProfile, string nowSource, string? nowProfile,

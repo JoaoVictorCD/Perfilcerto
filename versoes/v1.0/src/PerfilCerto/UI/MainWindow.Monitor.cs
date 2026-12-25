@@ -268,13 +268,20 @@ public partial class MainWindow
         string? active = cfg.ActiveProfile;
         var prof = active is null ? null : ProfileService.Resolve(active, cfg);
         string? mode = prof?.AsusMode is int m ? AsusModes.Display(m) : null;
-        bool gpuOff = _history.Count > 0 && _history[^1].GpuOff;
+        string gpu = Reading.GpuState(_history.Count > 0 ? _history[^1] : null) switch
+        {
+            Reading.GpuIsOff => "desligada (modo Eco)",
+            Reading.GpuIsOn => "ligada",
+            Reading.GpuNoReading => "sem leitura",
+            _ => "—",
+        };
         var rows = new (string Label, string Value)[]
         {
             ("Perfil", active is null ? "nenhum" : ProfileNames.Label(active, cfg.Source)),
-            ("Modo da ASUS", mode ?? "—"),
-            ("Placa de vídeo dedicada", gpuOff ? "desligada (modo Eco)" : "ligada"),
-            ("Limite de carga", cfg.ChargeLimit is int l ? (cfg.ChargeFullOnce ? "100% uma vez" : $"{l}%") : "não definido"),
+            ("Modo da ASUS do perfil", mode ?? "—"),
+            ("Placa de vídeo dedicada", gpu),
+            ("Limite de carga", cfg.ChargeLimit is int l ? (cfg.ChargeFullOnce ? "100% uma vez" : $"{l}%")
+                                                       + (Battery.LimitProblem is null ? "" : " (não confirmado)") : "não definido"),
         };
         MonitorState.Children.Clear();
         foreach (var (label, value) in rows)

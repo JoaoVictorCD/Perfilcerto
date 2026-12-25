@@ -67,8 +67,7 @@ public partial class MainWindow
         OptClockTick(null, EventArgs.Empty);
         try
         {
-            var r = await _app.RunOptimization(fast, AppendOptLog, OnOptProgress, cpuOnly);
-            if (r is null)
+            if (await _app.RunOptimization(fast, AppendOptLog, OnOptProgress, cpuOnly) is not (OptimizeOutcome r, var switched))
             {
                 OptStatus.Text = "Não deu para começar: espere a troca de perfil ou o diagnóstico terminar.";
                 return;
@@ -83,7 +82,7 @@ public partial class MainWindow
                 "instavel-de-fabrica" => "A placa falhou sem nenhum ajuste. ",
                 _ => "",
             }) + r.Message + (!cpuOnly && r.CpuMessage != "" ? " " + r.CpuMessage : "") +
-                (r.ProfilesSaved && !cpuOnly ? " Perfil Equilibrado ativado." : "");
+                (switched is not null && ((r.ProfilesSaved && !cpuOnly) || switched.Warnings.Count > 0) ? " " + switched.DescribeActivation() : "");
             RefreshProfiles();
         }
         finally

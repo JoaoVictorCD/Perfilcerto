@@ -34,7 +34,7 @@ public partial class App
     private Task<OptimizeOutcome>? _optTask;
 
     /// <summary>Otimização da GPU numa thread própria (20 a 60 min). Os avisos chegam na thread da janela.</summary>
-    public async Task<OptimizeOutcome?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress,
+    public async Task<(OptimizeOutcome Outcome, SwitchResult? Switch)?> RunOptimization(bool fast, Action<string> onLog, Action<OptimizeProgress> onProgress,
                                                          bool cpuCurveOnly = false)
     {
         if (TestRunning || Profiles.Switching) return null;
@@ -60,10 +60,10 @@ public partial class App
         Log.Info($"Otimização: {result.Result}. {result.Message}");
         // Perfis novos: ativa o Equilibrado. Senão: volta o perfil de antes (o teste deixou a GPU no padrão e a ASUS no Turbo).
         string? apply = result.ProfilesSaved ? result.ApplyProfile : before;
-        if (apply is not null) await SwitchProfile(apply);
+        var switched = apply is null ? null : await SwitchProfile(apply);
         if (Window is null || !Window.IsVisible)
             Tray.Notify("Otimização terminada", result.Message);
-        return result;
+        return (result, switched);
     }
 
     public void CancelOptimization() => _optCts?.Cancel();

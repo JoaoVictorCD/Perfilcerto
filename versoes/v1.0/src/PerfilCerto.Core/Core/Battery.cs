@@ -39,6 +39,25 @@ public static class Battery
     /// <summary>Só os valores do fabricante: o mais próximo de 60, 80 ou 100.</summary>
     public static int Normalize(int pct) => pct > 90 ? 100 : pct >= 70 ? 80 : 60;
 
+    private static volatile string? _limitProblem;
+
+    /// <summary>Por que o limite escolhido não está valendo; null = a BIOS aceitou o último pedido (ou nada foi pedido).</summary>
+    public static string? LimitProblem => _limitProblem;
+
+    /// <summary>A linha sob o limite de carga. Só diz que o limite vale quando a BIOS o aceitou.</summary>
+    public static (string Text, bool Warning) DescribeLimit(bool supported, int? limit, bool fullOnce, string? problem)
+    {
+        if (!supported) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);
+        if (limit is not int l)
+            return ("Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).", false);
+        if (problem is not null)
+            return ($"{(fullOnce ? "A carga até 100%" : $"O limite de {l}%")} foi escolhido, mas pode não estar valendo. {problem} " +
+                    "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada; para tentar já, escolha outro limite e volte a este.", true);
+        return (fullOnce
+            ? $"Carregando até 100% uma vez. Volta para {l}% quando encher ou quando o notebook reiniciar."
+            : $"Limite de {l}% ({PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows.", false);
+    }
+
     /// <summary>Aplica o limite guardado (ou 100% durante uma "carga completa uma vez").
     /// Sem limite escolhido, não mexe em nada.</summary>
     public static bool Apply(AsusAcpi? asus, string reason)
@@ -51,9 +70,11 @@ public static class Battery
         try { ok = asus.Set(ChargeLimitDevice, value); }
         catch (Exception ex)
         {
+            _limitProblem = $"O pedido à BIOS falhou ({ex.Message}).";
             Log.Error("Limite de carga: falhou", ex);
             return false;
         }
+        _limitProblem = ok ? null : "A BIOS recusou o pedido.";
         Log.Info($"Limite de carga {value}% ({reason}){(ok ? "" : ": a BIOS recusou")}");
         return ok;
     }

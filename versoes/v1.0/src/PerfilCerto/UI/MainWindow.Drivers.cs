@@ -27,9 +27,9 @@ public partial class MainWindow
         DriversStatus.Text = LastDriverCheck.Load(Config.Load())?.Describe() ?? "Ainda não verificado.";
     }
 
-    private static void RememberDriverCheck(List<DriverItem> items)
+    private static void RememberDriverCheck(DriverCheck check)
     {
-        try { LastDriverCheck.From(items, DateTime.Now).Save(Config.Load()); }
+        try { LastDriverCheck.From(check.Items, DateTime.Now, check.Missing).Save(Config.Load()); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // A lista de agora aparece normalmente; só o resumo para a próxima abertura se perde.
@@ -44,19 +44,17 @@ public partial class MainWindow
         DriversStatus.Text = $"Consultando a NVIDIA e a página de suporte da ASUS para o {model}...";
         try
         {
-            _drivers = await DriverUpdates.CheckAsync();
-            RememberDriverCheck(_drivers);
+            var check = await DriverUpdates.CheckAsync();
+            _drivers = check.Items;
+            RememberDriverCheck(check);
             int news = _drivers.Count(d => d.Status == "nova");
             int hidden = _drivers.Count(d => !Shown(d));
             var plan = DriverInstaller.Plan(_drivers);
-            bool biosNew = _drivers.Any(d => d.IsBios && d.Status == "nova");
-            DriversStatus.Text = (prefix ?? "") +
-                (news == 0 ? "Tudo em dia. " : $"{news} {(news == 1 ? "atualização disponível" : "atualizações disponíveis")}" +
-                    (biosNew ? " (a da BIOS é feita à mão). " : ". ")) +
+            DriversStatus.Text = (prefix ?? "") + check.Headline() +
                 $"Modelo {model}, BIOS {bios}. Verificado às {DateTime.Now:HH:mm}." +
                 (hidden > 0 ? $" {hidden} itens da lista da ASUS não se aplicam aqui (peça de outra versão do modelo, app da " +
                               "Microsoft Store ou app opcional não instalado): \"Mostrar também\" lista e explica cada um." : "") +
-                Sources(_drivers);
+                check.Sources();
             Log.Info($"Drivers: {news} atualizações disponíveis de {_drivers.Count} itens ({string.Join(", ", _drivers.GroupBy(d => d.Source).Select(g => $"{g.Key} {g.Count()}"))})");
             BtnDriversAll.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
             BtnDriversUpdateAll.Visibility = plan.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -74,12 +72,6 @@ public partial class MainWindow
             BtnDrivers.IsEnabled = !_installingDrivers;
         }
     }
-
-    /// <summary>Diz de onde veio o driver da placa NVIDIA (ou que ficou o da ASUS).</summary>
-    private static string Sources(List<DriverItem> items) =>
-        items.Any(d => d.Source == "NVIDIA")
-            ? " Placa NVIDIA direto do site da NVIDIA; o resto, da ASUS."
-            : " O site da NVIDIA não respondeu; a placa NVIDIA ficou com a versão da ASUS.";
 
     private static string? StatusTip(string status) => status switch
     {

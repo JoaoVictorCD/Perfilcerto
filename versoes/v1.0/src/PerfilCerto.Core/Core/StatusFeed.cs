@@ -166,7 +166,7 @@ public static class StatusSnapshot
     public static JsonObject Build(string programVersion, Reading? r, string? profile, string source, string? switching,
                                    string? test, (int? Percent, bool Ac, bool Charging) power, int? chargeLimit)
     {
-        string gpuState = r is null ? "desconhecida" : r.GpuOff ? "desligada" : r.GpuTemp is null && r.GpuMhz is null ? "sem-leitura" : "ligada";
+        string gpuState = Reading.GpuState(r);
         return new JsonObject
         {
             ["v"] = Version,

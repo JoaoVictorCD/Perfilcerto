@@ -36,6 +36,13 @@ public static class MacShellSettings
 
     public static readonly string[] VideoExtensions = { ".mp4", ".m4v", ".mov", ".wmv" };
 
+    /// <summary>O vídeo escolhido. Não diz "tocando": quem sabe disso é a barra, que o pausa e o fecha sozinha.</summary>
+    public static string DescribeVideo(string video, bool exists, bool barRunning) =>
+        $"Escolhido: {Path.GetFileName(video)}" +
+        (!exists ? " (o arquivo não existe mais)."
+         : barRunning ? ". Ele pausa sozinho quando algo cobre a tela e, se a opção estiver ligada, na bateria."
+         : ". Só aparece com a barra do Mac aberta.");
+
     /// <summary>O vídeo configurado, ou null.</summary>
     public static string? Video(string? file = null)
     {

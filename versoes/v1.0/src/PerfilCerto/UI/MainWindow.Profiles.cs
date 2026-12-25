@@ -36,8 +36,7 @@ public partial class MainWindow
     public void OnSwitched(SwitchResult r)
     {
         _switching = null;
-        ShowStatus((r.Warnings.Count > 0 ? "" : "✓ ") + $"{ProfileNames.Display(r.Profile)} ativo · trocado em {r.Seconds:0.0} s."
-                   + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""), r.Warnings.Count > 0);
+        ShowStatus(r.Describe(), warning: !r.Applied || r.Warnings.Count > 0);
         RefreshProfiles();
     }
 

@@ -51,41 +51,45 @@ public static class VendorDrivers
                  .Select(d => new Gpu(d.Entry, d.Version, d.MatchId))
                  .DistinctBy(g => g.Name).ToList();
 
-    /// <summary>Busca o driver de cada placa NVIDIA. Se o site falhar, fica a versão da ASUS.</summary>
-    public static async Task<List<DriverItem>> CheckAsync(List<DriverUpdates.LocalDriver> inventory, CancellationToken ct)
+    /// <summary>
+    /// Busca o driver de cada placa NVIDIA. Se não vier, fica a versão da ASUS e Note diz por quê (null = veio).
+    /// </summary>
+    public static async Task<(List<DriverItem> Items, string? Note)> CheckAsync(List<DriverUpdates.LocalDriver> inventory, CancellationToken ct)
     {
-        var tasks = new List<Task<DriverItem?>>();
-        foreach (var gpu in Gpus(inventory, "10DE")) tasks.Add(Safe("NVIDIA", () => NvidiaAsync(gpu, ct)));
-        var found = await Task.WhenAll(tasks);
-        return found.Where(i => i is not null).Select(i => i!).ToList();
+        var gpus = Gpus(inventory, "10DE");
+        if (gpus.Count == 0) return (new List<DriverItem>(), "O Windows não listou uma placa NVIDIA neste notebook.");
+        var found = await Task.WhenAll(gpus.Select(gpu => Safe(() => NvidiaAsync(gpu, ct))));
+        return (found.Where(f => f.Item is not null).Select(f => f.Item!).ToList(),
+                found.Select(f => f.Note).FirstOrDefault(n => n is not null));
     }
 
-    private static async Task<DriverItem?> Safe(string vendor, Func<Task<DriverItem?>> check)
+    private static async Task<(DriverItem? Item, string? Note)> Safe(Func<Task<(DriverItem? Item, string? Note)>> check)
     {
         try { return await check(); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
                                      or System.Xml.XmlException or InvalidOperationException or FormatException)
         {
-            Log.Info($"Drivers: o site da {vendor} não respondeu ({ex.Message}); fica a versão da ASUS");
-            return null;
+            Log.Info($"Drivers: o site da NVIDIA falhou ({ex.Message}); fica a versão da ASUS");
+            return (null, ex is HttpRequestException or TaskCanceledException
+                ? "O site da NVIDIA não respondeu." : "A resposta do site da NVIDIA não deu para ler.");
         }
     }
 
     // -- NVIDIA ---------------------------------------------------------------------
-    private static async Task<DriverItem?> NvidiaAsync(Gpu gpu, CancellationToken ct)
+    private static async Task<(DriverItem? Item, string? Note)> NvidiaAsync(Gpu gpu, CancellationToken ct)
     {
         string xml = await Http.GetStringAsync(NvidiaProducts, ct);
         if (NvidiaProduct(xml, gpu.Name) is not (int series, int product))
         {
             Log.Info($"Drivers: a NVIDIA não lista \"{gpu.Name}\"; fica a versão da ASUS");
-            return null;
+            return (null, "O site da NVIDIA não lista esta placa.");
         }
         string json = await Http.GetStringAsync(NvidiaLookup(series, product), ct);
         var item = ParseNvidia(json, gpu.Name);
-        if (item is null) return null;
+        if (item is null) return (null, "O site da NVIDIA não informou um driver para esta placa.");
         item.Installed = NvidiaVersion(gpu.WindowsVersion);
         item.Status = Compare(item.Version, item.Installed);
-        return item;
+        return (item, null);
     }
 
     /// <summary>Série e produto da placa na lista da NVIDIA (o nome tem que bater exatamente).</summary>

@@ -92,7 +92,7 @@ public partial class MainWindow
             if (problem is not null) _app.Tray.Notify("Pontuação 3D", problem);
             KeepBenchEnd(_app.BenchRestore?.Text);
             if (folder is null && _benchResults.Count == 0)
-                BenchStatus.Text = problem ?? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
+                BenchStatus.Text = BenchRestore.WithoutResults(_app.BenchRestore);
             else
             {
                 _benchFolder = folder;

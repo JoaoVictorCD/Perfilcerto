@@ -5,9 +5,6 @@ using PerfilCerto.Hardware;
 
 namespace PerfilCerto.Core;
 
-/// <summary>Resultado de uma troca de perfil.</summary>
-public sealed record SwitchResult(string Profile, double Seconds, List<string> Warnings);
-
 /// <summary>
 /// Resolve e aplica os perfis, com as mesmas regras da versão Python:
 ///   - fonte "perfilcerto": os perfis medidos pela otimização;
@@ -62,13 +59,14 @@ public sealed class ProfileService
     public SwitchResult Apply(string name, bool allowEco = true)
     {
         var source = Config.Load().Source;
-        if (!TestedModel.CanApply(name, source)) return new SwitchResult(name, 0, new List<string> { TestedModel.BlockedText });
+        if (!TestedModel.CanApply(name, source)) return SwitchResult.NotApplied(name, TestedModel.BlockedText);
         if (!TestedModel.WritesAllowed) return ApplyFactoryOnly(name);
         lock (_switchGate)
         {
             Switching = true;
             var sw = Stopwatch.StartNew();
             var warnings = new List<string>();
+            bool applied = false;
             try
             {
                 var cfg = Config.Load();
@@ -76,10 +74,9 @@ public sealed class ProfileService
                 var prof = Resolve(name, cfg);
                 if (prof is null)
                 {
-                    warnings.Add(name == ProfileNames.Manual
+                    return SwitchResult.NotApplied(name, name == ProfileNames.Manual
                         ? "O perfil Manual ainda não foi configurado."
                         : "Ainda não há perfis. Rode a otimização (aba Otimizar) ou use os perfis de fábrica.");
-                    return new SwitchResult(name, 0, warnings);
                 }
                 var caps = Capabilities.Load();
                 bool wantEco = allowEco && name == ProfileNames.Economia && cfg.Source == Config.SourcePerfilCerto
@@ -128,11 +125,12 @@ public sealed class ProfileService
                 cfg = Config.Load();            // ApplyProfile pode ter gravado marcas
                 cfg.ActiveProfile = name;
                 cfg.Save();
+                applied = true;
             }
             catch (Exception ex)
             {
                 Log.Error($"Erro ao aplicar {name}", ex);
-                warnings.Add($"Erro ao aplicar o perfil: {ex.Message}");
+                warnings.Add($"Erro ao aplicar o perfil; parte dos ajustes pode ter mudado ({ex.Message}).");
             }
             finally
             {
@@ -140,7 +138,7 @@ public sealed class ProfileService
             }
             Log.Info($"Troca para {name}: {sw.Elapsed.TotalSeconds:0.00} s");
             foreach (var w in warnings) Log.Info($"  aviso: {w}");
-            return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings);
+            return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings, applied);
         }
     }
 
@@ -173,6 +171,7 @@ public sealed class ProfileService
             Switching = true;
             var sw = Stopwatch.StartNew();
             var warnings = new List<string>();
+            bool applied = false;
             try
             {
                 var cfg = Config.Load();
@@ -190,11 +189,12 @@ public sealed class ProfileService
                 cfg = Config.Load();
                 cfg.ActiveProfile = name;
                 cfg.Save();
+                applied = true;
             }
             catch (Exception ex)
             {
                 Log.Error($"Erro ao aplicar {name}", ex);
-                warnings.Add($"Erro ao aplicar o perfil: {ex.Message}");
+                warnings.Add($"Erro ao aplicar o perfil; parte dos ajustes pode ter mudado ({ex.Message}).");
             }
             finally
             {
@@ -202,7 +202,7 @@ public sealed class ProfileService
             }
             Log.Info($"Troca para {name}: {sw.Elapsed.TotalSeconds:0.00} s");
             foreach (var w in warnings) Log.Info($"  aviso: {w}");
-            return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings);
+            return new SwitchResult(name, Math.Round(sw.Elapsed.TotalSeconds, 1), warnings, applied);
         }
     }
 

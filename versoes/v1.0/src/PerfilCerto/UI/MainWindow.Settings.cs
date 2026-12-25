@@ -287,7 +287,7 @@ public partial class MainWindow
         string? video = MacShellSettings.Video();
         VideoWallState.Text = video is null
             ? "Desligado."
-            : $"Tocando: {System.IO.Path.GetFileName(video)}" + (System.IO.File.Exists(video) ? "" : " (o arquivo não existe mais)");
+            : MacShellSettings.DescribeVideo(video, System.IO.File.Exists(video), MacShellHost.IsRunning);
         BtnVideoWallOff.Visibility = video is null ? Visibility.Collapsed : Visibility.Visible;
         BtnVideoWall.IsEnabled = BtnVideoWallOff.IsEnabled = !_macShellBusy;
         if (message is not null) VideoWallStatus.Text = message;
@@ -353,7 +353,7 @@ public partial class MainWindow
                     Margin = new Thickness(0, WindowsTweakRows.Children.Count == 0 ? 0 : 10, 0, 4),
                 });
             }
-            bool applied, canUndo;
+            bool applied, canUndo, unread = false;
             try
             {
                 applied = WindowsTweaks.IsApplied(t);
@@ -361,7 +361,9 @@ public partial class MainWindow
             }
             catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
             {
+                Log.Error($"Ajuste do Windows sem leitura: {t.Title}", ex);
                 applied = canUndo = false;
+                unread = true;
             }
             var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -374,15 +376,16 @@ public partial class MainWindow
             text.Children.Add(new TextBlock { Text = t.What + (t.After is null ? "" : " " + t.After), TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Note") });
             var state = new TextBlock
             {
-                Text = applied ? "APLICADO" : "PADRÃO",
+                Text = unread ? "SEM LEITURA" : applied ? "APLICADO" : "PADRÃO",
                 FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 8, 0),
             };
-            state.SetResourceReference(TextBlock.ForegroundProperty, applied ? "Ok" : "Dim");
+            state.SetResourceReference(TextBlock.ForegroundProperty, unread ? "Warn" : applied ? "Ok" : "Dim");
             Grid.SetColumn(state, 1);
             row.Children.Add(text);
             row.Children.Add(state);
-            if (!applied || canUndo)
+            if (unread) state.ToolTip = "Não deu para ler este ajuste agora. O motivo está no perfilcerto.log; reabra a aba para tentar de novo.";
+            else if (!applied || canUndo)
             {
                 var button = new Button
                 {

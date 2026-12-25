@@ -126,7 +126,9 @@ public partial class App : Application
         batteryTimer.Tick += (_, _) =>
         {
             if (Battery.CheckFullOnce(_asus))
-                Tray.Notify("Bateria cheia", "A carga completa terminou; o limite de carga voltou.");
+                Tray.Notify("Bateria cheia", Battery.LimitProblem is string problem
+                    ? $"A carga completa terminou, mas o limite de carga pode não ter voltado. {problem}"
+                    : "A carga completa terminou; o limite de carga voltou.");
             Window?.RefreshBattery();
         };
         batteryTimer.Start();
@@ -206,6 +208,7 @@ public partial class App : Application
             try { await Task.Delay(TimeSpan.FromSeconds(2), pending.Token); }
             catch (OperationCanceledException) { return; }
             Battery.Apply(_asus, reason);
+            _ = Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));     // a BIOS pode ter recusado
             await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
             Profiles.ReapplyFans(reason);
         });
@@ -235,7 +238,7 @@ public partial class App : Application
                 ? "A otimização da GPU está rodando: o perfil não foi trocado. Espere terminar ou cancele na aba Otimizar."
                 : "A pontuação 3D está trocando os perfis: espere terminar ou cancele na aba Pontuação.";
             Tray.Notify("Teste em andamento", wait);
-            return Task.FromResult(new SwitchResult(name, 0, new System.Collections.Generic.List<string> { wait }));
+            return Task.FromResult(SwitchResult.NotApplied(name, wait));
         }
         return SwitchProfileCore(name);
     }

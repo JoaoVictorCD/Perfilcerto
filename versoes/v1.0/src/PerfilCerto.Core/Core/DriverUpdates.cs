@@ -89,7 +89,7 @@ public static class DriverUpdates
         $"&cpu={Uri.EscapeDataString(model)}&osid=52{(rog ? "&systemCode=rog" : "")}";
 
     /// <summary>Busca BIOS e drivers e compara com o que está instalado. Lento (rede + inventário).</summary>
-    public static async Task<List<DriverItem>> CheckAsync(CancellationToken ct = default)
+    public static async Task<DriverCheck> CheckAsync(CancellationToken ct = default)
     {
         var (model, bios) = Current();
         if (model == "") throw new InvalidOperationException("Não foi possível ler o modelo do notebook na BIOS.");
@@ -101,14 +101,17 @@ public static class DriverUpdates
         items.AddRange(await driversTask);
         if (items.Count == 0)
             throw new InvalidOperationException($"A ASUS não devolveu drivers para o modelo {model}.");
+        string? missing = DriverCheck.MissingFrom(items);
+        if (missing is not null) Log.Info($"Drivers: a ASUS não devolveu {missing}");
         var inventory = await Task.Run(BuildInventory, ct);
         foreach (var item in items) Resolve(item, bios, inventory);
         // A placa NVIDIA pelo site da NVIDIA; o mesmo driver da lista da ASUS sai dela.
-        var vendor = await VendorDrivers.CheckAsync(inventory, ct);
+        var (vendor, nvidiaNote) = await VendorDrivers.CheckAsync(inventory, ct);
         items.RemoveAll(i => VendorDrivers.CoveredBy(i, vendor));
         items.AddRange(vendor);
-        return items.OrderBy(i => i.Status switch { "nova" => 0, "em-dia" => 1, _ => 2 })
+        var ordered = items.OrderBy(i => i.Status switch { "nova" => 0, "em-dia" => 1, _ => 2 })
                     .ThenBy(i => i.IsBios ? 0 : 1).ThenBy(i => i.Category).ThenBy(i => i.Title).ToList();
+        return new DriverCheck(ordered, missing, nvidiaNote);
     }
 
     private static async Task<List<DriverItem>> FetchAsync(string url, bool bios, CancellationToken ct)

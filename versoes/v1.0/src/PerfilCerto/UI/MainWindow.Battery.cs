@@ -43,14 +43,8 @@ public partial class MainWindow
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
         BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
-        ShowCharge(_batteryProblem ?? (!supported
-            ? "Este notebook não tem o limite de carga da BIOS da ASUS."
-            : cfg.ChargeFullOnce
-                ? $"Carregando até 100% uma vez. Volta para {limit}% quando encher ou quando o notebook reiniciar."
-                : limit is int l
-                    ? $"Limite de {l}% ({Battery.PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows."
-                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram)."),
-            warning: _batteryProblem is not null);
+        var (text, warning) = Battery.DescribeLimit(supported, limit, cfg.ChargeFullOnce, Battery.LimitProblem);
+        ShowCharge(_batteryProblem ?? text, warning: _batteryProblem is not null || warning);
     }
 
     /// <summary>A linha sob o limite de carga: laranja quando algo não deu certo.</summary>
@@ -76,7 +70,7 @@ public partial class MainWindow
 
     private async Task ChangeCharge(Func<bool> change)
     {
-        try { _batteryProblem = await Task.Run(change) ? null : "A BIOS não aceitou o limite de carga."; }
+        try { _batteryProblem = await Task.Run(change) || Battery.LimitProblem is not null ? null : "A BIOS não aceitou o limite de carga."; }
         catch (System.IO.IOException ex)
         {
             Log.Error("Limite de carga não gravado", ex);

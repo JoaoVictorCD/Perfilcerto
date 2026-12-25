@@ -10,7 +10,14 @@ public sealed record Reading(
     int? CpuTemp, double? CpuUtil, int? CpuMhz, double? CpuW,
     int? GpuTemp, int? GpuUtil, int? GpuMhz, double? GpuW, bool GpuOff,
     int? FanCpuRpm, int? FanGpuRpm,
-    (int UsedMb, int TotalMb)? Ram, (int UsedMb, int TotalMb)? Vram);
+    (int UsedMb, int TotalMb)? Ram, (int UsedMb, int TotalMb)? Vram)
+{
+    public const string GpuUnknown = "desconhecida", GpuIsOff = "desligada", GpuNoReading = "sem-leitura", GpuIsOn = "ligada";
+
+    /// <summary>O estado da placa dedicada por esta leitura: "ligada" só quando ela respondeu.</summary>
+    public static string GpuState(Reading? r) =>
+        r is null ? GpuUnknown : r.GpuOff ? GpuIsOff : r.GpuTemp is null && r.GpuMhz is null ? GpuNoReading : GpuIsOn;
+}
 
 /// <summary>Lê os sensores sob demanda (a janela pede no ritmo de SensorPace, só
 /// enquanto está aberta, e o canal de estado a cada 2 s, se houver alguém ouvindo).</summary>
