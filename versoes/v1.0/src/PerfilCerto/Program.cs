@@ -44,6 +44,11 @@ public static class Program
     {
         var app = new App();
         app.InitializeComponent();
-        return app.Run();
+        int code = app.Run();
+        // Só aqui: com o aviso na tela, este processo já não segura a placa, os sensores nem a instância única
+        if (app.ExitMessage is string message)
+            System.Windows.Forms.MessageBox.Show(message, "PerfilCerto", System.Windows.Forms.MessageBoxButtons.OK,
+                                                 System.Windows.Forms.MessageBoxIcon.Warning);
+        return code;
     }
 }

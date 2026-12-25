@@ -74,17 +74,7 @@ public partial class App
                 exe = Updater.Install(file);
             }
             Log.Info($"Instalada a versão {info.Version}; reabrindo");
-            Window?.CloseForReal();
-            Tray.Dispose();
-            StopStatusFeed();                 // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
-            _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
-            _mutex?.Dispose();
-            _mutex = null;
-            Updater.StartNew(exe);
-            Sensors.Dispose();
-            _gpu?.Dispose();
-            _asus?.Dispose();
-            Shutdown();
+            await Reopen(exe, info.Version);
             return null;
         }
         catch (Exception ex)
@@ -97,5 +87,37 @@ public partial class App
         {
             Updating = false;
         }
+    }
+
+    /// <summary>O que dizer depois que este processo soltar tudo (Program mostra), ou null.</summary>
+    public string? ExitMessage { get; private set; }
+
+    /// <summary>Passa a vez para a versão nova. Daqui não há volta (o agente já é o da versão nova): este processo
+    /// sempre fecha, mesmo com erro. Antes, um erro aqui o deixava aberto sem janela, sem ícone e sem aviso.</summary>
+    private async Task Reopen(string exe, string version)
+    {
+        try
+        {
+            Window?.CloseForReal();
+            Tray.Dispose();
+            StopStatusFeed();                 // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
+            _mutex?.ReleaseMutex();           // a versão nova precisa da trava de instância única
+            _mutex?.Dispose();
+            _mutex = null;
+            await Updater.StartNewAsync(exe);
+        }
+        catch (Exception ex)                  // borda: qualquer erro vira aviso, e o programa fecha
+        {
+            Log.Error("A versão nova foi instalada, mas não abriu", ex);
+            ExitMessage = Updater.NotOpenedText(version, exe, ex);
+        }
+        try
+        {
+            Sensors.Dispose();
+            _gpu?.Dispose();
+            _asus?.Dispose();
+        }
+        catch (Exception ex) { Log.Error("Atualização: erro ao soltar os sensores", ex); }   // o Windows solta ao fechar
+        finally { Shutdown(); }
     }
 }

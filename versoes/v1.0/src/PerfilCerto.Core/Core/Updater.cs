@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -316,6 +317,35 @@ public static class Updater
         DeleteQuietly(exe + ".novo");           // download interrompido (o que está em andamento não deixa apagar)
     }
 
-    public static void StartNew(string exe) =>
-        Process.Start(new ProcessStartInfo(exe, "--atualizado") { UseShellExecute = true });
+    private const int CancelledByUser = 1223;       // ERROR_CANCELLED: a pessoa recusou num aviso do Windows
+
+    /// <summary>Abre a versão nova. Um .exe que acabou de chegar pode estar preso por um instante (o antivírus
+    /// lendo, por exemplo): tenta 3 vezes. Se não abrir, lança o erro do Windows.</summary>
+    public static async Task StartNewAsync(string exe, Action<string>? start = null, Func<TimeSpan, Task>? wait = null)
+    {
+        start ??= path => Process.Start(new ProcessStartInfo(path, "--atualizado") { UseShellExecute = true })?.Dispose();
+        wait ??= Task.Delay;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                start(exe);
+                return;
+            }
+            catch (Win32Exception ex) when (attempt < 3 && ex.NativeErrorCode != CancelledByUser)
+            {
+                Log.Info($"A versão nova não abriu ({WindowsReason(ex)}); tentando de novo ({attempt} de 3)");
+                await wait(TimeSpan.FromSeconds(attempt));
+            }
+        }
+    }
+
+    /// <summary>Só o texto do Windows: o do .NET vem com uma frase longa em inglês na frente.</summary>
+    private static string WindowsReason(Win32Exception ex) => $"{new Win32Exception(ex.NativeErrorCode).Message} (código {ex.NativeErrorCode})";
+
+    /// <summary>A versão nova já está no lugar, mas não abriu: o que dizer antes de este programa fechar.</summary>
+    public static string NotOpenedText(string version, string exe, Exception ex) =>
+        $"A versão {version} foi instalada, mas não abriu: {(ex is Win32Exception w ? WindowsReason(w) : ex.Message)}\n\n" +
+        $"Abra o PerfilCerto de novo pelo atalho de sempre ou por este arquivo:\n{exe}\n\n" +
+        $"Se ele não abrir, baixe a versão mais nova em https://github.com/{Repo}/releases. O erro ficou no perfilcerto.log.";
 }
