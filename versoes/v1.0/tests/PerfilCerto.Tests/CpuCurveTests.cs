@@ -90,4 +90,14 @@ public sealed class CpuCurveTests
         Assert.True(r.Mips > 0);
         Assert.True(r.MaxThread > 0 && r.Balance > 0 && r.Balance <= 1);
     }
+
+    /// <summary>Num PC ocupado, as threads podem demorar a começar mais que o tempo pedido (aconteceu no GitHub, com 0,3 s).</summary>
+    [Fact]
+    public void EveryCoreIsCheckedEvenIfTheTimeIsAlreadyOver()
+    {
+        var r = CpuLoad.Run(0, rounds: 1000, workers: 2);
+        Assert.True(r.Ok);
+        Assert.Equal(2, r.RoundsOk);
+        Assert.Equal(1, r.MinThread);
+    }
 }

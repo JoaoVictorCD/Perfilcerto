@@ -47,11 +47,12 @@ public static class CpuLoad
             ulong seed = 1000 + (ulong)i;
             ulong expected = Work(seed, rounds);
             long myOk = 0, myBad = 0;
-            while (sw.Elapsed.TotalSeconds < seconds && stop?.Invoke() != true)
+            do                                // pelo menos uma conta: sem nenhuma, "sem erros" não provaria nada
             {
                 if (Work(seed, rounds) == expected) myOk++;
                 else myBad++;
             }
+            while (sw.Elapsed.TotalSeconds < seconds && stop?.Invoke() != true);
             Interlocked.Add(ref ok, myOk);
             Interlocked.Add(ref bad, myBad);
             perThread[i] = myOk + myBad;
