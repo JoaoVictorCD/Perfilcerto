@@ -91,9 +91,9 @@ public partial class MainWindow
         if (copies.Length == 0) return "";
         double mb = copies.Sum(f => f.Length) / (1024.0 * 1024);
         string list = string.Join("\n", copies.Take(8).Select(f => f.Name)) + (copies.Length > 8 ? $"\ne mais {copies.Length - 8}" : "");
-        var answer = MessageBox.Show(this, $"O papel animado guardou cópias de vídeos que ocupam {mb:N0} MB:\n\n{list}\n\n" +
-            "Mandar essas cópias para a Lixeira? Se uma delas não couber na Lixeira, o Windows a apaga de vez. " +
-            "Os vídeos originais, na sua pasta, não são tocados.",
+        var answer = MessageBox.Show(this, $"A pasta papeis-animados do MacShell tem vídeos que ocupam {mb:N0} MB:\n\n{list}\n\n" +
+            "Mandar esses vídeos para a Lixeira? Se algum não couber nela, o Windows o apaga de vez. " +
+            "Vai tudo o que está nessa lista: se algum vídeo só existe nessa pasta, guarde uma cópia antes.",
             "PerfilCerto", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return "As cópias dos vídeos continuam na pasta do MacShell.";
         int left = await Task.Run(() => VideoCopies.Recycle());

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 
 namespace PerfilCerto.Core;
 
@@ -149,6 +148,7 @@ public static class MacShellSettings
             lines.Add($"# {label} (pelo PerfilCerto)");
             lines.Add($"{key}={value}");
         }
-        System.IO.File.WriteAllText(file, string.Join("\r\n", lines) + "\r\n", new UTF8Encoding(true));
+        // Inteiro ou nada: pela metade, a barra leria os padrões e abriria o que não está instalado
+        Files.WriteAtomic(file, "\uFEFF" + string.Join("\r\n", lines) + "\r\n", flush: true);
     }
 }

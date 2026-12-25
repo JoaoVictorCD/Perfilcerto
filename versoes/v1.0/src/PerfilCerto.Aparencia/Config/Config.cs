@@ -23,6 +23,8 @@ namespace MacShell
         public string PapelAnimado = "";            // vídeo em loop atrás dos ícones (vazio: desligado)
         public bool PapelAnimadoPausaNaBateria = true;
 
+        public bool TemOQueMostrar => Barra || Widgets || !string.IsNullOrWhiteSpace(PapelAnimado);
+
         public static string Arquivo { get { return Path.Combine(Programa.Pasta, "config.txt"); } }
 
         public static Config Carregar()

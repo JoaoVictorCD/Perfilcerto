@@ -25,9 +25,10 @@ public sealed class PlugSwitchTests : IDisposable
     /// <summary>O que o programa faz: decide, grava e troca.</summary>
     private string? Power(bool? onAc)
     {
-        var (to, problem) = PlugSwitch.Advance(onAc, File);
+        var (to, problem) = PlugSwitch.Advance(onAc, switching: false, File);
         Assert.Null(problem);
         if (to is not null) Choose(to);
+        if (to is not null && onAc == true) Assert.Null(PlugSwitch.Finish(File));
         return to;
     }
 
@@ -52,6 +53,27 @@ public sealed class PlugSwitchTests : IDisposable
         Assert.Null(Power(true));
         Assert.Equal(Fast, Config.Load(File).ActiveProfile);
         Assert.Null(Config.Load(File).PluggedProfile);
+    }
+
+    /// <summary>O cabo volta com a troca para o Economia em andamento (leva até 13 s): o perfil ativo ainda é o de antes.</summary>
+    [Fact]
+    public void ThePlugComingBackDuringTheSwitchDoesNotGetStuckInEconomy()
+    {
+        Choose(Fast, enabled: true);
+        Assert.Equal(Eco, PlugSwitch.Advance(false, switching: false, File).SwitchTo);
+        Assert.Null(PlugSwitch.Advance(true, switching: true, File).SwitchTo);     // ainda trocando
+        Choose(Eco);                                                              // terminou
+        Assert.Equal(Fast, Power(true));
+    }
+
+    [Fact]
+    public void AReturnThatFailedIsTriedAgain()
+    {
+        Choose(Fast, enabled: true);
+        Power(false);
+        Assert.Equal(Fast, PlugSwitch.Advance(true, switching: false, File).SwitchTo);     // e a troca não foi feita
+        Assert.Equal(Fast, Power(true));
+        Assert.Equal(Eco, Power(false));
     }
 
     [Fact]

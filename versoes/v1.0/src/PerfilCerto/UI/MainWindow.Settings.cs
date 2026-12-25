@@ -159,7 +159,7 @@ public partial class MainWindow
         BtnMacShell.Content = oldRunning ? "Passar para o PerfilCerto" : running ? "Reabrir" : "Abrir";
         BtnMacShell.Visibility = enabled || oldRunning ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShellOff.Content = "Voltar para o MacShell.exe";
-        BtnMacShellOff.Visibility = enabled && MacShellHost.OldInstalled ? Visibility.Visible : Visibility.Collapsed;
+        BtnMacShellOff.Visibility = MacShellHost.CanGoBackToOld(enabled) ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
         MacShellStatus.Text = message ?? "";
         ShowFeatures(enabled, oldRunning);
@@ -469,8 +469,7 @@ public partial class MainWindow
                 var cfg = Config.Load();
                 if (!cfg.MacShell) return MacShellHost.Enable(exe, cfg) ?? "Pronto: a barra agora roda pelo PerfilCerto.";
                 // Já ligado: reabrir (por exemplo, depois de mexer no config.txt ou se ela foi fechada)
-                if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
-                return MacShellHost.StartIfEnabled(exe, true) ?? "Barra reaberta.";
+                return MacShellHost.Restart(exe) ?? "Reaberto.";
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

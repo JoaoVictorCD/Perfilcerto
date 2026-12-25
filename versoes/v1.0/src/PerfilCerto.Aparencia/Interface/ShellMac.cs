@@ -35,6 +35,12 @@ namespace MacShell
         {
             meuPid = (uint)Process.GetCurrentProcess().Id;
             cfg = Config.Carregar();
+            if (!cfg.TemOQueMostrar)
+            {
+                Programa.Log("Nenhuma função instalada: nada a abrir");
+                Application.Current.Shutdown();
+                return;
+            }
             tema = Tema.Criar(cfg.Escuro);
             AplicarEstilos();
             MsgTaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");

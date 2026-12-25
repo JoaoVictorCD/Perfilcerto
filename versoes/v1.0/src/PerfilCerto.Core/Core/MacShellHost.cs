@@ -61,6 +61,9 @@ public static class MacShellHost
         }
     }
 
+    /// <summary>O MacShell.exe antigo existe e dá para voltar a ele: o PerfilCerto está no lugar dele, ou guardou o atalho.</summary>
+    public static bool CanGoBackToOld(bool enabled) => OldInstalled && !OldRunning && (enabled || File.Exists(SavedLink));
+
     public static bool OldInstalled => File.Exists(OldExe);
 
     /// <summary>Pede para fechar (ele devolve a barra do Windows) e espera até <paramref name="wait"/>.</summary>
@@ -80,6 +83,18 @@ public static class MacShellHost
         // Último recurso: a barra do PerfilCerto não respondeu ao pedido. O vigia dela devolve a barra do Windows.
         KillStuck();
         return WaitFree(TimeSpan.FromSeconds(4));
+    }
+
+    /// <summary>Fechar, gravar e abrir são uma coisa só: sem isto, uma abertura à espera traria de volta o que
+    /// acabou de ser desinstalado. Só em segundo plano, porque a espera chega a dezenas de segundos.</summary>
+    internal static readonly object Gate = new();
+    private static readonly TimeSpan OpenLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>O processo recém-aberto leva um instante para pegar a trava; antes disso, Stop acharia que não há nada.</summary>
+    private static void WaitOpen()
+    {
+        var clock = Stopwatch.StartNew();
+        while (!IsRunning && clock.Elapsed < OpenLimit) Thread.Sleep(100);
     }
 
     private static bool WaitFree(TimeSpan wait)
@@ -167,12 +182,20 @@ public static class MacShellHost
         if (!enabled || exe is null) return;
         new Thread(() =>
         {
-            if (!WaitFree(TimeSpan.FromSeconds(30)) && !Stop(TimeSpan.FromSeconds(8)))
+            bool free = WaitFree(TimeSpan.FromSeconds(30));
+            lock (Gate)
             {
-                Log.Info("Aparência: a barra anterior continua aberta; nada a fazer agora");
-                return;
+                // Pode ter sido desinstalada durante a espera
+                var now = Config.Load();
+                if (!now.Unread && !now.MacShell) return;
+                if (!free && !Stop(TimeSpan.FromSeconds(8)))
+                {
+                    Log.Info("Aparência: a barra anterior continua aberta; nada a fazer agora");
+                    return;
+                }
+                StartIfEnabled(exe, true);
+                WaitOpen();
             }
-            StartIfEnabled(exe, true);
         }) { IsBackground = true, Name = "aparencia-abrir" }.Start();
     }
 
@@ -196,8 +219,19 @@ public static class MacShellHost
     /// <summary>Fecha e abre de novo (para ler o config.txt), se estiver ligado pelo PerfilCerto.</summary>
     public static string? Restart(string exe)
     {
-        if (!Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
-        return StartIfEnabled(exe, true);
+        lock (Gate)
+        {
+            if (!Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
+            return Open(exe);
+        }
+    }
+
+    /// <summary>Abre e espera o processo assumir. Chamar com Gate.</summary>
+    internal static string? Open(string exe)
+    {
+        string? problem = StartIfEnabled(exe, true);
+        if (problem is null) WaitOpen();
+        return problem;
     }
 
     /// <summary>
@@ -205,6 +239,11 @@ public static class MacShellHost
     /// inicialização (para não abrirem os dois) e abre o do PerfilCerto. null = deu certo.
     /// </summary>
     public static string? Enable(string exe, Config cfg)
+    {
+        lock (Gate) return EnableCore(exe, cfg);
+    }
+
+    private static string? EnableCore(string exe, Config cfg)
     {
         if (OldRunning && !Stop(TimeSpan.FromSeconds(10)))
             return "O MacShell.exe não fechou. Feche pelo menu dele (Sair) e tente de novo.";
@@ -219,11 +258,16 @@ public static class MacShellHost
         cfg.MacShell = true;
         cfg.Save();
         Log.Info("Aparência: o MacShell passou a rodar pelo PerfilCerto");
-        return StartIfEnabled(exe, true);
+        return Open(exe);
     }
 
     /// <summary>Para de rodar pelo PerfilCerto e volta o MacShell.exe separado, se ele existir.</summary>
     public static string? Disable(Config cfg)
+    {
+        lock (Gate) return DisableCore(cfg);
+    }
+
+    private static string? DisableCore(Config cfg)
     {
         if (!Stop(TimeSpan.FromSeconds(10)))
             return "A barra não fechou a tempo. Tente de novo em alguns segundos.";
@@ -261,6 +305,7 @@ public static class MacShellHost
                              : "Instalado, mas fechado agora. Abre de novo ao clicar abaixo ou na próxima vez que o PerfilCerto abrir.";
         if (OldRunning)
             return "O MacShell.exe separado (compilado no PC) está rodando. Passar para o PerfilCerto fecha ele, guarda o atalho dele da inicialização e abre a mesma barra, com as mesmas configurações, pelo PerfilCerto.";
-        return "Nada instalado: nenhum processo do estilo Mac fica aberto.";
+        return IsRunning ? "Nada instalado, mas ainda há um processo do estilo Mac aberto. Se ele não fechar em alguns segundos, reinicie o Windows."
+                         : "Nada instalado: nenhum processo do estilo Mac fica aberto.";
     }
 }

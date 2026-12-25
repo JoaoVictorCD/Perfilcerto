@@ -47,6 +47,23 @@ public sealed class MacShellFeaturesTests : IDisposable
         Assert.Equal("64", MacShellSettings.Read(Settings)["tamanho_icone"]);
     }
 
+    [Theory]
+    [InlineData("barra=nao\r\nwidgets=nao\r\npapel_animado=\r\n", false)]      // o processo fecha sozinho
+    [InlineData("barra=nao\r\nwidgets=sim\r\n", true)]
+    [InlineData("barra=nao\r\nwidgets=nao\r\npapel_animado=C:\\v\\mar.mp4\r\n", true)]
+    [InlineData("tema=escuro\r\n", true)]
+    public void TheProcessOnlyStaysOpenWithSomethingInstalled(string content, bool expected)
+    {
+        string? before = global::MacShell.Programa.Pasta;
+        try
+        {
+            global::MacShell.Programa.Pasta = _dir;
+            File.WriteAllText(Settings, content);
+            Assert.Equal(expected, global::MacShell.Config.Carregar().TemOQueMostrar);
+        }
+        finally { global::MacShell.Programa.Pasta = before; }
+    }
+
     [Fact]
     public void AnimatedWallpaperNeedsAVideo() =>
         Assert.Throws<ArgumentException>(() => MacShellFeatures.Mark(Video, running: true, file: Settings));

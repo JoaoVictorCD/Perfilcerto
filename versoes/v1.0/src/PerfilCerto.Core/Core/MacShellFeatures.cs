@@ -33,16 +33,27 @@ public static class MacShellFeatures
     /// <param name="video">O vídeo a usar, para o papel de parede animado.</param>
     public static string? Install(string exe, string key, string? video = null)
     {
+        lock (MacShellHost.Gate) return InstallCore(exe, key, video);
+    }
+
+    private static string? InstallCore(string exe, string key, string? video)
+    {
         var cfg = Config.Load();
         cfg.EnsureRead();
         if (!cfg.MacShell && MacShellHost.OldRunning)
             return "O MacShell.exe separado está aberto. Use antes o botão Passar para o PerfilCerto.";
         Mark(key, cfg.MacShell, video);
-        return cfg.MacShell ? MacShellHost.Restart(exe) : MacShellHost.Enable(exe, cfg);
+        string? problem = cfg.MacShell ? MacShellHost.Restart(exe) : MacShellHost.Enable(exe, cfg);
+        return problem is null ? null : $"A escolha ficou gravada, mas ainda não vale. {problem}";
     }
 
     /// <summary>Fecha, tira a função e reabre com as que sobraram; sem nenhuma, nada mais roda. null = deu certo.</summary>
     public static string? Uninstall(string exe, string key)
+    {
+        lock (MacShellHost.Gate) return UninstallCore(exe, key);
+    }
+
+    private static string? UninstallCore(string exe, string key)
     {
         var cfg = Config.Load();
         cfg.EnsureRead();
@@ -55,19 +66,19 @@ public static class MacShellFeatures
         if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo; nada mudou. Tente de novo.";
         try
         {
+            Clear(key);
             if (last)
             {
                 cfg.MacShell = false;
                 cfg.Save();
             }
-            Clear(key);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MacShellHost.StartIfEnabled(exe, Config.Load().MacShell);      // o que estava aberto volta
+            MacShellHost.Open(exe);      // o que ainda estiver instalado volta; sem nada, o processo fecha sozinho
             throw;
         }
-        return last ? null : MacShellHost.StartIfEnabled(exe, true);
+        return last ? null : MacShellHost.Open(exe);
     }
 
     /// <summary>Marca no config.txt. Vindo de nada instalado, desmarca as outras: o arquivo pode ser de antes.</summary>

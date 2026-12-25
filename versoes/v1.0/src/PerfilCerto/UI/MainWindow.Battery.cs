@@ -73,6 +73,7 @@ public partial class MainWindow
             ?? (!allowed ? TestedModel.BlockedText
                 : !ready ? ProfileService.WhyMissing(ProfileNames.Economia, cfg)
                 : !cfg.EconomyOnBattery ? "Desligado: o perfil só muda quando você troca."
+                : cfg.PluggedProfile == ProfileNames.Economia ? "Ligado. O Economia já estava ativo, então nada muda ao voltar para a tomada."
                 : cfg.PluggedProfile is string back ? $"Ligado. Na tomada, o Economia volta para o {ProfileNames.Display(back)}."
                 : "Ligado. Vale na próxima vez que o notebook sair da tomada.");
         PlugStatus.SetResourceReference(TextBlock.ForegroundProperty, _plugProblem is null ? "Dim" : "Warn");

@@ -32,22 +32,27 @@ public partial class App
         Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
     }
 
+    private bool SwitchingNow => _switchingTo is not null || Profiles.Switching;
+
     /// <summary>
     /// Economia ao sair da tomada e o perfil de antes na volta, se a opção estiver ligada. Chamado na thread da
-    /// janela. Durante um teste não faz nada: a conferência de cada minuto troca depois que ele terminar.
+    /// janela. Durante um teste ou outra troca não faz nada: a conferência de cada minuto troca depois que terminar.
     /// </summary>
     /// <param name="quiet">Sem aviso na tela se a configuração não gravar (só o log).</param>
     /// <returns>true = trocou de perfil.</returns>
     private async Task<bool> FollowPlug(string reason, bool quiet = false)
     {
-        if (TestRunning) return false;
+        if (TestRunning || SwitchingNow) return false;
         bool? onAc = Battery.OnAc();
-        var (switchTo, problem) = await Task.Run(() => { lock (_plugGate) return PlugSwitch.Advance(onAc); });
+        var (switchTo, problem) = await Task.Run(() => { lock (_plugGate) return PlugSwitch.Advance(onAc, SwitchingNow); });
         if (problem is not null && !quiet) Tray.Notify("O perfil não foi trocado", problem);
-        if (switchTo is null) return false;
+        if (switchTo is null || SwitchingNow || TestRunning) return false;      // uma escolha feita neste instante vale mais
         string why = onAc == true ? "De volta à tomada" : "Fora da tomada";
         Log.Info($"{why}: trocando para {switchTo} ({reason})");
         var r = await SwitchProfile(switchTo);
+        // Na volta, esquece o perfil guardado. Não trocou por causa de um teste: guarda, e a conferência de cada
+        // minuto tenta de novo; por outro motivo, o aviso já apareceu, e insistir só o repetiria.
+        if (onAc == true && (r.Applied || !TestRunning)) await Task.Run(() => PlugSwitch.Finish());
         if (r.Applied && r.Warnings.Count == 0)        // com aviso, o próprio aviso aparece
             Tray.Notify($"{ProfileNames.Display(switchTo)} ativo", $"{why}: o perfil foi trocado sozinho. Dá para mudar isso na aba Bateria.");
         return r.Applied;
