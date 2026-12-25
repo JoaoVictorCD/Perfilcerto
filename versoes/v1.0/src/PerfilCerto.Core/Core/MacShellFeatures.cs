@@ -42,7 +42,12 @@ public static class MacShellFeatures
         cfg.EnsureRead();
         if (!cfg.MacShell && MacShellHost.OldRunning)
             return "O MacShell.exe separado está aberto. Use antes o botão Passar para o PerfilCerto.";
-        Mark(key, cfg.MacShell, video);
+        try { Mark(key, cfg.MacShell, video); }
+        catch (Exception ex) when (cfg.MacShell && ex is (IOException or UnauthorizedAccessException))
+        {
+            MacShellHost.Open(exe);      // copiar o vídeo pode ter fechado a barra: ela volta como estava
+            throw;
+        }
         string? problem = cfg.MacShell ? MacShellHost.Restart(exe) : MacShellHost.Enable(exe, cfg);
         return problem is null ? null : $"A escolha ficou gravada, mas ainda não vale. {problem}";
     }

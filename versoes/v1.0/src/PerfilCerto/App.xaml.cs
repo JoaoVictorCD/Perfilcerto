@@ -231,8 +231,9 @@ public partial class App : Application
         return Task.Run(() =>
         {
             PublishStatus();
-            var r = Profiles.Apply(name);
-            _switchingTo = null;
+            SwitchResult r;
+            try { r = Profiles.Apply(name); }
+            finally { _switchingTo = null; }       // preso, a troca ao sair da tomada pararia sem aviso
             PublishStatus();
             Dispatcher.BeginInvoke(new Action(() =>
             {
