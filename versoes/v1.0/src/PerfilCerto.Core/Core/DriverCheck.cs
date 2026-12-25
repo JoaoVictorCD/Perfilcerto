@@ -8,9 +8,11 @@ namespace PerfilCerto.Core;
 /// <param name="NvidiaNote">Por que a placa NVIDIA não veio do site da NVIDIA; null = veio.</param>
 public sealed record DriverCheck(List<DriverItem> Items, string? Missing, string? NvidiaNote)
 {
+    private const string DriverList = "a lista de drivers";
+
     /// <summary>Chamado com a lista só da ASUS, antes de a placa NVIDIA trocar de fonte.</summary>
     public static string? MissingFrom(IReadOnlyCollection<DriverItem> asus) =>
-        !asus.Any(i => !i.IsBios) ? "a lista de drivers" : !asus.Any(i => i.IsBios) ? "a BIOS" : null;
+        !asus.Any(i => !i.IsBios) ? DriverList : !asus.Any(i => i.IsBios) ? "a BIOS" : null;
 
     /// <summary>"Tudo em dia" só quando as duas listas vieram.</summary>
     public string Headline()
@@ -25,5 +27,5 @@ public sealed record DriverCheck(List<DriverItem> Items, string? Missing, string
     /// <summary>De onde veio o driver da placa NVIDIA.</summary>
     public string Sources() => NvidiaNote is null
         ? " Placa NVIDIA direto do site da NVIDIA; o resto, da ASUS."
-        : $" {NvidiaNote} Vale a lista da ASUS.";
+        : $" {NvidiaNote}" + (Missing == DriverList ? "" : " Vale a lista da ASUS.");
 }

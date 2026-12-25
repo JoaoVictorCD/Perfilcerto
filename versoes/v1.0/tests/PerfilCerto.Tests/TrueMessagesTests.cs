@@ -47,6 +47,17 @@ public sealed class TrueMessagesTests : IDisposable
         string text = new DriverCheck(new(), null, "O site da NVIDIA não lista esta placa.").Sources();
         Assert.Contains("não lista esta placa", text);
         Assert.DoesNotContain("não respondeu", text);
+        Assert.Contains("Vale a lista da ASUS", text);
+        var nothing = new DriverCheck(new() { Item(true) }, DriverCheck.MissingFrom(new[] { Item(true) }), "O site da NVIDIA não respondeu.");
+        Assert.DoesNotContain("Vale a lista da ASUS", nothing.Sources());
+    }
+
+    [Fact]
+    public void FullChargeOnceDoesNotAdviseWhatWouldCancelIt()
+    {
+        string text = Battery.DescribeLimit(true, 80, true, "A BIOS recusou o pedido.").Text;
+        Assert.StartsWith("A carga até 100% foi pedida, mas", text);
+        Assert.DoesNotContain("escolha outro limite", text);
     }
 
     [Theory]
@@ -55,7 +66,8 @@ public sealed class TrueMessagesTests : IDisposable
     [InlineData(true, 80, false, "A BIOS recusou o pedido.", "pode não estar valendo", true)]
     [InlineData(true, 80, true, "A BIOS recusou o pedido.", "pode não estar valendo", true)]
     [InlineData(true, null, false, null, "Nenhum limite", false)]
-    [InlineData(false, 80, false, "x", "não tem o limite", false)]
+    [InlineData(false, 80, false, null, "não tem o limite", false)]
+    [InlineData(false, 80, false, "Sem acesso à BIOS.", "pode não estar valendo. Sem acesso", true)]
     public void TheChargeLimitOnlyCountsWhenTheBiosTookIt(bool supported, int? limit, bool once, string? problem, string expected, bool warning)
     {
         var (text, warn) = Battery.DescribeLimit(supported, limit, once, problem);

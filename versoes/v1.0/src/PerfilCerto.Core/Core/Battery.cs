@@ -47,12 +47,13 @@ public static class Battery
     /// <summary>A linha sob o limite de carga. Só diz que o limite vale quando a BIOS o aceitou.</summary>
     public static (string Text, bool Warning) DescribeLimit(bool supported, int? limit, bool fullOnce, string? problem)
     {
+        if (problem is not null && limit is int chosen)          // antes do "não tem": sem acesso à BIOS não dá para saber
+            return ((fullOnce ? "A carga até 100% foi pedida" : $"O limite de {chosen}% foi escolhido") + $", mas pode não estar valendo. {problem} " +
+                    "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada" +
+                    (fullOnce ? "." : "; para tentar já, escolha outro limite e volte a este."), true);
         if (!supported) return ("Este notebook não tem o limite de carga da BIOS da ASUS.", false);
         if (limit is not int l)
             return ("Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).", false);
-        if (problem is not null)
-            return ($"{(fullOnce ? "A carga até 100%" : $"O limite de {l}%")} foi escolhido, mas pode não estar valendo. {problem} " +
-                    "O PerfilCerto tenta de novo ao acordar e ao ligar ou tirar da tomada; para tentar já, escolha outro limite e volte a este.", true);
         return (fullOnce
             ? $"Carregando até 100% uma vez. Volta para {l}% quando encher ou quando o notebook reiniciar."
             : $"Limite de {l}% ({PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows.", false);
@@ -62,9 +63,15 @@ public static class Battery
     /// Sem limite escolhido, não mexe em nada.</summary>
     public static bool Apply(AsusAcpi? asus, string reason)
     {
-        if (asus is null || !TestedModel.AsusBasicsAllowed) return false;
+        if (!TestedModel.AsusBasicsAllowed) return false;
         var cfg = Config.Load();
         if (cfg.ChargeLimit is not int limit) return false;
+        if (asus is null)
+        {
+            _limitProblem = "O PerfilCerto está sem acesso à BIOS da ASUS.";
+            Log.Info($"Limite de carga ({reason}): sem acesso à BIOS da ASUS, nada foi pedido");
+            return false;
+        }
         int value = cfg.ChargeFullOnce ? 100 : Normalize(limit);
         bool ok;
         try { ok = asus.Set(ChargeLimitDevice, value); }

@@ -123,9 +123,9 @@ public sealed class ProfileService
                         warnings.AddRange(ApplyProfile(prof, Gpu.Get(), caps, cfg));
                 }
                 cfg = Config.Load();            // ApplyProfile pode ter gravado marcas
+                applied = true;                 // daqui em diante só falta gravar a escolha
                 cfg.ActiveProfile = name;
-                cfg.Save();
-                applied = true;
+                if (cfg.TrySave() is string problem) warnings.Add(SwitchResult.NotSaved(problem));
             }
             catch (Exception ex)
             {
@@ -187,9 +187,9 @@ public sealed class ProfileService
                     catch (Exception ex) { warnings.Add($"Não foi possível trocar o modo da ASUS ({ex.Message})."); }
                 }
                 cfg = Config.Load();
+                applied = true;                 // daqui em diante só falta gravar a escolha
                 cfg.ActiveProfile = name;
-                cfg.Save();
-                applied = true;
+                if (cfg.TrySave() is string problem) warnings.Add(SwitchResult.NotSaved(problem));
             }
             catch (Exception ex)
             {
