@@ -76,7 +76,7 @@ public static class Wallpaper
     /// <summary>Volta o papel de parede e a imagem da tela de bloqueio de antes do MacShell. null = os dois voltaram.</summary>
     public static async Task<string?> RestoreAsync()
     {
-        string? problem = RestoreDesktop();
+        string? problem = await Task.Run(RestoreDesktop);     // a imagem pode estar numa pasta de rede fora do ar
         bool? lockBack = null;
         if (OriginalLockImage(MacShellHost.DataFolder) is { } lockImage)
         {
@@ -108,7 +108,7 @@ public static class Wallpaper
         if (lost.Contains(WindowsTweaks.WallpaperValues[0].Name)) return Kept + "o de antes está ilegível no backup.json." + Choose;
         if (ImageBefore(backup) is not { } before) return Kept + "a imagem de antes já tinha voltado.";
         if (before != "" && !File.Exists(Environment.ExpandEnvironmentVariables(before)))
-            return Kept + $"a imagem de antes não está mais em {before}." + Choose;
+            return Kept + $"a imagem de antes não foi encontrada em {before}." + Choose;
         WindowsTweaks.Restore(WindowsTweaks.WallpaperValues);
         if (!SystemParametersInfo(SetDeskWallpaper, 0, before, UpdateIniAndBroadcast))
         {
