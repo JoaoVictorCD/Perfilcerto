@@ -334,7 +334,22 @@ namespace MacShell
         }
 
         // Um programa maximizado na tela dos widgets: ninguém os vê, então não vale medir nem redesenhar
-        public bool Cobertos => Janelas.AtrasDeMaximizada(hwnd);
+        bool Cobertos => Janelas.AtrasDeMaximizada(hwnd);
+        bool parado;
+
+        public void AoRelogio(bool telaCheia)
+        {
+            if (telaCheia || Cobertos) { parado = true; return; }
+            if (parado)
+            {
+                // O Windows calcula a média desde a última coleta: esta só marca o ponto de partida, senão a
+                // média da pausa inteira apareceria como o valor de agora
+                parado = false;
+                sensores.Ler(true);
+                return;
+            }
+            Atualizar();
+        }
 
         public void Atualizar()
         {

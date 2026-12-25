@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -109,12 +110,18 @@ public class AnimatedWallpaperTests
             program.WindowState = WindowState.Maximized;
             Assert.Equal(MonitorFromWindow(behind, 2), MonitorFromWindow(front, 2));
             Assert.True(Janelas.AtrasDeMaximizada(behind));
-            program.WindowState = WindowState.Normal;
-            // Sem a janela do teste, vale o que mais houver maximizado neste PC
-            Assert.Equal(Janelas.MonitoresCobertos().Contains(MonitorFromWindow(behind, 2)), Janelas.AtrasDeMaximizada(behind));
         }
         finally { program.Close(); widgets.Close(); }
     });
+
+    [Fact]
+    public void WidgetsKeepRunningWhenOnlyTheOtherScreenIsCovered()
+    {
+        IntPtr left = 1, right = 2;
+        Assert.False(Janelas.AtrasDeMaximizada(left, new HashSet<IntPtr> { right }));
+        Assert.False(Janelas.AtrasDeMaximizada(left, new HashSet<IntPtr>()));
+        Assert.True(Janelas.AtrasDeMaximizada(left, new HashSet<IntPtr> { left, right }));
+    }
 
     [Fact]
     public void ScreenLockAndDisplayOffAreReportedOnceEach() => OnStaThread(() =>

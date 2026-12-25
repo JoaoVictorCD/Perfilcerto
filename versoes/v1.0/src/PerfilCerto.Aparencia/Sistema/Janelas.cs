@@ -89,7 +89,9 @@ namespace MacShell
 
         // Há uma janela maximizada no mesmo monitor desta, que fica no fundo. Na outra tela não conta.
         public static bool AtrasDeMaximizada(IntPtr doFundo) =>
-            MonitoresCobertos().Contains(Native.MonitorFromWindow(doFundo, 2));   // MONITOR_DEFAULTTONEAREST
+            AtrasDeMaximizada(Native.MonitorFromWindow(doFundo, 2), MonitoresCobertos());   // MONITOR_DEFAULTTONEAREST
+
+        internal static bool AtrasDeMaximizada(IntPtr monitor, HashSet<IntPtr> cobertos) => cobertos.Contains(monitor);
 
         // Ninguém vê a área de trabalho: cada monitor tem uma janela maximizada, ou o programa da frente em
         // tela cheia. Tela cheia que não está na frente não conta: o vídeo só deixa de fechar.

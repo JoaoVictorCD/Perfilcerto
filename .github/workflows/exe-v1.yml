@@ -29,10 +29,11 @@ jobs:
       - name: Testes
         run: dotnet test tests/PerfilCerto.Tests -c Release
       - name: Publicar (um .exe só, com o .NET embutido)
+        # Sem EnableCompressionInSingleFile: comprimido, cada processo descompacta o .NET na própria memória
         run: >
           dotnet publish src/PerfilCerto -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -o publish
+          -o publish
       - name: Ler a versão e preparar os arquivos
         id: versao
         shell: pwsh

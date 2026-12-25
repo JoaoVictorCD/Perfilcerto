@@ -165,7 +165,7 @@ instância única, para não brigarem pelo hardware).
   e também depois de 3 min com todas as telas cobertas (volta quando uma aparece)
   (jogos: os que o Windows reconhece e os das pastas da Steam, Epic e Ubisoft, onde qualquer programa conta: `Sistema/Jogos.cs`); fica parado com a tela bloqueada
   ou apagada, tela cheia, janela maximizada (só na tela dela), perfil Economia, testes do PerfilCerto e, se escolhido, na bateria.
-  Os widgets de desempenho também param com um programa maximizado na tela deles e voltam em até 2 s.
+  Os widgets de desempenho também param com um programa maximizado na tela deles e voltam em até 4 s.
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
   (imagem: área de trabalho e tela de bloqueio; vídeo: papel animado).
@@ -191,6 +191,8 @@ arquivo `PerfilCerto-v1.exe`. É um arquivo só, com o .NET embutido: não
 precisa instalar nada. Na primeira abertura ele instala o agente, e o Windows
 pede a confirmação de administrador uma vez. Antes de abrir,
 **saia da versão Python** pelo menu do ícone dela.
+Ele não é comprimido (cerca de 200 MB em vez de 83): comprimido, cada processo descompacta o .NET na
+própria memória. Medido em 24/12/2026 só com a janela, dados de teste: 117 MB de memória privada em vez de 181.
 
 ## Organização do código
 

@@ -102,7 +102,7 @@ namespace MacShell
             });
             CriarTimer(2000, () => { foreach (var b in barras) if (b.Monitor != monitorCheio) b.AtualizarRelogio(); });
             CriarTimer(1500, AtualizarDocks);
-            if (widgets != null) CriarTimer(2000, () => { if (!emTelaCheia && !widgets.Cobertos) widgets.Atualizar(); });
+            if (widgets != null) CriarTimer(2000, () => widgets.AoRelogio(emTelaCheia));
             CriarTimer(5000, () => { if (!emTelaCheia) AtualizarBandejaAgora(); });
 
             AtualizarAppAtivo(Native.GetForegroundWindow());
