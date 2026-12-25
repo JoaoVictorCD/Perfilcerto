@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -19,12 +20,7 @@ public sealed record UpdateInfo(string Version, string Tag, long ExeAssetId, lon
 /// <summary>
 /// Atualização automática pela página de Releases do GitHub.
 ///
-/// Enquanto o repositório for privado, o GitHub só mostra as Releases para quem
-/// tem acesso. Por isso o PerfilCerto usa uma chave de leitura (token) que o
-/// próprio usuário cria e cola na aba Sobre. A chave fica só neste PC,
-/// criptografada pelo Windows (DPAPI, presa à conta do usuário), e nunca vai
-/// dentro do .exe. Se o repositório virar público, a chave deixa de ser
-/// necessária e nada mais muda.
+/// O repositório é público: não precisa de conta nem de chave.
 ///
 /// Segurança do download: só por HTTPS, do próprio GitHub, e o .exe só é
 /// instalado se o SHA-256 bater com o publicado na mesma versão. Nada é baixado
@@ -35,43 +31,12 @@ public static class Updater
     public const string Repo = "JoaoVictorCD/Perfilcerto";
     public const string ExeAsset = "PerfilCerto-v1.exe";
     public const string TagPrefix = "v1.";
-    private static string TokenFile => Path.Combine(Paths.DataDir, "github-chave.bin");
-
-    // -- chave de leitura ------------------------------------------------------------
-    public static bool HasToken => File.Exists(TokenFile);
-
-    public static void SaveToken(string token)
-    {
-        token = token.Trim();
-        if (token.Length == 0) { DeleteToken(); return; }
-        byte[] data = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(TokenFile, data);
-    }
-
-    public static void DeleteToken()
-    {
-        if (File.Exists(TokenFile)) File.Delete(TokenFile);
-    }
-
-    private static string? LoadToken()
-    {
-        try
-        {
-            return File.Exists(TokenFile)
-                ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(TokenFile), null, DataProtectionScope.CurrentUser))
-                : null;
-        }
-        catch (CryptographicException) { return null; }   // chave de outra conta do Windows
-    }
 
     private static HttpClient Client()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         c.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PerfilCerto", "1.0"));
         c.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
-        string? token = LoadToken();
-        if (token is not null)
-            c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return c;
     }
 
@@ -111,13 +76,7 @@ public static class Updater
         using var c = Client();
         c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var resp = await c.GetAsync($"https://api.github.com/repos/{Repo}/releases?per_page=30", ct);
-        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-            throw new HttpRequestException(HasToken
-                ? "O GitHub não aceitou a chave (vencida, apagada ou sem acesso ao repositório)."
-                : "O repositório é privado: cole uma chave de leitura do GitHub para receber atualizações.");
-        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            throw new HttpRequestException("A chave do GitHub é inválida ou venceu. Crie outra e cole de novo.");
-        resp.EnsureSuccessStatusCode();
+        EnsureOk(resp);
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
         UpdateInfo? best = null;
         foreach (var rel in doc.RootElement.EnumerateArray())
@@ -160,13 +119,29 @@ public static class Updater
         _ => ex.Message,
     };
 
+    /// <summary>Uma recusa do GitHub em palavras, ou null se ela não tem explicação própria.</summary>
+    public static string? Refusal(HttpStatusCode code) => code switch
+    {
+        // Sem conta, o GitHub aceita 60 consultas por hora de cada internet
+        HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests =>
+            "O GitHub recusou a consulta, provavelmente por excesso de consultas desta internet. Tente de novo em uma hora.",
+        HttpStatusCode.NotFound => $"O GitHub não encontrou as versões do PerfilCerto. Confira em https://github.com/{Repo}/releases.",
+        _ => null,
+    };
+
+    /// <summary>O código vai junto no erro: sem ele, a recusa pareceria falha de rede e o download seria repetido.</summary>
+    private static void EnsureOk(HttpResponseMessage resp)
+    {
+        if (Refusal(resp.StatusCode) is string text) throw new HttpRequestException(text, null, resp.StatusCode);
+        resp.EnsureSuccessStatusCode();
+    }
+
     private static async Task DownloadAsset(HttpClient c, long id, Stream to, IProgress<double>? progress, long total, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/assets/{id}");
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
-        // O GitHub redireciona para o armazenamento dele; o HttpClient não repassa a chave no redirecionamento.
         using var resp = await c.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-        resp.EnsureSuccessStatusCode();
+        EnsureOk(resp);
         await using var s = await resp.Content.ReadAsStreamAsync(ct);
         await CopyAsync(s, to, n => { if (total > 0) progress?.Report((double)n / total); }, StallLimit, ct);
     }

@@ -602,21 +602,6 @@
                                         <Button x:Name="BtnUpdate" Style="{StaticResource BtnPrimary}" Visibility="Collapsed" Margin="0,0,10,0" Click="Update_Click" />
                                         <Button x:Name="BtnCheck" Style="{StaticResource Btn}" Content="Verificar agora" Click="Check_Click" />
                                     </StackPanel>
-                                    <TextBlock Style="{StaticResource Label}" Text="Chave de leitura do GitHub (o repositório é privado)" Margin="0,16,0,4" />
-                                    <TextBlock x:Name="TokenState" Style="{StaticResource Note}" />
-                                    <StackPanel x:Name="TokenSaved" Orientation="Horizontal" Margin="0,8,0,0">
-                                        <Button Style="{StaticResource Btn}" Content="Trocar a chave" Click="ChangeToken_Click" />
-                                        <Button Style="{StaticResource Btn}" Content="Apagar" Margin="10,0,0,0" Click="DeleteToken_Click" />
-                                    </StackPanel>
-                                    <StackPanel x:Name="TokenEdit" Orientation="Horizontal" Margin="0,8,0,0">
-                                        <PasswordBox x:Name="TokenBox" Width="380" Background="{DynamicResource Panel2}" Foreground="{DynamicResource Text}"
-                                                     BorderBrush="{DynamicResource Line2}" Padding="6,5" FontFamily="{DynamicResource Mono}" />
-                                        <Button Style="{StaticResource Btn}" Content="Salvar chave" Margin="10,0,0,0" Click="SaveToken_Click" />
-                                    </StackPanel>
-                                    <ToggleButton x:Name="HowToken" Style="{StaticResource HowToggle}" Content="Como criar a chave" Margin="0,4,0,0" />
-                                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
-                                               Visibility="{Binding IsChecked, ElementName=HowToken, Converter={StaticResource BoolToVis}}"
-                                               Text="No GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Em Repository access, escolha só o Perfilcerto; em Permissions > Contents, Read-only. A chave fica só neste PC, criptografada pelo Windows, e nunca vai dentro do programa. Se o repositório virar público, ela não é mais necessária." />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
