@@ -106,16 +106,22 @@ public partial class MainWindow
                 cfg.EnsureRead();                     // sem o "antes" guardado, não haveria como voltar
                 if (disable)
                 {
-                    var active = AsusServices.Read().Where(s => s.Active).ToList();
+                    var start = AsusServices.Read();
+                    var active = start.Where(s => s.Active).ToList();
+                    bool finished = false;
                     // Guarda o "antes" primeiro: se algo falhar no meio, "Reativar" ainda sabe como era
                     AsusServices.Remember(active.Where(s => s.StartType != AsusServices.Disabled)
                                                 .ToDictionary(s => s.Entry.Name, s => s.StartType));
-                    try { AsusServices.Disable(); }
+                    try
+                    {
+                        AsusServices.Disable();
+                        finished = true;
+                    }
                     finally
                     {
-                        // Sem nenhum desativado não há o que reativar: o botão continua oferecendo "Desativar"
+                        // Se falhou sem mudar nada (o agente não respondeu), o botão continua oferecendo "Desativar"
                         var after = AsusServices.Read();
-                        _asusServicesTried = after.Any(s => s.Active) && after.Any(s => s.StartType == AsusServices.Disabled);
+                        _asusServicesTried = after.Any(s => s.Active) && (finished || !after.SequenceEqual(start));
                     }
                     Log.Info($"Serviços da ASUS desativados: {string.Join(", ", active.Select(s => s.Entry.Name))}");
                     int running = AsusServices.Read().Count(s => s.Running);

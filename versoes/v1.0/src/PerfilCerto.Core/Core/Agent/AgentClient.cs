@@ -118,14 +118,24 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
     public void NvServicesRestart() => Call(AgentProtocol.Request(AgentProtocol.ServicesRestart));
 
     public Dictionary<string, int> AsusServicesDisable() =>
-        CallApart(AgentProtocol.Request(AgentProtocol.AsusDisable), ServicesTimeout)["antes"]!.AsObject()
+        CallServices(AgentProtocol.Request(AgentProtocol.AsusDisable))["antes"]!.AsObject()
             .ToDictionary(kv => kv.Key, kv => (int)kv.Value!);
 
     public void AsusServicesRestore(IReadOnlyDictionary<string, int> before)
     {
         var map = new JsonObject();
         foreach (var (name, start) in before) map[name] = start;
-        CallApart(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }), ServicesTimeout);
+        CallServices(AgentProtocol.Request(AgentProtocol.AsusRestore, new JsonObject { ["antes"] = map }));
+    }
+
+    private static JsonObject CallServices(JsonObject request)
+    {
+        try { return CallApart(request, ServicesTimeout); }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        {
+            Log.Error("Agente: o pedido dos serviços da ASUS ficou sem resposta", ex);
+            throw new AgentException("o agente do PerfilCerto não respondeu. Confira a lista acima e tente de novo.");
+        }
     }
 
     public void MachineValue(string subKey, string name, int? value) =>
