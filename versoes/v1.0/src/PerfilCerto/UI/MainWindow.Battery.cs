@@ -43,13 +43,21 @@ public partial class MainWindow
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
         BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
-        ChargeStatus.Text = _batteryProblem ?? (!supported
+        ShowCharge(_batteryProblem ?? (!supported
             ? "Este notebook não tem o limite de carga da BIOS da ASUS."
             : cfg.ChargeFullOnce
                 ? $"Carregando até 100% uma vez. Volta para {limit}% quando encher ou quando o notebook reiniciar."
                 : limit is int l
                     ? $"Limite de {l}% ({Battery.PresetName(l)}). O PerfilCerto reaplica ao abrir, ao acordar, ao ligar ou tirar da tomada e ao desligar o Windows."
-                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram).");
+                    : "Nenhum limite escolhido: o PerfilCerto não mexe na carga (vale o que a BIOS ou o MyASUS deixaram)."),
+            warning: _batteryProblem is not null);
+    }
+
+    /// <summary>A linha sob o limite de carga: laranja quando algo não deu certo.</summary>
+    private void ShowCharge(string text, bool warning = false)
+    {
+        ChargeStatus.Text = text;
+        ChargeStatus.SetResourceReference(TextBlock.ForegroundProperty, warning ? "Warn" : "Dim");
     }
 
     private async void Charge_Checked(object sender, RoutedEventArgs e)
@@ -80,7 +88,7 @@ public partial class MainWindow
     private async void BatteryReport_Click(object sender, RoutedEventArgs e)
     {
         string file = System.IO.Path.Combine(Paths.DataDir, "relatorio-bateria.html");
-        ChargeStatus.Text = "Gerando o relatório da bateria do Windows...";
+        ShowCharge("Gerando o relatório da bateria do Windows...");
         int code = await Task.Run(() =>
         {
             var psi = new ProcessStartInfo("powercfg", $"/batteryreport /output \"{file}\"")
@@ -93,7 +101,7 @@ public partial class MainWindow
         });
         if (code == 0 && System.IO.File.Exists(file))
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        _batteryProblem = code != 0 ? "O Windows não gerou o relatório da bateria." : null;
         RefreshBattery();
-        if (code != 0) ChargeStatus.Text = "O Windows não gerou o relatório da bateria.";
     }
 }

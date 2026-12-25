@@ -34,6 +34,9 @@ instância única, para não brigarem pelo hardware).
   quando está configurado.
 - Fechar ou minimizar a janela deixa o programa no ícone; "Sair" no menu do
   ícone encerra. Registro em `perfilcerto.log` (linhas marcadas com `v1`).
+  Se a janela travar, a linha "Travada" diz se ela estava trabalhando ou
+  esperando o Windows; a barra do Mac anota em `macshell.log` quanto demorou
+  cada passo ao fechar.
   Um erro que se repete sai completo uma vez e depois só contado.
 - Otimização da GPU: o mesmo teste CUDA (kernels PTX idênticos) da
   versão Python, com busca em duas etapas: clock de fábrica, núcleo de 30 em
@@ -199,6 +202,7 @@ pede a confirmação de administrador uma vez. Antes de abrir,
 | `src/PerfilCerto.Core/Hardware/NvServices.cs` | Serviços da NVIDIA (modo Eco) |
 | `src/PerfilCerto.Core/Hardware/Apps.cs` | Programas que brigam com o PerfilCerto (G-Helper etc.) |
 | `src/PerfilCerto.Core/Core/Config.cs` | `config.json` compartilhado com a versão Python. Grava só o que mudou; arquivo estragado vira cópia `config.json.ruim-DATA` |
+| `src/PerfilCerto.Core/Core/FreezeWatch.cs` | Mede as travadas da janela e o que a thread dela fez nesse tempo |
 | `src/PerfilCerto.Core/Core/BenchRestore.cs` | O que dizer sobre a volta ao perfil de antes, no fim da pontuação |
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |
 | `src/PerfilCerto.Core/Core/Fans.cs`, `GpuEco.cs` | Regras das curvas de ventoinha e do modo Eco |

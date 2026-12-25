@@ -19,6 +19,10 @@ public partial class MainWindow
     private readonly List<BenchResult> _benchResults = new();
     private readonly List<StressLoop> _stressLoops = new();
     private bool _stressRunning;
+    private string? _benchEnd;           // o fim do último teste: aparece ainda uma vez ao reabrir a aba, para quem estava em outra
+
+    /// <summary>Guarda o fim do teste só para quem estava em outra aba: quem está nesta já o lê.</summary>
+    private void KeepBenchEnd(string? text) => _benchEnd = NavBench.IsChecked == true ? null : text;
 
     private void ShowLastBenchmark()
     {
@@ -32,6 +36,8 @@ public partial class MainWindow
             BenchStatus.Text = $"Última pontuação ({(fast ? "rápida" : "completa")}): {when}. {BenchScore.Summary(_benchResults)}";
         }
         else BenchStatus.Text = "Nenhuma pontuação 3D rodada ainda neste formato.";
+        if (_benchEnd is not null) BenchStatus.Text += "\n" + _benchEnd;
+        _benchEnd = null;
         RenderBench();
 
         _stressLoops.Clear();
@@ -84,6 +90,7 @@ public partial class MainWindow
             // Também na bandeja: a medição leva minutos e esta aba pode não estar à vista.
             string? problem = _app.BenchRestore is { Confirmed: false } restore ? restore.Text : null;
             if (problem is not null) _app.Tray.Notify("Pontuação 3D", problem);
+            KeepBenchEnd(_app.BenchRestore?.Text);
             if (folder is null && _benchResults.Count == 0)
                 BenchStatus.Text = problem ?? "Não deu para começar: espere a troca de perfil, a otimização ou o diagnóstico terminar.";
             else
@@ -98,6 +105,7 @@ public partial class MainWindow
         {
             Log.Error("Pontuação 3D interrompida", ex);
             BenchStatus.Text = $"A pontuação parou. {ex.Message} {_app.BenchRestore?.Text}".TrimEnd();
+            KeepBenchEnd(BenchStatus.Text);
             _app.Tray.Notify("Pontuação 3D", BenchStatus.Text);
         }
         finally

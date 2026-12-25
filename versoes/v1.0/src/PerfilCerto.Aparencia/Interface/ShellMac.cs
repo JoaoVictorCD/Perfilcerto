@@ -127,6 +127,9 @@ namespace MacShell
         {
             if (limpo) return;
             limpo = true;
+            // Quanto cada passo demora: a janela do PerfilCerto trava enquanto a barra fecha, e ainda nao se sabe em qual deles
+            var inicio = DateTime.Now;
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
             try { if (ganchoEvento != IntPtr.Zero) Native.UnhookWinEvent(ganchoEvento); } catch { }
             try { if (ganchoPosicao != IntPtr.Zero) Native.UnhookWinEvent(ganchoPosicao); } catch { }
             foreach (var b in barras) { try { if (b.Barra != null) b.Barra.Remover(); } catch { } }
@@ -139,9 +142,13 @@ namespace MacShell
             try { if (busca != null) busca.Desregistrar(); } catch { }
             try { if (widgets != null) widgets.Fechar(); } catch { }
             try { if (teclaWindows != null) teclaWindows.Parar(); } catch { }
+            long msBarras = relogio.ElapsedMilliseconds;
             try { if (barraWinEscondida || estadoBarraOriginal >= 0) RestaurarBarraWindows(true); } catch { }
             Vigia.MarcarSaidaLimpa();
+            long msBarraWindows = relogio.ElapsedMilliseconds;
             try { if (papelAnimado != null) papelAnimado.Parar(); } catch { }   // por último: pode esperar o vídeo fechar
+            Programa.Log(string.Format("Fechamento às {0:HH:mm:ss.fff}: barra e dock {1} ms, barra do Windows {2} ms, papel animado {3} ms",
+                inicio, msBarras, msBarraWindows - msBarras, relogio.ElapsedMilliseconds - msBarraWindows));
         }
 
         // ---- tecla Windows sozinha abre o menu de apps (atalhos como Win+E continuam normais)

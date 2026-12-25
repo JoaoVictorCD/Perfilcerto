@@ -247,6 +247,28 @@ public class ConfigTests : IDisposable
     }
 
     [Fact]
+    public void ReadOnlyFileIsExplainedInPortuguese()
+    {
+        System.IO.File.WriteAllText(File, PythonConfig);
+        var cfg = Config.Load(File);
+        cfg.ActiveProfile = "desempenho";
+        System.IO.File.SetAttributes(File, FileAttributes.ReadOnly);
+        string? problem;
+        try { problem = cfg.TrySave(); }
+        finally { System.IO.File.SetAttributes(File, FileAttributes.Normal); }
+        Assert.Contains("somente leitura", problem);
+        Assert.DoesNotContain("denied", problem);
+        Assert.Equal(PythonConfig, System.IO.File.ReadAllText(File));
+    }
+
+    [Theory]
+    [InlineData(32, "outro programa")]
+    [InlineData(33, "outro programa")]
+    [InlineData(112, "disco está cheio")]
+    public void WindowsFileErrorsAreExplainedInPortuguese(int code, string expected) =>
+        Assert.Contains(expected, Files.Reason(new IOException("in English", unchecked((int)0x80070000) | code)));
+
+    [Fact]
     public void ShortLockIsWaitedOut()
     {
         System.IO.File.WriteAllText(File, PythonConfig);

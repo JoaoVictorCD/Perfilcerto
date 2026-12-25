@@ -29,14 +29,14 @@ public partial class MainWindow
                 card.Children.Add(new TextBlock { Text = look.Name, FontSize = 12, Margin = new Thickness(8, 5, 8, 6) });
                 var rb = new RadioButton { Content = card, Tag = look.Key, GroupName = "visual", Style = (Style)FindResource("LookCard") };
                 AutomationProperties_SetName(rb, "Visual " + look.Name);
-                rb.Click += Appearance_Click;
+                rb.Checked += Appearance_Checked;
                 VisualChoices.Children.Add(rb);
             }
         foreach (RadioButton rb in VisualChoices.Children) rb.IsChecked = (string)rb.Tag == a.Current.Key;
         _appearanceUpdating = false;
     }
 
-    private void Appearance_Click(object sender, RoutedEventArgs e)
+    private void Appearance_Checked(object sender, RoutedEventArgs e)
     {
         if (_appearanceUpdating) return;
         string visual = VisualChoices.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true)?.Tag as string
@@ -162,7 +162,7 @@ public partial class MainWindow
                 foreach (var (value, name) in option.Choices)
                 {
                     var rb = new RadioButton { Content = name, Tag = value, GroupName = "macshell-" + option.Key, Style = (Style)FindResource("Seg") };
-                    rb.Click += MacShellOption_Click;
+                    rb.Checked += MacShellOption_Checked;
                     choices.Children.Add(rb);
                 }
                 var group = new Border { Style = (Style)FindResource("SegGroup"), Child = choices };
@@ -181,7 +181,7 @@ public partial class MainWindow
         _macShellOptionsUpdating = false;
     }
 
-    private async void MacShellOption_Click(object sender, RoutedEventArgs e)
+    private async void MacShellOption_Checked(object sender, RoutedEventArgs e)
     {
         if (_macShellOptionsUpdating || sender is not RadioButton rb || rb.Parent is not StackPanel choices) return;
         string key = (string)choices.Tag, value = (string)rb.Tag;
@@ -353,7 +353,7 @@ public partial class MainWindow
             text.Children.Add(new TextBlock { Text = t.What + (t.After is null ? "" : " " + t.After), TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Note") });
             var state = new TextBlock
             {
-                Text = applied ? "APLICADO" : "COMO O WINDOWS VEM",
+                Text = applied ? "APLICADO" : "PADRÃO",
                 FontFamily = (FontFamily)FindResource("Mono"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 8, 0),
             };

@@ -13,11 +13,16 @@ namespace PerfilCerto.App.UI;
 public partial class MainWindow
 {
     // -- perfis ---------------------------------------------------------------
-    private void Source_Click(object sender, RoutedEventArgs e)
+    private bool _sourceUpdating;
+
+    // Checked, e não Click: leitor de tela e automação marcam a opção sem clicar nela.
+    private void Source_Checked(object sender, RoutedEventArgs e)
     {
+        if (_sourceUpdating) return;
         string src = sender == SrcFactory ? Config.SourceFactory : Config.SourcePerfilCerto;
         var cfg = Config.Load();
         if (cfg.Unread || cfg.Source != src) _app.SetSource(src);
+        else RefreshProfiles();     // o arquivo voltou a ser lido: tira o aviso da leitura que falhou
     }
 
     public void OnSwitchStarted(string name)
@@ -63,9 +68,12 @@ public partial class MainWindow
     {
         var cfg = Config.Load();
         bool factory = cfg.Source == Config.SourceFactory;
-        SrcOwn.IsChecked = !factory;
-        SrcFactory.IsChecked = factory;
-        SourceNote.Text = factory
+        _sourceUpdating = true;
+        SrcOwn.IsChecked = !cfg.Unread && !factory;        // sem ler o arquivo, nenhuma aparece como escolhida
+        SrcFactory.IsChecked = !cfg.Unread && factory;
+        _sourceUpdating = false;
+        SourceNote.Text = cfg.Unread ? "Não deu para ler o config.json agora: a fonte escolhida não aparece. Feche programas que usem o arquivo e abra esta aba de novo."
+            : factory
             ? "Modos oficiais da ASUS, plano Equilibrado do Windows e placa de vídeo sem ajustes. Use para comparar."
             : "Ajustes medidos pelo PerfilCerto neste notebook.";
         string? active = cfg.ActiveProfile;
@@ -117,7 +125,7 @@ public partial class MainWindow
         RefreshProfiles();
     }
 
-    private void ProfileDetails_Click(object sender, RoutedEventArgs e) => RefreshProfiles();
+    private void ProfileDetails_Changed(object sender, RoutedEventArgs e) => RefreshProfiles();
 
     /// <summary>Os offsets da placa são os mesmos nos três perfis: aparecem uma vez, acima dos cartões.</summary>
     private void ShowOffsets(Dictionary<string, Profile>? profiles)

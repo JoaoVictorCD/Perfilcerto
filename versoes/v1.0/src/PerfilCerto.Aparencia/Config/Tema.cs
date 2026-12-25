@@ -6,6 +6,9 @@ namespace MacShell
     {
         public Brush FundoBarra, FundoDock, Borda, Texto, TextoFraco, Destaque, FundoBusca, Selecao, Ponto, Divisor, FundoMenu, FundoWidget, FundoApps, VeuApps;
 
+        // Cores dos widgets (titulos, graficos e avisos de carga)
+        public Color Azul, Verde, Laranja, Roxo, Ciano, Rosa, Vermelho;
+
         static SolidColorBrush B(byte a, byte r, byte g, byte b)
         {
             var x = new SolidColorBrush(Color.FromArgb(a, r, g, b));
@@ -31,6 +34,13 @@ namespace MacShell
                 t.Destaque = B(0x38, 0xFF, 0xFF, 0xFF);
                 t.FundoBusca = B(0xF2, 0x24, 0x24, 0x26);
                 t.Ponto = B(0xE6, 0xFF, 0xFF, 0xFF);
+                t.Azul = Color.FromRgb(0x0A, 0x84, 0xFF);
+                t.Verde = Color.FromRgb(0x30, 0xD1, 0x58);
+                t.Laranja = Color.FromRgb(0xFF, 0x9F, 0x0A);
+                t.Roxo = Color.FromRgb(0xBF, 0x5A, 0xF2);
+                t.Ciano = Color.FromRgb(0x64, 0xD2, 0xFF);
+                t.Rosa = Color.FromRgb(0xFF, 0x6B, 0x8A);
+                t.Vermelho = Color.FromRgb(0xFF, 0x45, 0x3A);
             }
             else
             {
@@ -47,6 +57,14 @@ namespace MacShell
                 t.Destaque = B(0x22, 0x00, 0x00, 0x00);
                 t.FundoBusca = B(0xF5, 0xF7, 0xF7, 0xF9);
                 t.Ponto = B(0xCC, 0x00, 0x00, 0x00);
+                // As mesmas cores, mais escuras: as do tema escuro somem no cartao claro
+                t.Azul = Color.FromRgb(0x00, 0x4F, 0xC4);
+                t.Verde = Color.FromRgb(0x14, 0x66, 0x2B);
+                t.Laranja = Color.FromRgb(0x96, 0x45, 0x00);
+                t.Roxo = Color.FromRgb(0x7A, 0x2F, 0xA0);
+                t.Ciano = Color.FromRgb(0x00, 0x5F, 0x85);
+                t.Rosa = Color.FromRgb(0xB0, 0x1F, 0x45);
+                t.Vermelho = Color.FromRgb(0xB3, 0x1B, 0x12);
             }
             t.Selecao = B(0xFF, 0x0A, 0x84, 0xFF);
             return t;

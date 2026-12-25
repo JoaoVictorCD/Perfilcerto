@@ -90,7 +90,7 @@ public sealed class Config
         try { SaveCore(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new IOException($"O config.json não foi gravado ({ex.Message}). {TryAgain}", ex);
+            throw new IOException($"O config.json não foi gravado ({Files.Reason(ex)}). {TryAgain}", ex);
         }
     }
 

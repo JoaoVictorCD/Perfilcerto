@@ -14,11 +14,11 @@ public static class MacShellSettings
 {
     public sealed record Option(string Key, string Label, string Default, (string Value, string Name)[] Choices);
 
-    private static readonly (string, string)[] YesNo = { ("sim", "SIM"), ("nao", "NÃO") };
+    private static readonly (string, string)[] YesNo = { ("sim", "Sim"), ("nao", "Não") };
 
     public static readonly Option[] Options =
     {
-        new("tema", "Tema da barra e do dock", "escuro", new[] { ("escuro", "ESCURO"), ("claro", "CLARO") }),
+        new("tema", "Tema da barra e do dock", "escuro", new[] { ("escuro", "Escuro"), ("claro", "Claro") }),
         new("tamanho_icone", "Tamanho dos ícones do dock", "48", new[] { ("40", "P"), ("48", "M"), ("56", "G"), ("64", "GG") }),
         new("animacoes", "Ícones crescem ao passar o mouse", "sim", YesNo),
         new("widgets", "Widgets de desempenho na área de trabalho", "sim", YesNo),
@@ -28,7 +28,7 @@ public static class MacShellSettings
         new("esconder_barra_windows", "Esconder a barra de tarefas do Windows", "sim", YesNo),
         new("encolher_dock_maximizado", "Encolher o dock com janela maximizada", "sim", YesNo),
         new("esconder_dock_maximizado", "Esconder o dock com janela maximizada", "sim", YesNo),
-        new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "PAUSAR"), ("tocar", "TOCAR") }),
+        new("papel_animado_bateria", "Papel de parede animado na bateria", "pausar", new[] { ("pausar", "Pausar"), ("tocar", "Tocar") }),
     };
 
     /// <summary>A chave do vídeo do papel de parede animado (caminho; vazio = desligado).</summary>

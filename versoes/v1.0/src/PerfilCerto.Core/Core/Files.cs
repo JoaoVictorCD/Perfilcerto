@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text;
 
@@ -18,4 +19,16 @@ public static class Files
         }
         File.Move(tmp, path, overwrite: true);
     }
+
+    // Códigos do Windows (winerror.h), nos 16 bits baixos do HResult
+    private const int SharingViolation = 32, LockViolation = 33, HandleDiskFull = 39, DiskFull = 112;
+
+    /// <summary>O motivo da falha em português, para a tela: o .NET só traz o texto em inglês. O original vai no log.</summary>
+    public static string Reason(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "o Windows negou o acesso: o arquivo pode estar marcado como somente leitura ou em uso por outro programa",
+        IOException when (ex.HResult & 0xFFFF) is SharingViolation or LockViolation => "outro programa está usando o arquivo",
+        IOException when (ex.HResult & 0xFFFF) is HandleDiskFull or DiskFull => "o disco está cheio",
+        _ => ex.Message,
+    };
 }

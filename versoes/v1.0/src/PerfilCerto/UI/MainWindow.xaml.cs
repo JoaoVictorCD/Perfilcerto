@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     // Vigia de travadas: um relógio de 100 ms; se ele atrasa muito, a janela ficou parada e isso vai para o registro.
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    private readonly Stopwatch _watchClock = new();
+    private readonly FreezeWatch _freeze = new();
     private DateTime _hitchLogged = DateTime.MinValue;
     private DateTime _shownAt = DateTime.UtcNow;
     private readonly List<Reading> _history = new();
@@ -58,7 +58,7 @@ public partial class MainWindow : Window
             {
                 _timer.Start();
                 _shownAt = DateTime.UtcNow;
-                _watchClock.Restart();
+                _freeze.Restart();
                 _watch.Start();
                 _ = Tick();
             }
@@ -139,8 +139,8 @@ public partial class MainWindow : Window
 
     private void Watch()
     {
-        double gap = _watchClock.Elapsed.TotalMilliseconds;
-        _watchClock.Restart();
+        var lap = _freeze.Restart();
+        double gap = lap.GapMs;
         if (gap < 400 || DateTime.UtcNow - _hitchLogged < TimeSpan.FromSeconds(10)) return;
         if (DateTime.UtcNow - _shownAt < TimeSpan.FromSeconds(3)) return;   // a janela montando ao abrir não conta
         _hitchLogged = DateTime.UtcNow;
@@ -148,7 +148,7 @@ public partial class MainWindow : Window
         if (gap >= 30_000)
             Log.Info($"Pausa de {gap / 1000:0} s (o Windows suspendeu o programa ou o notebook dormiu)");
         else
-            Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()})");
+            Log.Info($"Travada: a janela ficou parada {gap - 100:0} ms (aba {CurrentPage()}), {FreezeWatch.Describe(lap)}");
     }
 
     private void Nav_Checked(object sender, RoutedEventArgs e)

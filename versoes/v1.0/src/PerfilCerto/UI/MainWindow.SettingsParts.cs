@@ -10,7 +10,11 @@ namespace PerfilCerto.App.UI;
 /// </summary>
 public partial class MainWindow
 {
-    private void SettingsPart_Click(object sender, RoutedEventArgs e) => OpenSettingsPart();
+    private void SettingsPart_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PartAsus is null) return;   // ainda montando a janela
+        OpenSettingsPart();
+    }
 
     /// <summary>Ao abrir a aba, as mensagens da visita anterior somem, menos as de uma operação que ainda está rodando.</summary>
     private void OpenSettings()

@@ -196,8 +196,8 @@
                         <DockPanel Margin="0,0,0,12">
                             <Border Style="{StaticResource SegGroup}" DockPanel.Dock="Left">
                                 <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="SrcOwn" Style="{StaticResource Seg}" GroupName="src" Content="Perfis do PerfilCerto" Click="Source_Click" />
-                                    <RadioButton x:Name="SrcFactory" Style="{StaticResource Seg}" GroupName="src" Content="Perfis de fábrica (ASUS)" Click="Source_Click" />
+                                    <RadioButton x:Name="SrcOwn" Style="{StaticResource Seg}" GroupName="src" Content="Perfis do PerfilCerto" Checked="Source_Checked" />
+                                    <RadioButton x:Name="SrcFactory" Style="{StaticResource Seg}" GroupName="src" Content="Perfis de fábrica (ASUS)" Checked="Source_Checked" />
                                 </StackPanel>
                             </Border>
                             <TextBlock x:Name="SourceNote" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="16,0,0,0" />
@@ -216,7 +216,7 @@
                         <UniformGrid x:Name="Cards" Columns="3" />
                         <TextBlock x:Name="ScoreNote" Style="{StaticResource Note}" />
                         <ToggleButton x:Name="ProfileDetails" Style="{StaticResource HowToggle}" Content="Detalhes técnicos" Margin="0,4,0,0"
-                                      Click="ProfileDetails_Click" />
+                                      Checked="ProfileDetails_Changed" Unchecked="ProfileDetails_Changed" />
                     </StackPanel>
 
                     <!-- 03 Otimizar -->
@@ -450,11 +450,11 @@
                         <!-- Uma parte por vez (MainWindow.SettingsParts.cs) -->
                         <Border Style="{StaticResource SegGroup}" Margin="0,0,0,14">
                             <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" IsChecked="True" Click="SettingsPart_Click" />
-                                <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Barra do Mac" Click="SettingsPart_Click" />
-                                <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Click="SettingsPart_Click" />
-                                <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Click="SettingsPart_Click" />
-                                <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Click="SettingsPart_Click" />
+                                <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" IsChecked="True" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Barra do Mac" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Checked="SettingsPart_Checked" />
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="PartLook">
@@ -473,15 +473,15 @@
                                         <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Espaçamento" VerticalAlignment="Center" />
                                         <Border Style="{StaticResource SegGroup}" Grid.Row="1" Grid.Column="1"  Margin="0,0,0,8">
                                             <StackPanel Orientation="Horizontal">
-                                                <RadioButton x:Name="DensityNormal" Style="{StaticResource Seg}" GroupName="density" Content="Normal" Click="Appearance_Click" />
-                                                <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="Compacto" Click="Appearance_Click" />
+                                                <RadioButton x:Name="DensityNormal" Style="{StaticResource Seg}" GroupName="density" Content="Normal" Checked="Appearance_Checked" />
+                                                <RadioButton x:Name="DensityCompact" Style="{StaticResource Seg}" GroupName="density" Content="Compacto" Checked="Appearance_Checked" />
                                             </StackPanel>
                                         </Border>
                                         <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Tamanho do texto" VerticalAlignment="Center" />
                                         <Border Style="{StaticResource SegGroup}" Grid.Row="2" Grid.Column="1">
                                             <StackPanel Orientation="Horizontal">
-                                                <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="Normal" Click="Appearance_Click" />
-                                                <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="Maior" Click="Appearance_Click" />
+                                                <RadioButton x:Name="TextNormal" Style="{StaticResource Seg}" GroupName="textsize" Content="Normal" Checked="Appearance_Checked" />
+                                                <RadioButton x:Name="TextLarge" Style="{StaticResource Seg}" GroupName="textsize" Content="Maior" Checked="Appearance_Checked" />
                                             </StackPanel>
                                         </Border>
                                     </Grid>

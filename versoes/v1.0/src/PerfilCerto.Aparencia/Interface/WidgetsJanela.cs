@@ -28,10 +28,7 @@ namespace MacShell
         int pulos;
         System.Windows.Shapes.Path arcoMem;
 
-        static readonly Color CAzul = Color.FromRgb(0x0A, 0x84, 0xFF), CVerde = Color.FromRgb(0x30, 0xD1, 0x58),
-                              CLaranja = Color.FromRgb(0xFF, 0x9F, 0x0A), CRoxo = Color.FromRgb(0xBF, 0x5A, 0xF2),
-                              CCiano = Color.FromRgb(0x64, 0xD2, 0xFF), CRosa = Color.FromRgb(0xFF, 0x6B, 0x8A);
-        static readonly SolidColorBrush Alerta = Pincel(Color.FromRgb(0xFF, 0x9F, 0x0A)), Critico = Pincel(Color.FromRgb(0xFF, 0x45, 0x3A));
+        readonly SolidColorBrush alerta, critico;
 
         static SolidColorBrush Pincel(Color c)
         {
@@ -45,6 +42,8 @@ namespace MacShell
         public WidgetsJanela(ShellMac shell, Tema tema)
         {
             this.tema = tema;
+            alerta = Pincel(tema.Laranja);
+            critico = Pincel(tema.Vermelho);
             Janela = JanelaUtil.Nova("MacShell Widgets", Brushes.Transparent);
             Janela.Topmost = false;
             Janela.SizeToContent = SizeToContent.WidthAndHeight;
@@ -53,17 +52,17 @@ namespace MacShell
             for (int i = 0; i < 2; i++) grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             for (int i = 0; i < 3; i++) grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            grafCpu = new Grafico(CAzul, Pequeno - 32, AlturaGrafico);
-            grafMem = new Grafico(CRoxo, Pequeno - 32, AlturaGrafico);
-            grafGpu = new Grafico(CVerde, Pequeno - 32, AlturaGrafico);
-            grafDisco = new Grafico(CLaranja, Pequeno - 32, AlturaGrafico);
-            grafDown = new Grafico(CCiano, Pequeno * 2 + Espaco - 32, 48);
-            grafUp = new Grafico(CRosa, Pequeno * 2 + Espaco - 32, 48);
+            grafCpu = new Grafico(tema.Azul, Pequeno - 32, AlturaGrafico);
+            grafMem = new Grafico(tema.Roxo, Pequeno - 32, AlturaGrafico);
+            grafGpu = new Grafico(tema.Verde, Pequeno - 32, AlturaGrafico);
+            grafDisco = new Grafico(tema.Laranja, Pequeno - 32, AlturaGrafico);
+            grafDown = new Grafico(tema.Ciano, Pequeno * 2 + Espaco - 32, 48);
+            grafUp = new Grafico(tema.Rosa, Pequeno * 2 + Espaco - 32, 48);
 
-            Colocar(grade, CartaoSimples("CPU", CAzul, grafCpu, null, out cpuValor, out cpuSub), 0, 0, 1);
-            Colocar(grade, CartaoSimples("MEMÓRIA", CRoxo, grafMem, AnelMemoria(), out memValor, out memSub), 0, 1, 1);
-            Colocar(grade, CartaoSimples("GPU", CVerde, grafGpu, null, out gpuValor, out gpuSub), 1, 0, 1);
-            Colocar(grade, CartaoSimples("DISCO", CLaranja, grafDisco, null, out discoValor, out discoSub), 1, 1, 1);
+            Colocar(grade, CartaoSimples("CPU", tema.Azul, grafCpu, null, out cpuValor, out cpuSub), 0, 0, 1);
+            Colocar(grade, CartaoSimples("MEMÓRIA", tema.Roxo, grafMem, AnelMemoria(), out memValor, out memSub), 0, 1, 1);
+            Colocar(grade, CartaoSimples("GPU", tema.Verde, grafGpu, null, out gpuValor, out gpuSub), 1, 0, 1);
+            Colocar(grade, CartaoSimples("DISCO", tema.Laranja, grafDisco, null, out discoValor, out discoSub), 1, 1, 1);
             Colocar(grade, CartaoRede(), 2, 0, 2);
             discoSub.Text = "Tempo ativo";
 
@@ -180,7 +179,7 @@ namespace MacShell
             anel.Children.Add(new System.Windows.Shapes.Ellipse { Stroke = tema.Borda, StrokeThickness = 5 });
             arcoMem = new System.Windows.Shapes.Path
             {
-                Stroke = Pincel(CRoxo),
+                Stroke = Pincel(tema.Roxo),
                 StrokeThickness = 5,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -193,7 +192,7 @@ namespace MacShell
         UIElement CartaoRede()
         {
             var p = new DockPanel { LastChildFill = false };
-            var rot = Rotulo("REDE", CCiano);
+            var rot = Rotulo("REDE", tema.Ciano);
             DockPanel.SetDock(rot, Dock.Top);
             p.Children.Add(rot);
 
@@ -203,11 +202,11 @@ namespace MacShell
             var baixa = new StackPanel();
             downValor = Numero(28);
             baixa.Children.Add(downValor);
-            baixa.Children.Add(Legenda("\u2193 Download", CCiano));
+            baixa.Children.Add(Legenda("\u2193 Download", tema.Ciano));
             var sobe = new StackPanel();
             upValor = Numero(28);
             sobe.Children.Add(upValor);
-            sobe.Children.Add(Legenda("\u2191 Upload", CRosa));
+            sobe.Children.Add(Legenda("\u2191 Upload", tema.Rosa));
             Grid.SetColumn(sobe, 1);
             colunas.Children.Add(baixa);
             colunas.Children.Add(sobe);
@@ -329,8 +328,8 @@ namespace MacShell
         // Laranja acima de 80%, vermelho acima de 95%
         Brush CorCarga(double pct)
         {
-            if (pct >= 95) return Critico;
-            if (pct >= 80) return Alerta;
+            if (pct >= 95) return critico;
+            if (pct >= 80) return alerta;
             return tema.Texto;
         }
 
