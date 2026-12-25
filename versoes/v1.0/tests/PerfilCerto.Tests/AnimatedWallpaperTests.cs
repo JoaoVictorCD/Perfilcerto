@@ -91,6 +91,32 @@ public class AnimatedWallpaperTests
     });
 
     [Fact]
+    public void WidgetsStopBehindAMaximizedWindowOfTheirScreen() => OnStaThread(() =>
+    {
+        Window Invisible() => new()
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Opacity = 0,
+            ShowActivated = false, ShowInTaskbar = false, Left = 0, Top = 0, Width = 200, Height = 200,
+        };
+        Window widgets = Invisible(), program = Invisible();
+        widgets.Show();
+        program.Show();
+        IntPtr behind = new WindowInteropHelper(widgets).Handle, front = new WindowInteropHelper(program).Handle;
+        const int ExStyle = -20, NoActivate = 0x08000000;
+        SetWindowLong(front, ExStyle, GetWindowLong(front, ExStyle) | NoActivate);
+        try
+        {
+            program.WindowState = WindowState.Maximized;
+            Assert.Equal(MonitorFromWindow(behind, 2), MonitorFromWindow(front, 2));
+            Assert.True(Janelas.AtrasDeMaximizada(behind));
+            program.WindowState = WindowState.Normal;
+            // Sem a janela do teste, vale o que mais houver maximizado neste PC
+            Assert.Equal(Janelas.MonitoresCobertos().Contains(MonitorFromWindow(behind, 2)), Janelas.AtrasDeMaximizada(behind));
+        }
+        finally { program.Close(); widgets.Close(); }
+    });
+
+    [Fact]
     public void ScreenLockAndDisplayOffAreReportedOnceEach() => OnStaThread(() =>
     {
         using var watch = new VigiaDaTela();

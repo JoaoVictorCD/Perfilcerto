@@ -165,6 +165,7 @@ instância única, para não brigarem pelo hardware).
   e também depois de 3 min com todas as telas cobertas (volta quando uma aparece)
   (jogos: os que o Windows reconhece e os das pastas da Steam, Epic e Ubisoft, onde qualquer programa conta: `Sistema/Jogos.cs`); fica parado com a tela bloqueada
   ou apagada, tela cheia, janela maximizada (só na tela dela), perfil Economia, testes do PerfilCerto e, se escolhido, na bateria.
+  Os widgets de desempenho também param com um programa maximizado na tela deles e voltam em até 2 s.
   Galeria: lê uma pasta (a escolhida, ou `Documents\MacShell\Papeis de parede`,
   ou Imagens) e mostra a miniatura de cada imagem e vídeo; um clique aplica
   (imagem: área de trabalho e tela de bloqueio; vídeo: papel animado).

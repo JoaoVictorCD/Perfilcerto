@@ -333,6 +333,9 @@ namespace MacShell
             return tema.Texto;
         }
 
+        // Um programa maximizado na tela dos widgets: ninguém os vê, então não vale medir nem redesenhar
+        public bool Cobertos => Janelas.AtrasDeMaximizada(hwnd);
+
         public void Atualizar()
         {
             // Com o PerfilCerto aberto, a placa NVIDIA e as temperaturas vem dele (ele ja mede tudo isso)
