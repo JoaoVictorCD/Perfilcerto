@@ -281,8 +281,16 @@ public sealed class AgentServer
         var info = Updater.CheckAsync(_version).GetAwaiter().GetResult();
         if (info is null) return AgentProtocol.Fail("Nenhuma atualização disponível.");
         Log.Info($"Agente: baixando a versão {info.Version}");
-        string file = Updater.DownloadWithRetryAsync(info, new Inline(progress)).GetAwaiter().GetResult();
-        string exe = Updater.Install(file);
+        string exe;
+        try
+        {
+            exe = Updater.Install(Updater.DownloadWithRetryAsync(info, new Inline(progress)).GetAwaiter().GetResult());
+        }
+        catch (IOException ex)      // quem chama trata IOException como "a janela fechou a conexão": o motivo se perderia
+        {
+            Log.Error("Agente: a atualização falhou", ex);
+            return AgentProtocol.Fail(Files.Reason(ex));
+        }
         Log.Info($"Agente: instalada a versão {info.Version}");
         RestartWith = exe;
         return AgentProtocol.Ok(new JsonObject { ["exe"] = exe, ["versao"] = info.Version });

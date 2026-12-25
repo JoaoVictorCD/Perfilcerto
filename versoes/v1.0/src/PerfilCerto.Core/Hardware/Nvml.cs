@@ -4,6 +4,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
+// Vale para todas as DLLs do Core, que são do Windows ou do driver: sem o driver da NVIDIA, a busca iria
+// também ao PATH, que inclui pastas do usuário, e o agente carregaria dali.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace PerfilCerto.Hardware;
 
 public sealed class NvmlException : Exception

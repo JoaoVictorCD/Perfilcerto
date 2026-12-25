@@ -147,7 +147,7 @@ public static class Updater
 
     /// <summary>Falha de rede (sem internet, Wi-Fi reconectando, tempo esgotado), que vale tentar de novo.</summary>
     public static bool IsNetwork(Exception ex) =>
-        ex is TaskCanceledException or IOException
+        !Files.IsDiskFull(ex) && ex is TaskCanceledException or IOException
         || ex is HttpRequestException { StatusCode: null } h && h.InnerException is System.Net.Sockets.SocketException or IOException or null;
 
     /// <summary>A falha em palavras para a janela.</summary>

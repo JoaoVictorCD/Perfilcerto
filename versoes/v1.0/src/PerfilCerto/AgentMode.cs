@@ -19,6 +19,11 @@ internal static class AgentMode
     public static int Run()
     {
         Paths.LogName = "agente.log";
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>      // as threads do servidor não passam pelo catch abaixo
+        {
+            Log.Error("Agente: erro fatal", ev.ExceptionObject as Exception);
+            Log.Flush();
+        };
         try
         {
             return Serve();

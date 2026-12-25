@@ -44,6 +44,35 @@ jobs:
           (Get-FileHash publish/PerfilCerto-v1.exe -Algorithm SHA256).Hash | Out-File publish/PerfilCerto-v1.exe.sha256.txt
           "{0:N1} MB" -f ((Get-Item publish/PerfilCerto-v1.exe).Length / 1MB)
           "versao=$v" | Out-File -Append $env:GITHUB_OUTPUT
+      - name: Abrir o .exe publicado como agente (aqui há administrador)
+        shell: pwsh
+        run: |
+          $pasta = Join-Path $env:RUNNER_TEMP 'sozinho'
+          $env:PERFILCERTO_DATA = Join-Path $env:RUNNER_TEMP 'dados'
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'extraidos'
+          New-Item -ItemType Directory $pasta | Out-Null
+          $exe = Join-Path $pasta 'PerfilCerto-v1.exe'
+          Copy-Item publish/PerfilCerto-v1.exe $exe
+          # A permissão que a atualização até a alpha.74 deixava: própria, com o usuário podendo trocar o arquivo
+          icacls $exe /inheritance:r /grant "${env:USERNAME}:F" | Out-Null
+          $agente = Start-Process $exe '--agente' -PassThru
+          try {
+            $log = Join-Path $env:PERFILCERTO_DATA 'agente.log'
+            for ($i = 0; $i -lt 60; $i++) {
+              if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'Agente .* iniciado' -Quiet)) { break }
+              Start-Sleep -Milliseconds 500
+            }
+            Get-Content $log -Encoding utf8
+            if (-not (Select-String -Path $log -Pattern 'Agente .* iniciado' -Quiet)) { throw 'O agente não iniciou.' }
+            $agente.Refresh()
+            if ($agente.HasExited) { throw "O agente fechou sozinho ($($agente.ExitCode))." }
+            if ((Get-Acl $exe).Access | Where-Object { -not $_.IsInherited }) { throw 'A permissão do .exe não foi consertada.' }
+            if (Test-Path $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR) { throw 'O .exe extraiu arquivos na pasta temporária.' }
+            $fora = $agente.Modules | Where-Object { $_.FileName -notlike "$env:SystemRoot\*" -and $_.FileName -ne $exe }
+            if ($fora) { throw "O agente carregou DLL de fora: $($fora.FileName)" }
+          } finally {
+            if (-not $agente.HasExited) { Stop-Process -Id $agente.Id -Force }
+          }
       - name: Publicar em Releases (pré-versão)
         if: github.ref == 'refs/heads/main'    # outros ramos só compilam e testam
         uses: softprops/action-gh-release@v2

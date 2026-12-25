@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -22,12 +23,17 @@ public static class ProtectedFile
         bool changeOwner = Elevation.IsAdmin && !SystemOwned((SecurityIdentifier?)security.GetOwner(typeof(SecurityIdentifier)));
         if (own.Count == 0 && !security.AreAccessRulesProtected && !changeOwner) return false;
         if (changeOwner) security.SetOwner(admins);
+        // Numa pasta que não passa permissão adiante o arquivo ficaria sem nenhuma, e ninguém o abriria
+        if (!file.Directory!.GetAccessControl(AccessControlSections.Access).GetAccessRules(true, true, typeof(SecurityIdentifier))
+                 .Cast<FileSystemAccessRule>().Any(r => r.InheritanceFlags.HasFlag(InheritanceFlags.ObjectInherit)))
+            throw new IOException($"A pasta de {path} não passa permissão aos arquivos.");
         security.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
         foreach (FileSystemAccessRule rule in own) security.RemoveAccessRuleSpecific(rule);
         file.SetAccessControl(security);
         // Confere lendo de novo: "pedi" não é "mudou"
         security = new FileInfo(path).GetAccessControl(AccessControlSections.Access);
-        if (security.AreAccessRulesProtected || security.GetAccessRules(true, false, typeof(SecurityIdentifier)).Count > 0)
+        if (security.AreAccessRulesProtected || security.GetAccessRules(true, false, typeof(SecurityIdentifier)).Count > 0
+            || security.GetAccessRules(false, true, typeof(SecurityIdentifier)).Count == 0)
             throw new IOException($"A permissão de {path} não mudou.");
         return true;
     }

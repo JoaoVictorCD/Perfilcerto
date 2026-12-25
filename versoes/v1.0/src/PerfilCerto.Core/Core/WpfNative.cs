@@ -16,7 +16,7 @@ namespace PerfilCerto.Core;
 public static class WpfNative
 {
     private const string Prefix = "nativo/";
-    private const int Attempts = 5;
+    private const int Attempts = 8;          // com a espera crescente, uns 6 s
 
     // A ordem importa: as de baixo usam as de cima
     private static readonly string[] Names =
@@ -60,7 +60,13 @@ public static class WpfNative
             }
             catch (Exception ex) when (attempt < Attempts && ex is (IOException or UnauthorizedAccessException))
             {
-                Thread.Sleep(100 * attempt);        // o antivírus ou a outra cópia do programa está com o arquivo
+                Thread.Sleep(200 * attempt);        // o antivírus ou a outra cópia do programa está com o arquivo
+            }
+            finally
+            {
+                // Só existe se a troca não aconteceu; preso pelo antivírus, a próxima tentativa o regrava
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         }
     }
