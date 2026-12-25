@@ -130,6 +130,7 @@ public partial class App : Application
                     ? $"A carga completa terminou, mas o limite de carga pode não ter voltado. {problem}"
                     : "A carga completa terminou; o limite de carga voltou.");
             Window?.RefreshBattery();
+            _ = FollowPlug("conferência de cada minuto", quiet: true);     // a troca que um teste em andamento adiou
         };
         batteryTimer.Start();
 
@@ -190,29 +191,8 @@ public partial class App : Application
         });
         Window?.RefreshBattery();
         Window?.RefreshProfiles();
-        if (active is not null) await SwitchProfile(active);
-    }
-
-    // A BIOS pode esquecer o limite de carga: reaplica ao acordar, ao mudar a fonte de energia e ao desligar.
-    // O Windows avisa a mesma troca duas ou três vezes seguidas: só a última, 2 s depois, reaplica.
-    private CancellationTokenSource? _powerPending;
-
-    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
-    {
-        if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
-        string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
-        var pending = new CancellationTokenSource();
-        Interlocked.Exchange(ref _powerPending, pending)?.Cancel();
-        Task.Run(async () =>
-        {
-            try { await Task.Delay(TimeSpan.FromSeconds(2), pending.Token); }
-            catch (OperationCanceledException) { return; }
-            Battery.Apply(_asus, reason);
-            _ = Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));     // a BIOS pode ter recusado
-            await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
-            Profiles.ReapplyFans(reason);
-        });
-        Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
+        // Saiu da tomada (ou voltou) com o programa fechado: a troca automática já escolhe o perfil certo
+        if (active is not null && !await FollowPlug("ao abrir")) await SwitchProfile(active);
     }
 
     private void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e) =>

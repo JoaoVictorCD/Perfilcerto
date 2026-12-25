@@ -235,6 +235,19 @@ public sealed class Config
         set => Root["eco_gpu_economia"] = value;
     }
 
+    /// <summary>Trocar para o Economia ao sair da tomada e voltar depois (PlugSwitch). Desligado de início.</summary>
+    public bool EconomyOnBattery
+    {
+        get => GetBool("economia_na_bateria");
+        set => Root["economia_na_bateria"] = value;
+    }
+
+    /// <summary>O perfil a que voltar na tomada; null = o notebook não está numa saída da tomada já tratada.</summary>
+    public string? PluggedProfile
+    {
+        get { try { return Root["perfil_da_tomada"]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
+        set => Root["perfil_da_tomada"] = value;
+    }
 
     /// <summary>Limite de carga da bateria escolhido (60, 80 ou 100); null = o PerfilCerto não mexe.</summary>
     public int? ChargeLimit

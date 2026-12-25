@@ -42,6 +42,7 @@ public partial class MainWindow
         Charge80.IsChecked = limit == 80;
         Charge100.IsChecked = limit == 100;
         _batteryUpdating = false;
+        ShowPlug(cfg);
         BtnFullOnce.Content = cfg.ChargeFullOnce ? "Cancelar a carga completa" : "Carregar até 100% uma vez";
         var (text, warning) = Battery.DescribeLimit(_chargeSupported, limit, cfg.ChargeFullOnce,
                                                     Battery.LimitProblem ?? (asus is null && _chargeSupported is null ? Battery.NoBiosAccess : null));
@@ -53,6 +54,37 @@ public partial class MainWindow
     {
         ChargeStatus.Text = text;
         ChargeStatus.SetResourceReference(TextBlock.ForegroundProperty, warning ? "Warn" : "Dim");
+    }
+
+    // -- troca de perfil ao sair da tomada -----------------------------------------
+    private string? _plugProblem;        // como _batteryProblem: fica até a próxima escolha
+
+    private void ShowPlug(Config cfg)
+    {
+        bool allowed = TestedModel.CanApply(ProfileNames.Economia, cfg.Source);
+        bool ready = allowed && cfg.CanChoose(ProfileNames.Economia);
+        _batteryUpdating = true;
+        PlugOn.IsEnabled = ready;
+        PlugOff.IsEnabled = ready || cfg.EconomyOnBattery;
+        PlugOn.IsChecked = !cfg.Unread && cfg.EconomyOnBattery;
+        PlugOff.IsChecked = !cfg.Unread && !cfg.EconomyOnBattery;
+        _batteryUpdating = false;
+        PlugStatus.Text = _plugProblem
+            ?? (!allowed ? TestedModel.BlockedText
+                : !ready ? ProfileService.WhyMissing(ProfileNames.Economia, cfg)
+                : !cfg.EconomyOnBattery ? "Desligado: o perfil só muda quando você troca."
+                : cfg.PluggedProfile is string back ? $"Ligado. Na tomada, o Economia volta para o {ProfileNames.Display(back)}."
+                : "Ligado. Vale na próxima vez que o notebook sair da tomada.");
+        PlugStatus.SetResourceReference(TextBlock.ForegroundProperty, _plugProblem is null ? "Dim" : "Warn");
+    }
+
+    private async void Plug_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_batteryUpdating) return;
+        bool on = sender == PlugOn;
+        _plugProblem = await Task.Run(() => PlugSwitch.SetEnabled(on, Battery.OnAc()));
+        if (_plugProblem is null) Log.Info($"Troca ao sair da tomada: {(on ? "ligada" : "desligada")}");
+        ShowPlug(Config.Load());
     }
 
     private async void Charge_Checked(object sender, RoutedEventArgs e)

@@ -409,6 +409,22 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource PanelBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource PanelHead}" Text="Ao sair da tomada" />
+                                <StackPanel Margin="14,0,14,14">
+                                    <TextBlock Style="{StaticResource Note}" FontSize="13"
+                                               Text="Troca sozinho para o Economia quando o notebook sai da tomada e volta ao perfil de antes quando ela é ligada. Se você escolher outro perfil na bateria, vale a sua escolha." />
+                                    <Border Style="{StaticResource SegGroup}" Margin="0,12,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton x:Name="PlugOff" Style="{StaticResource Seg}" GroupName="plug" Content="Não trocar" Checked="Plug_Checked" />
+                                            <RadioButton x:Name="PlugOn" Style="{StaticResource Seg}" GroupName="plug" Content="Trocar para o Economia" Checked="Plug_Checked" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock x:Name="PlugStatus" Style="{StaticResource Note}" Margin="0,10,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- 07 Drivers -->

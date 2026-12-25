@@ -1,0 +1,55 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using PerfilCerto.Core;
+
+namespace PerfilCerto.App;
+
+/// <summary>Tomada, bateria e suspensão: o que reaplicar e a troca automática de perfil.</summary>
+public partial class App
+{
+    // A BIOS pode esquecer o limite de carga: reaplica ao acordar, ao mudar a fonte de energia e ao desligar.
+    // O Windows avisa a mesma troca duas ou três vezes seguidas: só a última, 2 s depois, reaplica.
+    private CancellationTokenSource? _powerPending;
+    private readonly object _plugGate = new();
+
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
+        string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
+        var pending = new CancellationTokenSource();
+        Interlocked.Exchange(ref _powerPending, pending)?.Cancel();
+        Task.Run(async () =>
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(2), pending.Token); }
+            catch (OperationCanceledException) { return; }
+            Battery.Apply(_asus, reason);
+            _ = Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));     // a BIOS pode ter recusado
+            await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
+            // Trocar de perfil já grava as curvas de ventoinha
+            if (!await await Dispatcher.InvokeAsync(() => FollowPlug(reason))) Profiles.ReapplyFans(reason);
+        });
+        Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
+    }
+
+    /// <summary>
+    /// Economia ao sair da tomada e o perfil de antes na volta, se a opção estiver ligada. Chamado na thread da
+    /// janela. Durante um teste não faz nada: a conferência de cada minuto troca depois que ele terminar.
+    /// </summary>
+    /// <param name="quiet">Sem aviso na tela se a configuração não gravar (só o log).</param>
+    /// <returns>true = trocou de perfil.</returns>
+    private async Task<bool> FollowPlug(string reason, bool quiet = false)
+    {
+        if (TestRunning) return false;
+        bool? onAc = Battery.OnAc();
+        var (switchTo, problem) = await Task.Run(() => { lock (_plugGate) return PlugSwitch.Advance(onAc); });
+        if (problem is not null && !quiet) Tray.Notify("O perfil não foi trocado", problem);
+        if (switchTo is null) return false;
+        string why = onAc == true ? "De volta à tomada" : "Fora da tomada";
+        Log.Info($"{why}: trocando para {switchTo} ({reason})");
+        var r = await SwitchProfile(switchTo);
+        if (r.Applied && r.Warnings.Count == 0)        // com aviso, o próprio aviso aparece
+            Tray.Notify($"{ProfileNames.Display(switchTo)} ativo", $"{why}: o perfil foi trocado sozinho. Dá para mudar isso na aba Bateria.");
+        return r.Applied;
+    }
+}

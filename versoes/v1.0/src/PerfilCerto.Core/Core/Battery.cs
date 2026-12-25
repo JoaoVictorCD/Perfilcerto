@@ -168,6 +168,11 @@ public static class Battery
         return (s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : null, s.ACLineStatus == 1, (s.BatteryFlag & 8) != 0);
     }
 
+    /// <summary>null = o Windows não sabe se está na tomada (ele responde 255) ou não respondeu.</summary>
+    public static bool? OnAc() => GetSystemPowerStatus(out var s) ? ReadAc(s.ACLineStatus) : null;
+
+    public static bool? ReadAc(byte lineStatus) => lineStatus switch { 0 => false, 1 => true, _ => null };
+
     public static BatteryInfo Info()
     {
         int? pct = null;
