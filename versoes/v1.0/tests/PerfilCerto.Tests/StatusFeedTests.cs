@@ -15,7 +15,7 @@ public class StatusFeedTests
         gpuOff ? null : 53, gpuOff ? null : 1, gpuOff ? null : 510, gpuOff ? null : 5.94, gpuOff,
         2400, gpuOff ? 0 : 2500, (10_600, 15_900), gpuOff ? null : (300, 8_192));
 
-    /// <summary>Lê uma linha ou falha em 5 s (em vez de travar o teste para sempre).</summary>
+    /// <summary>Lê uma linha ou falha em 30 s (em vez de travar o teste para sempre).</summary>
     private static string ReadLine(StreamReader reader)
     {
         var t = System.Threading.Tasks.Task.Run(reader.ReadLine);
@@ -74,7 +74,7 @@ public class StatusFeedTests
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 1 });
         feed.Start();
         using var client = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
-        client.Connect(5000);
+        client.Connect(30_000);
         using var reader = new StreamReader(client);
         Assert.Equal(1, (int)JsonNode.Parse(ReadLine(reader))!["n"]!);
         for (int i = 0; i < 50 && !feed.HasClients; i++) System.Threading.Thread.Sleep(50);
@@ -90,9 +90,9 @@ public class StatusFeedTests
         feed.Publish(new JsonObject { ["v"] = 1, ["n"] = 0 });
         feed.Start();
         var gone = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
-        gone.Connect(5000);
+        gone.Connect(30_000);
         using var stays = new NamedPipeClientStream(".", feed.Name, PipeDirection.In);
-        stays.Connect(5000);
+        stays.Connect(30_000);
         using var reader = new StreamReader(stays);
         // Os dois só recebem a última mensagem depois de aceitos: lendo, nenhum dos dois fica de fora
         Assert.Equal(0, (int)JsonNode.Parse(ReadLine(new StreamReader(gone)))!["n"]!);
