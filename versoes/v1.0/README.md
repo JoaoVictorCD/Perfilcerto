@@ -21,6 +21,7 @@ instância única, para não brigarem pelo hardware).
   e vermelha (CPU 95 °C, GPU 87 °C); é só aviso. Só lê os sensores com a janela aberta
   ou o MacShell ligado. Com a placa NVIDIA dormindo, não pergunta nada que a acorde: o clock
   aparece como "parada" e o consumo, como "—".
+  Em outra aba, ou com a janela minimizada, lê a cada 4 s em vez de 1 s.
 - Troca de perfil pelo botão do cabeçalho (de qualquer aba), pela aba Perfis e pelo ícone: Economia, Equilibrado,
   Desempenho e Manual; chave **Perfis do PerfilCerto × Perfis de fábrica
   (ASUS)**; modo Eco (placa dedicada desligada no Economia); curvas de
@@ -218,6 +219,7 @@ própria memória. Medido em 24/12/2026 só com a janela, dados de teste: 117 MB
 | `src/PerfilCerto/AgentMode.cs` | Os modos sem janela e com administrador: o agente e a instalação dele |
 | `src/PerfilCerto.Core/Core/WpfNative.cs` | Carrega as DLLs nativas do WPF sem passar pela pasta temporária |
 | `src/PerfilCerto.Core/Hardware/ProtectedFile.cs` | Conserta a permissão do .exe: só administradores podem trocá-lo |
+| `src/PerfilCerto.Core/Core/SensorPace.cs` | De quanto em quanto tempo a janela lê os sensores e o lugar de cada leitura no gráfico |
 | `src/PerfilCerto.Core/Core/FreezeWatch.cs` | Mede as travadas da janela e o que a thread dela fez nesse tempo |
 | `src/PerfilCerto.Core/Core/BenchRestore.cs` | O que dizer sobre a volta ao perfil de antes, no fim da pontuação |
 | `src/PerfilCerto.Core/Core/ProfileService.cs` | Resolver e aplicar perfis (fonte, Eco, ventoinhas) |

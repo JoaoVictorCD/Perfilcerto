@@ -12,7 +12,7 @@ public sealed record Reading(
     int? FanCpuRpm, int? FanGpuRpm,
     (int UsedMb, int TotalMb)? Ram, (int UsedMb, int TotalMb)? Vram);
 
-/// <summary>Lê os sensores sob demanda (a janela pede uma vez por segundo, só
+/// <summary>Lê os sensores sob demanda (a janela pede no ritmo de SensorPace, só
 /// enquanto está aberta, e o canal de estado a cada 2 s, se houver alguém ouvindo).</summary>
 public sealed class SensorMonitor : IDisposable
 {

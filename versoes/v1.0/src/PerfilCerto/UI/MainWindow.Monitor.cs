@@ -16,6 +16,11 @@ namespace PerfilCerto.App.UI;
 public partial class MainWindow
 {
     // -- monitor ------------------------------------------------------------
+    private DateTime _sampledAt = DateTime.MinValue;
+
+    /// <summary>A aba Monitor está mesmo na tela? Minimizada no dock, a janela continua "visível" para o WPF.</summary>
+    private bool MonitorInView => NavMonitor.IsChecked == true && WindowState != WindowState.Minimized;
+
     private async Task Tick()
     {
         ShowRunningTest();
@@ -23,11 +28,12 @@ public partial class MainWindow
         _sampling = true;
         try
         {
-            var r = await Task.Run(() => _app.Sensors.Sample());
-            _history.Add(r);
-            if (_history.Count > 120) _history.RemoveAt(0);
-            ShowReading(r);
-            ShowGpuProblem();
+            if (SensorPace.Due(MonitorInView, DateTime.Now - _sampledAt))
+            {
+                _sampledAt = DateTime.Now;
+                AddReading(await Task.Run(() => _app.Sensors.Sample()));
+                ShowGpuProblem();
+            }
             if (DateTime.UtcNow - _conflictsAt > TimeSpan.FromSeconds(10))
             {
                 _conflictsAt = DateTime.UtcNow;
@@ -40,6 +46,14 @@ public partial class MainWindow
         }
         catch (Exception ex) { Log.Error("Erro ao ler os sensores", ex); }
         finally { _sampling = false; }
+    }
+
+    private void AddReading(Reading r)
+    {
+        // A mesma leitura pode voltar (o canal de estado acabou de medir): não entra duas vezes no gráfico
+        if (_history.Count == 0 || _history[^1].Time != r.Time) _history.Add(r);
+        _history.RemoveAll(x => r.Time - x.Time > SensorPace.ChartSpan);
+        ShowReading(r);
     }
 
     private bool _restartingGpu;
@@ -141,7 +155,7 @@ public partial class MainWindow
         DrawChart(CpuChart, x => x.CpuTemp, x => x.CpuUtil);
         DrawChart(GpuChart, x => x.GpuTemp, x => x.GpuUtil);
         ShowPower(r);
-        Footer.Text = $"leitura a cada 1 s · {r.Time:HH:mm:ss}";
+        Footer.Text = $"leitura a cada {SensorPace.Interval(MonitorInView).TotalSeconds:0} s · {r.Time:HH:mm:ss}";
     }
 
     // Os gráficos são montados uma vez (e de novo só se o tamanho mudar); a cada segundo só os
@@ -170,13 +184,13 @@ public partial class MainWindow
         return lines;
     }
 
-    private static PointCollection Points<T>(List<T> data, Func<T, double?> f, double scale, double w, double h)
+    private static PointCollection Points<T>(List<T> data, Func<T, DateTime> time, Func<T, double?> f, double scale, double w, double h)
     {
         var pts = new PointCollection(data.Count);
         for (int i = 0; i < data.Count; i++)
         {
             if (f(data[i]) is not double v) continue;
-            pts.Add(new Point(w - (data.Count - 1 - i) * (w / 119.0), h - Math.Clamp(v / scale, 0, 1) * h));
+            pts.Add(new Point(SensorPace.ChartX(time(data[^1]) - time(data[i]), w), h - Math.Clamp(v / scale, 0, 1) * h));
         }
         pts.Freeze();
         return pts;
@@ -187,14 +201,14 @@ public partial class MainWindow
         double w = c.ActualWidth, h = c.ActualHeight;
         if (w <= 0 || h <= 0) return;
         var lines = ChartLines(c, "Dim", "Accent");
-        lines[0].Points = Points(_history, util, 100, w, h);
-        lines[1].Points = Points(_history, temp, 100, w, h);
+        lines[0].Points = Points(_history, x => x.Time, util, 100, w, h);
+        lines[1].Points = Points(_history, x => x.Time, temp, 100, w, h);
     }
 
     // -- energia, bateria e perfil ----------------------------------------------
     private BatteryInfo? _battery;
     private DateTime _batteryAt = DateTime.MinValue;
-    private readonly List<(double? Chips, double? System)> _power = new();
+    private readonly List<(DateTime Time, double? Chips, double? System)> _power = new();
 
     /// <summary>Consumo somado de CPU e placa de vídeo e, na bateria, o do notebook inteiro
     /// (a bateria informa quanto está entregando). A bateria é lida a cada 5 s (WMI é lento).</summary>
@@ -210,8 +224,8 @@ public partial class MainWindow
         }
         double? chips = r.CpuW is null && r.GpuW is null ? null : (r.CpuW ?? 0) + (r.GpuW ?? 0);
         double? system = _battery is { OnAc: false, RateW: double rate } && rate < 0 ? -rate : null;
-        _power.Add((chips, system));
-        if (_power.Count > 120) _power.RemoveAt(0);
+        if (_power.Count == 0 || _power[^1].Time != r.Time) _power.Add((r.Time, chips, system));
+        _power.RemoveAll(x => r.Time - x.Time > SensorPace.ChartSpan);
         Show(PowerChips, chips, "W", "0.0");
         Show(PowerSystem, system, "W", "0.0");
         PowerSystemLabel.Text = _battery?.OnAc == false ? "— Notebook inteiro" : "— Notebook (só na bateria)";
@@ -227,7 +241,7 @@ public partial class MainWindow
         double w = c.ActualWidth, h = c.ActualHeight;
         if (w <= 0 || h <= 0) return;
         double max = 20;
-        foreach (var (chips, system) in _power) max = Math.Max(max, Math.Max(chips ?? 0, system ?? 0));
+        foreach (var (_, chips, system) in _power) max = Math.Max(max, Math.Max(chips ?? 0, system ?? 0));
         max = Math.Ceiling(max / 20) * 20;                     // escala em degraus de 20 W
         var lines = ChartLines(c, "Dim", "Ok");
         if (_powerScale is null || !c.Children.Contains(_powerScale))
@@ -238,8 +252,8 @@ public partial class MainWindow
         }
         string scale = $"{max:0} W";
         if (_powerScale.Text != scale) _powerScale.Text = scale;
-        lines[0].Points = Points(_power, p => p.System, max, w, h);
-        lines[1].Points = Points(_power, p => p.Chips, max, w, h);
+        lines[0].Points = Points(_power, p => p.Time, p => p.System, max, w, h);
+        lines[1].Points = Points(_power, p => p.Time, p => p.Chips, max, w, h);
     }
 
     private void ShowBatteryAndState()

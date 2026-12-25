@@ -156,7 +156,7 @@ public partial class MainWindow : Window
         if (PageMonitor is null) return;   // ainda montando a janela
         var pages = new (RadioButton Nav, FrameworkElement Page, Action? OnOpen)[]
         {
-            (NavMonitor, PageMonitor, null),
+            (NavMonitor, PageMonitor, () => _ = Tick()),
             (NavProfiles, PageProfiles, OpenProfiles),
             (NavOpt, PageOpt, () => { if (!_app.Optimizing) RefreshOptimizeIntro(); }),
             (NavBench, PageBench, () => { if (!_app.Benchmarking) ShowLastBenchmark(); }),
