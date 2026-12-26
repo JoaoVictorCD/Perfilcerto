@@ -524,8 +524,7 @@
                                         <TextBlock x:Name="MacShellStatus" Style="{StaticResource Note}" Margin="0,8,0,0" />
                                         <TextBlock x:Name="MacShellOptionsTitle" Style="{StaticResource Label}" Text="Opções" Margin="0,18,0,6" />
                                         <StackPanel x:Name="MacShellOptionRows" />
-                                        <TextBlock x:Name="MacShellOptionsNote" Style="{StaticResource Note}" Margin="0,2,0,0"
-                                                   Text="Cada mudança grava no config.txt e reabre a barra (leva uns 3 segundos). Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps." />
+                                        <TextBlock x:Name="MacShellOptionsNote" Style="{StaticResource Note}" Margin="0,2,0,0" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

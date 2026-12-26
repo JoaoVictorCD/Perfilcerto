@@ -39,6 +39,11 @@ public static class MacShellSettings
         new(Widgets, "Widgets de desempenho na área de trabalho", "sim", YesNo),
     };
 
+    /// <summary>O texto embaixo das opções: do dock só se fala com a barra instalada.</summary>
+    public static string Note(bool barInstalled) =>
+        "Cada mudança grava no config.txt e reabre o estilo Mac (leva uns 3 segundos)." +
+        (barInstalled ? " Os apps do dock se escolhem pelo próprio dock: botão direito > Editar apps do Dock." : "");
+
     private static IEnumerable<Option> Known => Options.Concat(Switches);
 
     /// <summary>A chave do vídeo do papel de parede animado (caminho; vazio = desligado).</summary>

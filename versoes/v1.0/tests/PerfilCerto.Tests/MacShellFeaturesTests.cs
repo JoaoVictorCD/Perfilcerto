@@ -85,8 +85,17 @@ public sealed class MacShellFeaturesTests : IDisposable
 
     [Theory]
     [InlineData(null, null, "")]
-    [InlineData(200, null, "Memória em uso agora: 200 MB na barra, nos widgets e no controle do vídeo.")]
-    [InlineData(200, 900, "Memória em uso agora: 200 MB na barra, nos widgets e no controle do vídeo; 900 MB no papel animado.")]
+    [InlineData(200, null, "Memória em uso agora: 200 MB no estilo Mac, sem contar o vídeo.")]
+    [InlineData(200, 900, "Memória em uso agora: 200 MB no estilo Mac, sem contar o vídeo; 900 MB no papel animado.")]
     public void MemoryTextShowsOnlyWhatIsOpen(int? bar, int? video, string expected) =>
         Assert.Equal(expected, MacShellHost.DescribeMemory(bar, video));
+
+    /// <summary>Com só o vídeo instalado, a tela ainda explicava o dock (visto em 25/12/2026).</summary>
+    [Fact]
+    public void TheDockIsExplainedOnlyWithTheBar()
+    {
+        Assert.Contains("dock", MacShellSettings.Note(barInstalled: true));
+        Assert.DoesNotContain("dock", MacShellSettings.Note(barInstalled: false));
+        Assert.DoesNotContain("barra", MacShellSettings.Note(barInstalled: false));
+    }
 }

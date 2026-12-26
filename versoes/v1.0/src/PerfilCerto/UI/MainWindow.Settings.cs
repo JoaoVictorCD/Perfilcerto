@@ -208,6 +208,7 @@ public partial class MainWindow
             row.Visibility = useful ? Visibility.Visible : Visibility.Collapsed;
             any |= useful;
         }
+        MacShellOptionsNote.Text = MacShellSettings.Note(MacShellFeatures.Installed(MacShellFeatures.Bar, enabled));
         MacShellOptionsTitle.Visibility = MacShellOptionsNote.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         _macShellOptionsUpdating = false;
     }
@@ -218,7 +219,7 @@ public partial class MainWindow
         string key = (string)choices.Tag, value = (string)rb.Tag;
         string? exe = Environment.ProcessPath;
         _macShellBusy = true;
-        ShowMacShell("Gravando e reabrindo a barra...");
+        ShowMacShell("Gravando e reabrindo...");
         string message;
         try
         {
@@ -226,8 +227,8 @@ public partial class MainWindow
             {
                 MacShellSettings.Write(key, value);
                 Log.Info($"Aparência: MacShell {key}={value}");
-                if (!Config.Load().MacShell || exe is null) return "Gravado no config.txt. Vale quando a barra abrir de novo.";
-                return MacShellHost.Restart(exe) ?? "Gravado; a barra foi reaberta.";
+                if (!Config.Load().MacShell || exe is null) return "Gravado no config.txt. Vale quando o estilo Mac abrir de novo.";
+                return MacShellHost.Restart(exe) ?? "Gravado; o estilo Mac foi reaberto.";
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -330,7 +331,7 @@ public partial class MainWindow
     {
         string? exe = Environment.ProcessPath;
         _macShellBusy = true;
-        ShowVideoWallpaper(source is null ? "Desligando..." : "Copiando o vídeo e reabrindo a barra...");
+        ShowVideoWallpaper(source is null ? "Desligando..." : "Copiando o vídeo e abrindo...");
         string message;
         try
         {

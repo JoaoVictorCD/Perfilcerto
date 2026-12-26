@@ -165,7 +165,7 @@ public static class MacShellHost
     public static string DescribeMemory(int? barMb, int? videoMb)
     {
         if (barMb is null && videoMb is null) return "";
-        string bar = barMb is int b ? $"{b:N0} MB na barra, nos widgets e no controle do vídeo" : "";
+        string bar = barMb is int b ? $"{b:N0} MB no estilo Mac, sem contar o vídeo" : "";
         string video = videoMb is int v ? $"{v:N0} MB no papel animado" : "";
         return $"Memória em uso agora: {bar}{(bar.Length > 0 && video.Length > 0 ? "; " : "")}{video}.";
     }
