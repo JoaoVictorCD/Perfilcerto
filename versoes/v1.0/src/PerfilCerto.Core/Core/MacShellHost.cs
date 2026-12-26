@@ -212,7 +212,7 @@ public static class MacShellHost
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             Log.Error("Aparência: não foi possível abrir o MacShell", ex);
-            return $"A barra não abriu: {Files.Reason(ex)}. Feche e abra o PerfilCerto para tentar de novo.";
+            return $"O estilo Mac não abriu: {Files.Reason(ex)}. Feche e abra o PerfilCerto para tentar de novo.";
         }
     }
 
@@ -221,7 +221,7 @@ public static class MacShellHost
     {
         lock (Gate)
         {
-            if (!Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo. Tente de novo.";
+            if (!Stop(TimeSpan.FromSeconds(10))) return "O estilo Mac não fechou a tempo. Tente de novo.";
             return Open(exe);
         }
     }
@@ -270,7 +270,7 @@ public static class MacShellHost
     private static string? DisableCore(Config cfg)
     {
         if (!Stop(TimeSpan.FromSeconds(10)))
-            return "A barra não fechou a tempo. Tente de novo em alguns segundos.";
+            return "O estilo Mac não fechou a tempo. Tente de novo em alguns segundos.";
         cfg.MacShell = false;
         cfg.Save();
         string? problem = null;

@@ -98,4 +98,10 @@ public sealed class MacShellFeaturesTests : IDisposable
         Assert.DoesNotContain("dock", MacShellSettings.Note(barInstalled: false));
         Assert.DoesNotContain("barra", MacShellSettings.Note(barInstalled: false));
     }
+
+    /// <summary>Uma opção que também aparece sem a barra não pode falar dela.</summary>
+    [Fact]
+    public void OptionsShownWithoutTheBarDoNotMentionIt() =>
+        Assert.All(MacShellSettings.Options.Where(o => !o.For.Contains(MacShellFeatures.Bar) || o.For.Length > 1),
+                   o => Assert.DoesNotMatch("(?i)barra|dock", o.Label));
 }

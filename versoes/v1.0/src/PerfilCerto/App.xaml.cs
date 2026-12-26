@@ -125,13 +125,14 @@ public partial class App : Application
         var batteryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         batteryTimer.Tick += (_, _) =>
         {
-            if (Battery.CheckFullOnce(_asus))
+            bool full = Battery.CheckFullOnce(_asus);
+            if (full)
                 Tray.Notify("Bateria cheia", Battery.LimitProblem is string problem
                     ? $"A carga completa terminou, mas o limite de carga pode não ter voltado. {problem}"
                     : "A carga completa terminou; o limite de carga voltou.");
             Window?.RefreshBattery();
             _ = FollowPlug("conferência de cada minuto", quiet: true);     // a troca que um teste em andamento adiou
-            _ = OfferPlugSwitch();                      // o aviso que a tela bloqueada ou um jogo adiou
+            if (!full) _ = OfferPlugSwitch();           // o aviso que a tela bloqueada ou um jogo adiou; dois juntos, um some
         };
         batteryTimer.Start();
 

@@ -68,7 +68,7 @@ public static class MacShellFeatures
             return null;
         }
         bool last = !All.Any(f => f.Key != key && Installed(f.Key, true));
-        if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "A barra não fechou a tempo; nada mudou. Tente de novo.";
+        if (!MacShellHost.Stop(TimeSpan.FromSeconds(10))) return "O estilo Mac não fechou a tempo; nada mudou. Tente de novo.";
         try
         {
             Clear(key);

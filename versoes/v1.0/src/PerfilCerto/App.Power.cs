@@ -74,7 +74,7 @@ public partial class App
                     UserNotice.CanShow);
         });
         if (!offer) return;
-        Log.Info("Aviso da troca ao sair da tomada mostrado (só aparece uma vez)");
+        Log.Info("Aviso da troca ao sair da tomada enviado ao Windows (só uma vez)");
         Tray.Notify("Notebook na bateria",
             "O PerfilCerto pode trocar sozinho para o Economia ao sair da tomada e voltar ao perfil de antes quando ela é ligada. Clique aqui para escolher.",
             onClick: () =>
