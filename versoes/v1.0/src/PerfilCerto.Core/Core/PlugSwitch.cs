@@ -1,3 +1,5 @@
+using System;
+
 namespace PerfilCerto.Core;
 
 /// <summary>
@@ -46,6 +48,22 @@ public static class PlugSwitch
         var cfg = Config.Load(file);
         cfg.PluggedProfile = null;
         return cfg.TrySave();
+    }
+
+    /// <summary>
+    /// Se é hora de apresentar a troca automática, que vem desligada: uma única vez, na bateria, a quem nunca
+    /// mexeu nela. Já grava que apareceu; se não gravar, não mostra, senão o aviso se repetiria.
+    /// </summary>
+    /// <param name="allowed">Se o Economia pode ser aplicado neste notebook, com esta configuração.</param>
+    /// <param name="canShow">Se a pessoa veria um aviso agora; só é perguntado quando todo o resto já permite.</param>
+    public static bool TakeOffer(bool? onAc, Func<Config, bool> allowed, Func<bool> canShow, string? file = null)
+    {
+        if (onAc != false) return false;
+        var cfg = Config.Load(file);
+        if (cfg.Unread || cfg.EconomyOnBatteryChosen || cfg.PlugOfferShown) return false;
+        if (cfg.ActiveProfile is null or ProfileNames.Economia || !allowed(cfg) || !canShow()) return false;
+        cfg.PlugOfferShown = true;
+        return cfg.TrySave() is null;
     }
 
     /// <summary>Liga ou desliga. Ligada já na bateria, vale a partir da próxima vez que sair da tomada.</summary>

@@ -9,6 +9,7 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly App _app;
     private readonly NotifyIcon _icon;
+    private Action? _balloonClick;       // o que o balão mais recente faz ao ser clicado; null = nada
 
     public TrayIcon(App app)
     {
@@ -25,6 +26,7 @@ public sealed class TrayIcon : IDisposable
         {
             if (e.Button == MouseButtons.Left) _app.ShowMainWindow();
         };
+        _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
         BuildMenu();
         Refresh();
     }
@@ -93,12 +95,16 @@ public sealed class TrayIcon : IDisposable
     public void NotifyWarnings(SwitchResult r)
     {
         if (r.Warnings.Count == 0 || (_app.Window?.ShowsSwitchResult ?? false)) return;
+        _balloonClick = null;
         _icon.ShowBalloonTip(6000, $"PerfilCerto - {ProfileNames.Display(r.Profile)}",
                              Short(string.Join(" ", r.Warnings)), ToolTipIcon.Warning);
     }
 
-    public void Notify(string title, string text) =>
+    public void Notify(string title, string text, Action? onClick = null)
+    {
+        _balloonClick = onClick;
         _icon.ShowBalloonTip(8000, title, Short(text), ToolTipIcon.Info);
+    }
 
     /// <summary>O balão do Windows aceita até 255 caracteres.</summary>
     private static string Short(string text) => text.Length > 250 ? text[..250] + "…" : text;

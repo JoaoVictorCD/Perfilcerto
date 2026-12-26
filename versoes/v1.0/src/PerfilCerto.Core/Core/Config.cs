@@ -242,6 +242,16 @@ public sealed class Config
         set => Root["economia_na_bateria"] = value;
     }
 
+    /// <summary>A pessoa já ligou ou desligou a troca alguma vez: não precisa do aviso que a apresenta.</summary>
+    public bool EconomyOnBatteryChosen => Root["economia_na_bateria"] is not null;
+
+    /// <summary>O aviso que apresenta a troca ao sair da tomada já apareceu (só aparece uma vez).</summary>
+    public bool PlugOfferShown
+    {
+        get => GetBool("aviso_da_tomada_visto");
+        set => Root["aviso_da_tomada_visto"] = value;
+    }
+
     /// <summary>O perfil a que voltar na tomada; null = o notebook não está numa saída da tomada já tratada.</summary>
     public string? PluggedProfile
     {

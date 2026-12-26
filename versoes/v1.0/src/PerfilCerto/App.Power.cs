@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using PerfilCerto.Core;
+using PerfilCerto.Hardware;
 
 namespace PerfilCerto.App;
 
@@ -28,6 +29,7 @@ public partial class App
             await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
             // Trocar de perfil já grava as curvas de ventoinha
             if (!await await Dispatcher.InvokeAsync(() => FollowPlug(reason))) Profiles.ReapplyFans(reason);
+            _ = Dispatcher.BeginInvoke(new Action(() => _ = OfferPlugSwitch()));
         });
         Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
     }
@@ -56,5 +58,29 @@ public partial class App
         if (r.Applied && r.Warnings.Count == 0)        // com aviso, o próprio aviso aparece
             Tray.Notify($"{ProfileNames.Display(switchTo)} ativo", $"{why}: o perfil foi trocado sozinho. Dá para mudar isso na aba Bateria.");
         return r.Applied;
+    }
+
+    /// <summary>Apresenta a troca automática, uma única vez (PlugSwitch.TakeOffer). Chamado na thread da janela.
+    /// Com a tela bloqueada ou um jogo em tela cheia, espera: a conferência de cada minuto tenta de novo.</summary>
+    private async Task OfferPlugSwitch()
+    {
+        if (TestRunning || SwitchingNow) return;
+        bool? onAc = Battery.OnAc();
+        bool offer = await Task.Run(() =>
+        {
+            lock (_plugGate)
+                return PlugSwitch.TakeOffer(onAc,
+                    cfg => TestedModel.CanApply(ProfileNames.Economia, cfg.Source) && cfg.CanChoose(ProfileNames.Economia),
+                    UserNotice.CanShow);
+        });
+        if (!offer) return;
+        Log.Info("Aviso da troca ao sair da tomada mostrado (só aparece uma vez)");
+        Tray.Notify("Notebook na bateria",
+            "O PerfilCerto pode trocar sozinho para o Economia ao sair da tomada e voltar ao perfil de antes quando ela é ligada. Clique aqui para escolher.",
+            onClick: () =>
+            {
+                ShowMainWindow();
+                Window?.OpenBattery();
+            });
     }
 }

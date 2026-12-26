@@ -131,6 +131,7 @@ public partial class App : Application
                     : "A carga completa terminou; o limite de carga voltou.");
             Window?.RefreshBattery();
             _ = FollowPlug("conferência de cada minuto", quiet: true);     // a troca que um teste em andamento adiou
+            _ = OfferPlugSwitch();                      // o aviso que a tela bloqueada ou um jogo adiou
         };
         batteryTimer.Start();
 

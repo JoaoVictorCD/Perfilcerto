@@ -132,4 +132,56 @@ public sealed class PlugSwitchTests : IDisposable
     [InlineData(1, true)]
     [InlineData(255, null)]
     public void TheUnknownAnswerFromWindowsIsNotBattery(byte line, bool? expected) => Assert.Equal(expected, Battery.ReadAc(line));
+
+    private bool Offer(bool? onAc = false, bool allowed = true, bool canShow = true) =>
+        PlugSwitch.TakeOffer(onAc, _ => allowed, () => canShow, File);
+
+    [Fact]
+    public void TheOfferAppearsOnlyOnce()
+    {
+        Choose(Balanced);
+        Assert.False(Offer(onAc: true));
+        Assert.False(Offer(onAc: null));
+        Assert.True(Offer());
+        Assert.False(Offer());
+        Assert.False(Config.Load(File).EconomyOnBattery);      // só apresenta: não liga nada
+    }
+
+    /// <summary>Tela bloqueada ou jogo: a única vez não pode se perder sem ninguém ver.</summary>
+    [Fact]
+    public void AnOfferNobodyWouldSeeWaits()
+    {
+        Choose(Balanced);
+        Assert.False(Offer(canShow: false));
+        Assert.False(Offer(allowed: false));
+        Assert.True(Offer());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhoAlreadyChoseGetsNoOffer(bool enabled)
+    {
+        Choose(Balanced);
+        Assert.Null(PlugSwitch.SetEnabled(enabled, onAc: true, File));
+        Assert.False(Offer());
+    }
+
+    [Fact]
+    public void InEconomyThereIsNothingToOffer()
+    {
+        Choose(Eco);
+        Assert.False(Offer());
+        Choose(Balanced);
+        Assert.True(Offer());
+    }
+
+    /// <summary>Sem conseguir gravar que apareceu, o aviso voltaria a cada minuto: melhor não mostrar.</summary>
+    [Fact]
+    public void WithoutSavingThereIsNoOffer()
+    {
+        Choose(Balanced);
+        using var busy = new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Assert.False(Offer());
+    }
 }

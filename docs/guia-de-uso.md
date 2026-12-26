@@ -64,7 +64,8 @@ Com a placa desligada no modo Eco, a parte dela não é testada e vale o resulta
 
 **Ao sair da tomada** (desligado de início): troca sozinho para o Economia e volta ao perfil de antes quando
 a tomada é ligada. Se você escolher outro perfil na bateria, vale a sua escolha. Durante um teste, a troca
-espera ele terminar.
+espera ele terminar. Se você nunca mexeu nessa opção, um aviso a apresenta uma única vez, na bateria; clicar
+nele abre esta aba.
 
 ### Drivers
 

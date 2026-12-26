@@ -14,6 +14,8 @@ public partial class MainWindow
 
     private string CurrentPage() => NavItems.FirstOrDefault(n => n.IsChecked == true)?.Content?.ToString() ?? "?";
 
+    public void OpenBattery() => NavBattery.IsChecked = true;
+
     private void ShowShortcutTips()
     {
         for (int i = 0; i < NavItems.Length; i++) NavItems[i].ToolTip = $"Ctrl+{i + 1}";
