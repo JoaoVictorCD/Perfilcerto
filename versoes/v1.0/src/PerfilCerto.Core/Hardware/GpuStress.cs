@@ -210,7 +210,19 @@ public sealed class GpuStress : IDisposable
         if (code != 0) throw new CudaException(name, code);
     }
 
+    /// <summary>Se algo falhar no meio, solta o que já abriu: quem chama não recebe o objeto para soltar, e cada
+    /// falha prendia uns 170 MB até o programa fechar (medido em 27/12/2026).</summary>
     private void Open()
+    {
+        try { OpenContext(); }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private void OpenContext()
     {
         Call("cuInit", Native.cuInit(0));
         Call("cuDeviceGet", Native.cuDeviceGet(out int dev, 0));
