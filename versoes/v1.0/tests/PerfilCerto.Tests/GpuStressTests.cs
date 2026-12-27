@@ -17,5 +17,5 @@ public class GpuStressTests
     }
 
     [Fact]
-    public void TheSizeIsAlwaysWholeNumbersOf4Bytes() => Assert.Equal(0UL, GpuStress.MemBytes(1001, GpuStress.FullMemBytes) % 4);
+    public void TheSizeIsAlwaysWholeNumbersOf4Bytes() => Assert.Equal(600UL, GpuStress.MemBytes(1005, GpuStress.FullMemBytes));
 }
