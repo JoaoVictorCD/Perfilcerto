@@ -39,7 +39,7 @@ public sealed class StressResult
 /// em PTX, compilados pelo driver para a placa instalada.
 ///   alu_stress: contas em ponto flutuante (FMA) + hash inteiro. O resultado precisa ser
 ///               IDÊNTICO toda vez; um bit diferente = clock alto demais.
-///   mem_write / mem_verify: escreve um padrão em 60% da memória livre (até 2 GiB), confere
+///   mem_write / mem_verify: escreve um padrão em 60% da memória livre (até FullMemBytes), confere
 ///               e mede a banda (memória instável corrige erros sozinha e fica lenta).
 /// Cada lançamento dura ~120 ms, longe dos ~2 s em que o Windows reinicia o driver (TDR).
 /// </summary>
@@ -187,7 +187,23 @@ public sealed class GpuStress : IDisposable
     public uint MemElems { get; private set; }
     public Func<bool>? StopCheck { get; set; }
 
-    public GpuStress() => Open();
+    /// <summary>Para validar ajustes (Otimizar): o máximo que se confere, e cabe em índice de 32 bits.</summary>
+    public const ulong FullMemBytes = 2UL * 1024 * 1024 * 1024;
+
+    /// <summary>Para um teste rápido (Diagnóstico). O Windows desconta a memória da placa também do limite de memória
+    /// do PC: com os 2 GiB, a folga caiu de 1.529 para 276 MB (medido em 26/12/2026).</summary>
+    public const ulong QuickMemBytes = 512UL * 1024 * 1024;
+
+    private readonly ulong _maxMemBytes;
+
+    public GpuStress(ulong maxMemBytes = FullMemBytes)
+    {
+        _maxMemBytes = maxMemBytes;
+        Open();
+    }
+
+    /// <summary>Quanta memória da placa testar: 60% da livre, até o máximo, em múltiplos de 4 bytes.</summary>
+    public static ulong MemBytes(ulong free, ulong max) => Math.Min((ulong)(free * 0.6), max) / 4 * 4;
 
     private static void Call(string name, int code)
     {
@@ -207,8 +223,7 @@ public sealed class GpuStress : IDisposable
         Call("cuMemAlloc_v2", Native.cuMemAlloc_v2(out _out, (nuint)(AluBlocks * AluThreads * 4)));
         Call("cuMemAlloc_v2", Native.cuMemAlloc_v2(out _err, 4));
         Call("cuMemGetInfo_v2", Native.cuMemGetInfo_v2(out nuint free, out _));
-        // 60% da memória livre, no máximo 2 GiB (cabe em índice de 32 bits).
-        ulong memBytes = Math.Min((ulong)((double)(ulong)free * 0.6), 2UL * 1024 * 1024 * 1024) / 4 * 4;
+        ulong memBytes = MemBytes(free, _maxMemBytes);
         MemElems = (uint)(memBytes / 4);
         Call("cuMemAlloc_v2", Native.cuMemAlloc_v2(out _buf, (nuint)memBytes));
     }

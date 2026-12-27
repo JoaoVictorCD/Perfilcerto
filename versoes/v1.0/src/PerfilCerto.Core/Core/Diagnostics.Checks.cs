@@ -286,7 +286,7 @@ public sealed partial class Diagnostics
     {
         if (_gpu.Parked) return GpuSkipped("Teste curto (CUDA)");
         if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
-        using var stress = new GpuStress();
+        using var stress = new GpuStress(GpuStress.QuickMemBytes);
         stress.Calibrate();
         stress.MakeReference();
         int stop = Limits.EffectiveGpuTempStop(_nvml.SlowdownTemperature());
