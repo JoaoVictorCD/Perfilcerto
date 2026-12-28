@@ -2,7 +2,7 @@
 
 [← Voltar ao início](../README.md)
 
-A aba tem cinco partes. Só a que está aberta lê o que precisa.
+A aba tem seis partes. Só a que está aberta lê o que precisa.
 
 ## Aparência
 
@@ -70,6 +70,14 @@ segurança do próprio Windows continuam chegando. Vem desligado. Com ele, atual
 Ele continua valendo se você remover o PerfilCerto: clique em Desfazer antes.
 
 O valor de antes fica guardado no `backup.json` do MacShell.
+
+## Luzes
+
+Mostra os aparelhos com luz que o Windows 11 encontrou (teclado, mouse e outros), se a Iluminação Dinâmica
+está ligada em cada um e o brilho. O botão abre a tela do Windows, onde a cor e o efeito são escolhidos.
+
+O PerfilCerto **só lê**: não muda a luz de nenhum aparelho. O estado é o que o Windows tem anotado; se outro
+programa também controla a luz (Armoury Crate, G HUB), ela pode estar diferente. Precisa do Windows 11 22H2.
 
 ## ASUS
 

@@ -36,6 +36,7 @@ public partial class MainWindow
             (TabMacBar, PartMacBar, () => ShowMacShell(Kept(MacShellStatus))),
             (TabWallpaper, PartWallpaper, () => { ShowWallpaper(); ShowVideoWallpaper(); LoadGallery(Kept(GalleryStatus)); }),
             (TabWindows, PartWindows, () => ShowWindowsTweaks()),
+            (TabLights, PartLights, ShowLights),
             (TabAsus, PartAsus, () => ShowAsusServices(Kept(AsusServicesStatus))),
         };
         foreach (var (tab, part, load) in parts)
