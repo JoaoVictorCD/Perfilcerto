@@ -96,6 +96,15 @@ Veja [Personalização](personalizacao.md).
 
 Fechar ou minimizar a janela deixa o programa no ícone. Para encerrar, use **Sair** no menu do ícone.
 
+De 2 a 3 minutos depois de fechada, o programa se reabre só com o ícone, para devolver a memória da janela. O
+ícone some por um instante, e o perfil e as ventoinhas não mudam. Ele espera se houver uma troca de perfil ou
+um aviso recente. A memória continua em uso nestes casos:
+
+- a janela foi fechada durante um teste ou uma instalação: ela fica guardada com o resultado, até você abri-la e fechá-la de novo;
+- a janela foi minimizada com a barra do Mac aberta, porque ela continua no dock;
+- o programa está aberto como administrador;
+- a placa de vídeo não responde ou o limite de carga foi recusado.
+
 ## Se algo der errado
 
 | Problema | O que fazer |

@@ -54,6 +54,8 @@ public partial class MainWindow : Window
         _watch.Tick += (_, _) => Watch();
         IsVisibleChanged += (_, _) =>
         {
+            // Algo ainda rodando: o resultado (como "reinicie para terminar") só existe nesta janela, então ela fica
+            HiddenAt = IsVisible || Working || _app.TestRunning ? null : DateTime.UtcNow;
             if (IsVisible)
             {
                 _timer.Start();
@@ -77,6 +79,13 @@ public partial class MainWindow : Window
         RefreshProfiles();
         RefreshUpdate();
     }
+
+    /// <summary>Desde quando está fechada sem nada em andamento (UTC); null = aberta, ou fechada no meio de algo.</summary>
+    public DateTime? HiddenAt { get; private set; }
+
+    /// <summary>Uma tarefa desta janela em andamento, que não pode ser cortada.</summary>
+    public bool Working => _installingDrivers || !BtnDrivers.IsEnabled || _macShellBusy || _tweaksBusy || _asusServicesBusy
+                           || _restartingGpu || _stressRunning || _batteryWork > 0;
 
     protected override void OnSourceInitialized(EventArgs e)
     {

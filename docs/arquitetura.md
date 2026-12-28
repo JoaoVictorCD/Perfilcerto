@@ -10,7 +10,7 @@ Todos são o mesmo `.exe`, aberto de jeitos diferentes:
 
 | Processo | Como abre | Administrador |
 |---|---|---|
-| Janela e ícone | Sem argumentos, ou com `--bandeja` | Não |
+| Janela e ícone | Sem argumentos, ou com `--bandeja` (`--recolhido`: no lugar da cópia que tinha a janela) | Não |
 | Agente | `--agente`, pela tarefa agendada | Sim |
 | Estilo Mac (barra, widgets) | `--aparencia` | Não |
 | Vigia da barra | `--aparencia --vigia` | Não |

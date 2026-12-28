@@ -13,6 +13,7 @@ public partial class MainWindow
     // -- bateria -----------------------------------------------------------------
     private bool _batteryUpdating;
     private bool? _chargeSupported;
+    private int _batteryWork;            // ações desta aba em andamento: o resultado delas só aparece aqui
 
     private string? _batteryProblem;     // fica até a próxima ação ou até reabrir a aba: a atualização de cada minuto não a apaga
 
@@ -83,7 +84,9 @@ public partial class MainWindow
     {
         if (_batteryUpdating) return;
         bool on = sender == PlugOn;
-        _plugProblem = await Task.Run(() => PlugSwitch.SetEnabled(on, Battery.OnAc()));
+        _batteryWork++;
+        try { _plugProblem = await Task.Run(() => PlugSwitch.SetEnabled(on, Battery.OnAc())); }
+        finally { _batteryWork--; }
         if (_plugProblem is null) Log.Info($"Troca ao sair da tomada: {(on ? "ligada" : "desligada")}");
         ShowPlug(Config.Load());
     }
@@ -104,29 +107,37 @@ public partial class MainWindow
 
     private async Task ChangeCharge(Func<bool> change)
     {
+        _batteryWork++;
         try { _batteryProblem = await Task.Run(change) || Battery.LimitProblem is not null ? null : "A BIOS não aceitou o limite de carga."; }
         catch (System.IO.IOException ex)
         {
             Log.Error("Limite de carga não gravado", ex);
             _batteryProblem = ex.Message;
         }
+        finally { _batteryWork--; }
         RefreshBattery();
+    }
+
+    /// <returns>O código de saída do powercfg; -1 = não terminou em 30 s.</returns>
+    private static int MakeBatteryReport(string file)
+    {
+        var psi = new ProcessStartInfo("powercfg", $"/batteryreport /output \"{file}\"")
+        {
+            CreateNoWindow = true, UseShellExecute = false,
+        };
+        using var p = Process.Start(psi)!;
+        p.WaitForExit(30000);
+        return p.HasExited ? p.ExitCode : -1;
     }
 
     private async void BatteryReport_Click(object sender, RoutedEventArgs e)
     {
         string file = System.IO.Path.Combine(Paths.DataDir, "relatorio-bateria.html");
         ShowCharge("Gerando o relatório da bateria do Windows...");
-        int code = await Task.Run(() =>
-        {
-            var psi = new ProcessStartInfo("powercfg", $"/batteryreport /output \"{file}\"")
-            {
-                CreateNoWindow = true, UseShellExecute = false,
-            };
-            using var p = Process.Start(psi)!;
-            p.WaitForExit(30000);
-            return p.HasExited ? p.ExitCode : -1;
-        });
+        _batteryWork++;
+        int code;
+        try { code = await Task.Run(() => MakeBatteryReport(file)); }
+        finally { _batteryWork--; }
         if (code == 0 && System.IO.File.Exists(file))
             Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
         _batteryProblem = code != 0 ? "O Windows não gerou o relatório da bateria." : null;

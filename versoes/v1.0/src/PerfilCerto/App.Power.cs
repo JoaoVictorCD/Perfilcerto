@@ -13,11 +13,17 @@ public partial class App
     // O Windows avisa a mesma troca duas ou três vezes seguidas: só a última, 2 s depois, reaplica.
     private CancellationTokenSource? _powerPending;
     private readonly object _plugGate = new();
+    private long _powerChangedAt = Environment.TickCount64;
 
     private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
+        Interlocked.Exchange(ref _powerChangedAt, Environment.TickCount64);
         if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
-        string reason = e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada";
+        ReactToPower(e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada");
+    }
+
+    private void ReactToPower(string reason)
+    {
         var pending = new CancellationTokenSource();
         Interlocked.Exchange(ref _powerPending, pending)?.Cancel();
         Task.Run(async () =>

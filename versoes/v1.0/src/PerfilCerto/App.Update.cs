@@ -8,12 +8,14 @@ namespace PerfilCerto.App;
 /// <summary>Atualização automática: procurar (sozinho) e instalar (só com o clique do usuário).</summary>
 public partial class App
 {
-    /// <summary>Consulta as Releases. Não baixa nada.</summary>
-    public async Task CheckForUpdates()
+    /// <summary>Consulta as Releases. Não baixa nada. false = não deu para consultar.</summary>
+    public async Task<bool> CheckForUpdates()
     {
+        bool checkedNow = false;
         try
         {
             AvailableUpdate = await Updater.CheckAsync(Version);
+            checkedNow = true;
             UpdateStatus = AvailableUpdate is null
                 ? $"Você está na versão mais nova ({Version}). Verificado às {DateTime.Now:HH:mm}."
                 : $"Versão {AvailableUpdate.Version} disponível.";
@@ -34,6 +36,7 @@ public partial class App
         string summary = AvailableUpdate is not null ? "" : UpdateStatus.StartsWith("Você está") ? "Verificação de atualização: nenhuma versão mais nova" : $"Verificação de atualização falhou: {UpdateStatus}";
         if (summary != "" && summary != _lastCheckLog) { _lastCheckLog = summary; Log.Info(summary); }
         Window?.RefreshUpdate();
+        return checkedNow;
     }
 
     /// <summary>
@@ -97,18 +100,32 @@ public partial class App
     /// <summary>Passa a vez para a versão nova. Daqui não há volta (o .exe já foi trocado): este processo sempre
     /// fecha, mesmo com erro. Antes, um erro aqui o deixava aberto sem janela, sem ícone e sem aviso.</summary>
     private Task Reopen(string exe, string version, bool barClosed) => Updater.HandOverAsync(
-        release:
-        [
-            () => _stopShowing.Set(),         // abrir pelo atalho passa a chamar a versão nova, não esta
-            () => Window?.CloseForReal(),
-            () => Tray.Dispose(),
-            StopStatusFeed,                   // com dois canais ao mesmo tempo, a barra não reconhece o da versão nova
-            () => _mutex?.ReleaseMutex(),     // a versão nova precisa da trava de instância única
-            () => _mutex?.Dispose(),
-            () => _mutex = null,
-        ],
+        release: ReleaseSteps(),
         open: () => Updater.StartNewAsync(exe),
         notOpened: ex => ExitMessage = Updater.NotOpenedText(version, exe, ex, barClosed),
-        cleanup: [() => Sensors.Dispose(), () => _gpu?.Dispose(), () => _asus?.Dispose()],
+        cleanup: CleanupSteps(),
         exit: Shutdown);
+
+    /// <summary>O que soltar para a próxima cópia poder assumir.</summary>
+    private Action[] ReleaseSteps() =>
+    [
+        DropNext,                         // numa atualização, a cópia só com o ícone à espera é da versão antiga
+        StopShowing,
+        () => Window?.CloseForReal(),
+        () => Tray.Dispose(),
+        StopStatusFeed,                   // com dois canais ao mesmo tempo, a barra não reconhece o da próxima
+        () => _mutex?.ReleaseMutex(),     // a próxima precisa da trava de instância única
+        () => _mutex?.Dispose(),
+        () => _mutex = null,
+    ];
+
+    /// <summary>Abrir pelo atalho passa a chamar a próxima cópia; um clique que esta não chegou a atender vai junto.</summary>
+    private void StopShowing()
+    {
+        _stopShowing.Set();
+        _showThread?.Join(TimeSpan.FromSeconds(1));
+        if (_showPending) _showEvent?.Set();
+    }
+
+    private Action[] CleanupSteps() => [() => Sensors.Dispose(), () => _gpu?.Dispose(), () => _asus?.Dispose()];
 }

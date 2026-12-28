@@ -339,7 +339,7 @@ public static class Updater
         foreach (var step in steps)
         {
             try { step(); }
-            catch (Exception ex) { Log.Error("Atualização: erro ao fechar a versão antiga", ex); }   // o Windows solta ao sair
+            catch (Exception ex) { Log.Error("Passar a vez: erro ao fechar esta cópia", ex); }   // o Windows solta ao sair
         }
     }
 

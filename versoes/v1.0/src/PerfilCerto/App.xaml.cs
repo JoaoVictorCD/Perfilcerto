@@ -25,6 +25,8 @@ public partial class App : Application
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
     private readonly ManualResetEvent _stopShowing = new(false);
+    private Thread? _showThread;
+    private volatile bool _showPending;             // pediram a janela pelo atalho e ela ainda não abriu
     private AsusAcpi? _asus;
     private GpuHolder? _gpu;
 
@@ -67,12 +69,14 @@ public partial class App : Application
         };
 
         bool trayOnly = e.Args.Contains("--bandeja");
-        if (!AcquireSingleInstance())
+        var handover = TrayReturn.Parse(e.Args);        // só com o ícone, no lugar de uma cópia que fechou a janela
+        if (!(handover is null ? AcquireSingleInstance() : TakeOver()))
         {
             Shutdown();
             return;
         }
         // Com administrador, passa a vez para uma janela sem; sem, conecta ao agente (ou volta ao jeito de antes).
+        // No lugar de outra cópia, o agente já está conectado (TakeOver).
         if (Elevation.IsAdmin)
         {
             if (!e.Args.Contains("--admin") && HandOffToNormalWindow())
@@ -81,7 +85,7 @@ public partial class App : Application
                 return;
             }
         }
-        else if (!ConnectAgent())
+        else if (_agent is null && !ConnectAgent())
         {
             if (RelaunchAsAdmin())
             {
@@ -90,31 +94,39 @@ public partial class App : Application
             }
             Log.Info("Sem administrador e sem o agente: ajustes de hardware indisponíveis");
         }
-        _showEvent = CreateShowEvent();
+        _showEvent ??= CreateShowEvent();
         if (_showEvent is not null)
-            new Thread(() =>
+        {
+            _showThread = new Thread(() =>
             {
                 while (WaitHandle.WaitAny([_showEvent, _stopShowing]) == 0)
+                {
+                    _showPending = true;
                     Dispatcher.BeginInvoke(new Action(ShowMainWindow));
-            }) { IsBackground = true, Name = "mostrar-janela" }.Start();
+                }
+            }) { IsBackground = true, Name = "mostrar-janela" };
+            _showThread.Start();
+        }
 
         Updater.CleanupOld();
         Log.Info($"PerfilCerto {Version} (C#) iniciado{(trayOnly ? " na bandeja" : "")}"
                  + (Elevation.IsAdmin ? " como administrador" : _agent is not null ? " sem administrador, com o agente" : "")
-                 + (e.Args.Contains("--atualizado") ? " (acabou de ser atualizado)" : ""));
+                 + (e.Args.Contains("--atualizado") ? " (acabou de ser atualizado)" : "")
+                 + (handover is not null ? " (no lugar da cópia que tinha a janela)" : ""));
         _asus = AsusAcpi.TryOpen();
         _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
         Profiles = new ProfileService(_asus, _gpu);
         Sensors = new SensorMonitor(_asus, _gpu);
         StartStatusFeed();                              // outros programas (MacShell) leem daqui em vez de medir de novo
-        MacShellHost.StartWhenFree(Environment.ProcessPath, Config.Load().MacShell);    // a aparência do Mac, se ligada
+        if (handover is null)                           // na passagem ela fica como está: aberta, ou fechada pela pessoa
+            MacShellHost.StartWhenFree(Environment.ProcessPath, Config.Load().MacShell);    // a aparência do Mac, se ligada
         Tray = new TrayIcon(this);
         if (!trayOnly)
             ShowMainWindow();
 
         // Limite de carga: reiniciar cancela a "carga completa uma vez" (como no G-Helper) e reaplica o limite.
         var cfgBattery = Config.Load();
-        if (cfgBattery.ChargeFullOnce)
+        if (cfgBattery.ChargeFullOnce && handover is null)
         {
             cfgBattery.ChargeFullOnce = false;
             if (cfgBattery.TrySave() is string problem) Tray.Notify("Configuração não gravada", problem);
@@ -125,6 +137,7 @@ public partial class App : Application
         var batteryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         batteryTimer.Tick += (_, _) =>
         {
+            _ = ReturnToTray();
             bool full = Battery.CheckFullOnce(_asus);
             if (full)
                 Tray.Notify("Bateria cheia", Battery.LimitProblem is string problem
@@ -138,7 +151,12 @@ public partial class App : Application
 
         // Limite de carga, curvas e último perfil: chamadas à BIOS e arquivos, fora da thread da janela
         // (a janela ficava ~1 s parada ao abrir).
-        _ = StartupHardware();
+        if (handover is null) _ = StartupHardware();
+        else
+        {
+            _notifiedVersion = handover.NotifiedVersion;
+            if (handover.OnAc != Battery.OnAc()) ReactToPower("tomada ligada ou desligada");     // mudou bem na passagem
+        }
 
         // Procura atualização 20 s depois de abrir e depois a cada 6 horas (só procura; baixar é com o usuário).
         var updates = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(6) };
@@ -146,7 +164,9 @@ public partial class App : Application
         Dispatcher.BeginInvoke(new Action(async () =>
         {
             await Task.Delay(TimeSpan.FromSeconds(20));
-            await CheckForUpdates();
+            // Sem internet nessa hora, a versão nova só apareceria no menu do ícone 6 horas depois
+            for (int retry = 1; !await CheckForUpdates() && retry <= 3; retry++)
+                await Task.Delay(TimeSpan.FromMinutes(retry * 3));
             updates.Start();
         }));
     }
@@ -271,6 +291,8 @@ public partial class App : Application
 
     public void ShowMainWindow()
     {
+        if (_stopShowing.WaitOne(0)) return;       // esta cópia está saindo: o pedido já foi repassado à próxima
+        _showPending = false;
         try
         {
             Window ??= new MainWindow(this);
@@ -294,6 +316,7 @@ public partial class App : Application
     public void ExitApp()
     {
         Log.Info("Encerrando: 'Sair' no menu do ícone");
+        DropNext();                        // senão a cópia à espera da vez abriria depois do "Sair"
         if (_optTask is { IsCompleted: false })
         {
             // Nunca sair com um offset de teste aplicado: cancela e espera a GPU voltar ao padrão.

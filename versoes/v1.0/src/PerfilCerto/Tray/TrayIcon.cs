@@ -11,6 +11,11 @@ public sealed class TrayIcon : IDisposable
     private readonly NotifyIcon _icon;
     private Action? _balloonClick;       // o que o balão mais recente faz ao ser clicado; null = nada
 
+    /// <summary>Quando saiu o último aviso (UTC).</summary>
+    public DateTime NotifiedAt { get; private set; } = DateTime.MinValue;
+
+    public bool MenuOpen => _icon.ContextMenuStrip is { Visible: true };
+
     public TrayIcon(App app)
     {
         _app = app;
@@ -96,6 +101,7 @@ public sealed class TrayIcon : IDisposable
     {
         if (r.Warnings.Count == 0 || (_app.Window?.ShowsSwitchResult ?? false)) return;
         _balloonClick = null;
+        NotifiedAt = DateTime.UtcNow;
         _icon.ShowBalloonTip(6000, $"PerfilCerto - {ProfileNames.Display(r.Profile)}",
                              Short(string.Join(" ", r.Warnings)), ToolTipIcon.Warning);
     }
@@ -103,6 +109,7 @@ public sealed class TrayIcon : IDisposable
     public void Notify(string title, string text, Action? onClick = null)
     {
         _balloonClick = onClick;
+        NotifiedAt = DateTime.UtcNow;
         _icon.ShowBalloonTip(8000, title, Short(text), ToolTipIcon.Info);
     }
 
