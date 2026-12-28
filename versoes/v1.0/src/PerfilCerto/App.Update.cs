@@ -64,13 +64,14 @@ public partial class App
             bool barClosed = barWasOpen && await Task.Run(() => MacShellHost.Stop(TimeSpan.FromSeconds(8)));
             if (barWasOpen && !barClosed)
                 Log.Info("Aparência: o MacShell não fechou a tempo para a atualização");
-            Log.Info($"Baixando a versão {info.Version}");
-            string exe;
+            Log.Info($"Baixando a atualização (anunciada: {info.Version})");
+            string exe, version = info.Version;
             if (_agent is not null)
             {
                 // Sem administrador a janela não troca o .exe (pasta de programas): o agente baixa, confere,
                 // troca e reabre a si mesmo na versão nova.
-                exe = await Task.Run(() => AgentClient.Update(progress.Report));
+                (exe, string? installed) = await Task.Run(() => AgentClient.Update(progress.Report));
+                version = installed ?? version;
                 _agent.Dispose();
             }
             else
@@ -78,8 +79,8 @@ public partial class App
                 string file = await Updater.DownloadWithRetryAsync(info, progress);
                 exe = Updater.Install(file);
             }
-            Log.Info($"Instalada a versão {info.Version}; reabrindo");
-            await Reopen(exe, info.Version, barClosed);
+            Log.Info($"Instalada a versão {version}; reabrindo");
+            await Reopen(exe, version, barClosed);
             return null;
         }
         catch (Exception ex)

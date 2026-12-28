@@ -599,7 +599,7 @@
                                         <TextBlock Style="{StaticResource Note}" Text="Teclado, mouse e outros aparelhos que o Windows 11 controla pela Iluminação Dinâmica. A cor e o brilho de cada um mudam na tela do Windows. O estado abaixo é o que o Windows tem anotado; a luz real pode estar diferente." />
                                         <ToggleButton x:Name="HowLights" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
                                         <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowLights, Converter={StaticResource BoolToVis}}"
-                                                   Text="Esta parte só mostra: o PerfilCerto não muda a luz de nenhum aparelho. Se a luz não acender, aumente o brilho pela tecla Fn do teclado e veja se o programa do fabricante (Armoury Crate, G HUB) também está controlando a luz: dois ao mesmo tempo costumam brigar." />
+                                                   Text="Esta parte só mostra: o PerfilCerto não muda a luz de nenhum aparelho. Se a luz não acender, aumente o brilho pela tecla Fn do teclado e veja se o programa do fabricante (Armoury Crate, G HUB) também está controlando a luz: dois ao mesmo tempo costumam brigar. Se um mouse com fio não obedecer ao Windows, tire o cabo USB, espere 10 segundos e ligue de novo." />
                                         <StackPanel x:Name="LightRows" Margin="0,10,0,0" />
                                         <TextBlock x:Name="LightsStatus" Style="{StaticResource Note}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">

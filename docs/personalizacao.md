@@ -79,6 +79,9 @@ está ligada em cada um e o brilho. O botão abre a tela do Windows, onde a cor 
 O PerfilCerto **só lê**: não muda a luz de nenhum aparelho. O estado é o que o Windows tem anotado; se outro
 programa também controla a luz (Armoury Crate, G HUB), ela pode estar diferente. Precisa do Windows 11 22H2.
 
+Se um mouse com fio não obedecer ao Windows, tire o cabo USB, espere 10 segundos e ligue de novo. Resolveu num
+Logitech G502 HERO em 28/12/2026.
+
 ## ASUS
 
 Desativa só os serviços de telemetria, propaganda e atualização de aplicativos: análise e diagnóstico

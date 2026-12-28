@@ -65,12 +65,16 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 
     /// <summary>O agente baixa, confere e instala a versão nova; devolve o .exe para abrir.
     /// Usa uma conexão só sua: o download não trava as leituras do Monitor.</summary>
-    public static string Update(Action<double> progress)
+    public static (string Exe, string? Version) Update(Action<double> progress)
     {
         using var conn = Connection.Open(5000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
         var reply = conn.Send(AgentProtocol.Request(AgentProtocol.Update), progress, UpdateTimeout);
-        return (string?)reply["exe"] ?? throw new AgentException("O agente não informou o programa novo.");
+        return Installed(reply);
     }
+
+    /// <summary>O agente instala a mais nova na hora do clique, que pode ser outra que não a anunciada antes na tela.</summary>
+    public static (string Exe, string? Version) Installed(JsonObject reply) =>
+        ((string?)reply["exe"] ?? throw new AgentException("O agente não informou o programa novo."), (string?)reply["versao"]);
 
     /// <summary>Pede para o agente encerrar (a janela está saindo).</summary>
     public void Quit()

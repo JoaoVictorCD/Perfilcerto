@@ -71,7 +71,7 @@ public sealed class TrayIcon : IDisposable
             var install = new ToolStripMenuItem($"Instalar a versão {update.Version}") { Enabled = !_app.TestRunning && !switching };
             install.Click += async (_, _) =>
             {
-                Notify("PerfilCerto", $"Baixando a versão {update.Version}...");
+                Notify("PerfilCerto", "Baixando a versão mais nova...");
                 string? error = await _app.InstallUpdate(new Progress<double>(_ => { }));
                 if (error is null) return;
                 Notify("PerfilCerto - atualização", error);
