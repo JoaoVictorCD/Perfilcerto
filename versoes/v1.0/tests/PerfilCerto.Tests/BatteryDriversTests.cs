@@ -19,6 +19,28 @@ public sealed class BatteryDriversTests
     public void ChargeLimitOnlyManufacturerValues(int asked, int applied) => Assert.Equal(applied, Battery.Normalize(asked));
 
     [Fact]
+    public void TheBatteryQueryIsReadToTheEnd()     // largar no meio enche o registro WMI-Activity do Windows de avisos 5858
+    {
+        int finished = 0;
+        IEnumerable<object?> Answers()
+        {
+            yield return null;
+            yield return 83680u;
+            yield return 1u;
+            finished++;
+        }
+        Assert.Equal(83680, Battery.FirstInt(Answers()));
+        Assert.Equal(1, finished);
+    }
+
+    [Fact]
+    public void ABatteryWithoutAnswerHasNoValue()
+    {
+        Assert.Null(Battery.FirstInt([]));
+        Assert.Null(Battery.FirstInt([null, null]));
+    }
+
+    [Fact]
     public void BiosAndModelFromBiosVersion()
     {
         Assert.Equal(("FX608JHR", "312"), DriverUpdates.BiosAndModel("FX608JHR.312"));

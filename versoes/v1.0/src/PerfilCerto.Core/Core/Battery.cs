@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Management;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -196,14 +197,28 @@ public static class Battery
     {
         try
         {
-            using var searcher = new ManagementObjectSearcher(@"root\WMI", $"SELECT {prop} FROM {cls}");
-            using var results = searcher.Get();
-            foreach (ManagementObject o in results)
-                using (o)
-                    if (o[prop] is { } v) return Convert.ToInt32(v);
+            return FirstInt(WmiValues(cls, prop));
         }
         catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException
                                    or InvalidCastException or OverflowException) { }
         return null;
+    }
+
+    private static IEnumerable<object?> WmiValues(string cls, string prop)
+    {
+        using var searcher = new ManagementObjectSearcher(@"root\WMI", $"SELECT {prop} FROM {cls}");
+        using var results = searcher.Get();
+        foreach (ManagementObject o in results)
+            using (o) yield return o[prop];
+    }
+
+    /// <summary>O primeiro valor respondido; null = nenhum. Lê até o fim mesmo depois de achar: largar uma consulta
+    /// WMI no meio faz o Windows anotar um aviso (5858) no registro WMI-Activity, e isto roda a cada poucos segundos.</summary>
+    public static int? FirstInt(IEnumerable<object?> values)
+    {
+        int? first = null;
+        foreach (object? v in values)
+            if (first is null && v is not null) first = Convert.ToInt32(v);
+        return first;
     }
 }
