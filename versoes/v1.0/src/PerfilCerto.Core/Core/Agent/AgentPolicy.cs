@@ -87,7 +87,7 @@ public static class AgentPolicy
             ? null : "serviço ou tipo de inicialização fora da lista";
 
     /// <summary>
-    /// Valores de máquina (HKLM) dos ajustes do Windows: só estes três, só estes números, ou apagar
+    /// Valores de máquina (HKLM) dos ajustes do Windows: só estes, só com estes números, ou apagar
     /// (volta ao padrão do Windows). Nada de chaves livres pelo agente.
     /// </summary>
     public static string? CheckMachineValue(string subKey, string name, int? value)
@@ -97,6 +97,7 @@ public static class AgentPolicy
             (@"SYSTEM\CURRENTCONTROLSET\CONTROL\GRAPHICSDRIVERS", "HwSchMode") => new[] { 1, 2 },
             (@"SOFTWARE\POLICIES\MICROSOFT\WINDOWS\PERSONALIZATION", "NoLockScreen") => new[] { 0, 1 },
             (@"SOFTWARE\POLICIES\MICROSOFT\DSH", "AllowNewsAndInterests") => new[] { 0, 1 },
+            (@"SOFTWARE\POLICIES\MICROSOFT\WINDOWS\WINDOWSUPDATE", "ExcludeWUDriversInQualityUpdate") => new[] { 0, 1 },
             _ => null,
         };
         if (allowed is null) return "valor do registro fora da lista";

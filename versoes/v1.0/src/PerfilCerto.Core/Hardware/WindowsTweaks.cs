@@ -12,7 +12,7 @@ namespace PerfilCerto.Hardware;
 /// Os ajustes do Windows que o instalador do MacShell fazia, agora um por um, com desfazer. O valor de
 /// antes de cada mudança fica no mesmo backup.json do instalador (%LOCALAPPDATA%\MacShell), então o
 /// DESFAZER.bat antigo continua funcionando e o que ele já tinha guardado vale aqui. Os de HKLM
-/// (máquina) vão pelo agente, que só aceita estes três valores (AgentPolicy.CheckMachineValue).
+/// (máquina) vão pelo agente, que só aceita uma lista fechada (AgentPolicy.CheckMachineValue).
 /// </summary>
 public static class WindowsTweaks
 {
@@ -76,6 +76,11 @@ public static class WindowsTweaks
                 D(Cdm, "SubscribedContent-353694Enabled", 0), D(Cdm, "SubscribedContent-353696Enabled", 0),
                 D(Cdm, "SystemPaneSuggestionsEnabled", 0), D(Cdm, "SilentInstalledAppsEnabled", 0), D(Cdm, "SoftLandingEnabled", 0),
             }),
+        // Só os drivers: NoAutoUpdate, que corta também as correções de segurança, não entra aqui nem na lista do agente
+        new("sem-drivers-update", "Windows Update", "Windows Update sem trocar drivers",
+            "As correções de segurança do próprio Windows continuam chegando. Em troca, atualizar os drivers fica com você: placa de vídeo e ASUS na aba Drivers, " +
+            "o resto no site do fabricante. Um aparelho novo pode precisar do driver instalado à mão.", "Não muda os drivers já instalados.",
+            new[] { D(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", 1) }),
     };
 
     /// <summary>Os valores de papel de parede que o backup guarda (para "voltar ao anterior").</summary>

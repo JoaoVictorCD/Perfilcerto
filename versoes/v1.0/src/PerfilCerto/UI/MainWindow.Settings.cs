@@ -356,7 +356,7 @@ public partial class MainWindow
         ShowVideoWallpaper(message);
     }
 
-    // -- ajustes do Windows (do instalador do MacShell) -------------------------------------
+    // -- ajustes do Windows -------------------------------------
     private bool _tweaksBusy;
 
     private void ShowWindowsTweaks(string? message = null)
@@ -417,7 +417,7 @@ public partial class MainWindow
                 Grid.SetColumn(button, 2);
                 row.Children.Add(button);
             }
-            else state.ToolTip = "Sem valor de antes guardado: para desfazer, use as Configurações do Windows.";
+            else state.ToolTip = "Sem valor de antes guardado: desfaça por onde ele foi aplicado ou, se houver lá, pelas Configurações do Windows.";
             WindowsTweakRows.Children.Add(row);
         }
         if (message is null && WindowsTweaks.BackupLost)

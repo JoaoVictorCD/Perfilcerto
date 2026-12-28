@@ -71,7 +71,7 @@ public class AppearanceTests
     }
 
     [Fact]
-    public void AgentOnlyWritesTheThreeMachineValues()
+    public void AgentOnlyWritesTheListedMachineValues()
     {
         Assert.Null(AgentPolicy.CheckMachineValue(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2));
         Assert.Null(AgentPolicy.CheckMachineValue(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", null));
@@ -79,6 +79,22 @@ public class AppearanceTests
         Assert.NotNull(AgentPolicy.CheckMachineValue(@"SYSTEM\CurrentControlSet\Services\WinDefend", "Start", 4));
         Assert.NotNull(AgentPolicy.CheckMachineValue(@"SOFTWARE\Policies\Microsoft\Dsh", "Outra", 0));
         Assert.Null(AgentPolicy.CheckMachineValue(@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 1));
+    }
+
+    [Fact]
+    public void DriversLeaveWindowsUpdateButSecurityFixesNeverDo()
+    {
+        const string wu = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+        var v = Assert.Single(WindowsTweaks.All.Single(t => t.Id == "sem-drivers-update").Values);
+        Assert.Equal((wu, "ExcludeWUDriversInQualityUpdate", 1), (v.SubKey, v.Name, v.Data as int?));
+        Assert.True(v.Machine);
+        Assert.Null(AgentPolicy.CheckMachineValue(wu, v.Name, 0));           // desfazer: o 0 de antes
+        Assert.Null(AgentPolicy.CheckMachineValue(wu, v.Name, null));        // desfazer: não existia
+        Assert.NotNull(AgentPolicy.CheckMachineValue(wu, v.Name, 2));
+        Assert.NotNull(AgentPolicy.CheckMachineValue(wu + @"\AU", "NoAutoUpdate", 1));
+        Assert.NotNull(AgentPolicy.CheckMachineValue(wu, "NoAutoUpdate", 1));
+        Assert.NotNull(AgentPolicy.CheckMachineValue(wu, "DisableWindowsUpdateAccess", 1));
+        Assert.DoesNotContain(WindowsTweaks.All.SelectMany(t => t.Values), x => x.Name == "NoAutoUpdate");
     }
 
     [Fact]

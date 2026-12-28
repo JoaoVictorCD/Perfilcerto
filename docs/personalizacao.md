@@ -63,7 +63,11 @@ Contam como jogo os que o Windows reconhece e qualquer programa das pastas da St
 
 Ajustes aplicados e desfeitos um por um: tema escuro, transparência, barra do Windows oculta, tela de
 bloqueio direto na senha e sem notícias, agendamento de GPU, Modo de Jogo, inicialização sem espera,
-menus rápidos, sem Widgets, busca sem web e sem sugestões.
+menus rápidos, sem Widgets, busca sem web, sem sugestões e Windows Update sem trocar drivers.
+
+O último usa a política oficial da Microsoft que tira só os drivers das atualizações: as correções de
+segurança do próprio Windows continuam chegando. Vem desligado. Com ele, atualizar os drivers fica com você.
+Ele continua valendo se você remover o PerfilCerto: clique em Desfazer antes.
 
 O valor de antes fica guardado no `backup.json` do MacShell.
 
