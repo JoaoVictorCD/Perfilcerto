@@ -356,6 +356,9 @@
                                     <Button x:Name="BtnDiag" Style="{StaticResource BtnPrimary}" Content="Rodar diagnóstico" Click="Diag_Click" />
                                     <Button x:Name="BtnDiagTxt" Style="{StaticResource Btn}" Content="Abrir relatório (.txt)" Margin="10,0,0,0"
                                             Visibility="Collapsed" Click="DiagTxt_Click" />
+                                    <Button x:Name="BtnDiagSend" Style="{StaticResource Btn}" Content="Criar relatório para enviar" Margin="10,0,0,0"
+                                            ToolTip="Um arquivo de texto com o computador, o diagnóstico e os registros, sem o seu nome. Fica no seu PC: quem envia é você."
+                                            Visibility="Collapsed" Click="DiagSend_Click" />
                                 </StackPanel>
                                 <TextBlock x:Name="DiagSummary" Style="{StaticResource Note}" Margin="0,10,0,0" />
                             </StackPanel>

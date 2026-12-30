@@ -237,6 +237,8 @@ public sealed partial class Diagnostics
         {
             var core = _nvml.GetOffset(Nvml.ClockGraphics);
             var mem = _nvml.GetOffset(Nvml.ClockMem);
+            if (!TestedModel.WritesAllowed)
+                return (Check.NA, $"Só leitura neste modelo. Faixa do núcleo {core.Min} a +{core.Max} MHz; da memória {mem.Min} a +{mem.Max} MHz.");
             _nvml.SetOffset(Nvml.ClockGraphics, core.Current);   // regrava o MESMO valor: não muda nada
             _nvml.SetOffset(Nvml.ClockMem, mem.Current);
             if (core.Max <= 0) return (Check.Falha, "O driver informa faixa de offset zero para esta GPU.");
@@ -259,6 +261,7 @@ public sealed partial class Diagnostics
         if (_gpu.Parked) return GpuSkipped("Limite de clock");
         if (_nvml is null) return _notTested.Contains("Driver NVIDIA (NVML)") ? GpuSkipped(CurrentName) : (Check.NA, "Sem GPU NVIDIA.");
         int max = _nvml.MaxClockMhz() ?? 0;
+        if (!TestedModel.WritesAllowed) return (Check.NA, $"Só leitura neste modelo: não testado. Máximo do driver: {max} MHz.");
         var cfg = Config.Load();
         var active = cfg.ActiveProfile is string a ? ProfileService.Resolve(a, cfg) : null;
         try

@@ -13,10 +13,10 @@ public partial class MainWindow
     {
         AboutText.Text =
             $"PerfilCerto {App.Version}, versão de teste (alpha). Testado só no {TestedModel.Name}." +
-            (TestedModel.WritesAllowed ? "" : $" Este notebook é outro modelo: {TestedModel.BlockedText}") + "\n" +
+            (TestedModel.WritesAllowed ? "" : $" Este é outro modelo: {TestedModel.BlockedText}") + "\n" +
             "Software livre (GPL-3.0), sem garantia: use por sua conta e risco.";
         AboutDetails.Text =
-            "Em outros ASUS ficam liberados só os perfis de fábrica e o limite de carga; em outras marcas o programa só lê " +
+            "Em outros notebooks ASUS ficam liberados só os perfis de fábrica e o limite de carga; em outras marcas e em PC de mesa o programa só lê " +
             "sensores e roda o diagnóstico. Ventoinhas, modo Eco e clocks da placa só no modelo testado.\n\n" +
             "Monitor, troca de perfil (do PerfilCerto e de fábrica), modo Eco, otimização da GPU e curva da CPU, pontuação 3D " +
             "e teste de estresse, diagnóstico, limite de carga da bateria e drivers (a placa NVIDIA pela NVIDIA, o resto pela ASUS). Tudo fala direto com o Windows, " +

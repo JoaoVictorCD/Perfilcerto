@@ -13,8 +13,8 @@
 ## A trava por modelo
 
 Só o ASUS TUF F16 FX608JHR recebe tudo. Outros notebooks ASUS têm os perfis de fábrica e o limite de
-carga, que são comandos padrão da ASUS. Em outras marcas, o programa só lê sensores e roda o
-diagnóstico. O aviso aparece no topo da janela.
+carga, que são comandos padrão da ASUS. Em outras marcas e em PC de mesa, mesmo com placa-mãe ASUS, o
+programa só lê sensores e roda o diagnóstico. O aviso aparece no topo da janela.
 
 ## A janela e o agente
 

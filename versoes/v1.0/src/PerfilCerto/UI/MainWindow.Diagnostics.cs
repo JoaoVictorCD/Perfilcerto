@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using PerfilCerto.Core;
@@ -28,7 +29,7 @@ public partial class MainWindow
         ClearCheckRows();
         DiagBox.Visibility = r is { Checks.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         DiagCaps.Children.Clear();
-        BtnDiagTxt.Visibility = r is null ? Visibility.Collapsed : Visibility.Visible;
+        BtnDiagSend.Visibility = BtnDiagTxt.Visibility = r is null ? Visibility.Collapsed : Visibility.Visible;
         DiagCapsBox.Visibility = r is { Capabilities.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         if (r is null)
         {
@@ -107,7 +108,7 @@ public partial class MainWindow
             return;
         }
         BtnDiag.IsEnabled = false;
-        BtnDiagTxt.Visibility = Visibility.Collapsed;
+        BtnDiagSend.Visibility = BtnDiagTxt.Visibility = Visibility.Collapsed;
         DiagCapsBox.Visibility = Visibility.Collapsed;
         ClearCheckRows();
         DiagBox.Visibility = Visibility.Visible;
@@ -134,6 +135,28 @@ public partial class MainWindow
         finally
         {
             BtnDiag.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Cria o arquivo e abre a pasta com ele marcado. O programa não envia nada.</summary>
+    private async void DiagSend_Click(object sender, RoutedEventArgs e)
+    {
+        if (_diag is not { } diagnostic) return;
+        BtnDiagSend.IsEnabled = false;
+        try
+        {
+            string file = await Task.Run(() => SendReport.Create(diagnostic));
+            DiagSummary.Text = $"Relatório criado: {System.IO.Path.GetFileName(file)}. Dê uma olhada antes de enviar.";
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Relatório para enviar", ex);
+            DiagSummary.Text = $"Não deu para criar o relatório: {ex.Message}. Rode o diagnóstico de novo e tente outra vez.";
+        }
+        finally
+        {
+            BtnDiagSend.IsEnabled = true;
         }
     }
 

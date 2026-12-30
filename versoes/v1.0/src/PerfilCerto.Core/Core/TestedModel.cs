@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.Win32;
 
 namespace PerfilCerto.Core;
@@ -14,7 +15,7 @@ public enum Access
     /// clocks da placa, que dependem do modelo.
     /// </summary>
     AsusBasics,
-    /// <summary>Outra marca (ou modelo ilegível): só lê sensores.</summary>
+    /// <summary>Outra marca, PC de mesa (até com placa-mãe ASUS) ou modelo ilegível: só lê sensores.</summary>
     ReadOnly,
 }
 
@@ -39,13 +40,24 @@ public static class TestedModel
         "carga da bateria. Perfis do PerfilCerto, otimização, pontuação, ventoinhas, modo Eco, clocks da placa e " +
         "instalação de drivers ficam desligados.";
 
+    public const string DesktopText =
+        "Este computador tem placa-mãe ASUS, mas não é um notebook ASUS reconhecido. Os comandos de modo e de bateria " +
+        "são de notebook, então aqui o PerfilCerto só mostra sensores e roda o diagnóstico: não troca perfis e não " +
+        "mexe na BIOS, nas ventoinhas nem nos clocks da placa.";
+
     /// <summary>O aviso para este notebook (vazio no modelo testado).</summary>
     public static string BlockedText => Level switch
     {
         Access.Full => "",
         Access.AsusBasics => AsusBasicsText,
-        _ => ReadOnlyText,
+        _ => _asusDesktop ? DesktopText : ReadOnlyText,
     };
+
+    private static bool _asusDesktop;
+
+    // Tipos de gabinete da SMBIOS (EnclosureType no registro) que são portáteis: portátil, laptop, notebook,
+    // console de mão, subnotebook, tablet, conversível e destacável.
+    private static readonly int[] PortableEnclosures = { 8, 9, 10, 11, 14, 30, 31, 32 };
 
     private static Access? _level;
 
@@ -54,10 +66,12 @@ public static class TestedModel
         DriverUpdates.BiosAndModel(biosVersion).Model.Equals(Model, StringComparison.OrdinalIgnoreCase)
         || (productName ?? "").Contains(Model, StringComparison.OrdinalIgnoreCase);
 
-    public static Access LevelFor(string? biosVersion, string? productName, string? manufacturer) =>
+    public static Access LevelFor(string? biosVersion, string? productName, string? manufacturer, int? enclosure) =>
         IsTested(biosVersion, productName) ? Access.Full
-        : (manufacturer ?? "").Contains("ASUS", StringComparison.OrdinalIgnoreCase) ? Access.AsusBasics
+        : IsAsus(manufacturer) && enclosure is int type && PortableEnclosures.Contains(type) ? Access.AsusBasics
         : Access.ReadOnly;
+
+    private static bool IsAsus(string? manufacturer) => (manufacturer ?? "").Contains("ASUS", StringComparison.OrdinalIgnoreCase);
 
     public static Access Level => _level ??= Detect();
 
@@ -78,7 +92,9 @@ public static class TestedModel
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
             var level = LevelFor(key?.GetValue("BIOSVersion")?.ToString(), key?.GetValue("SystemProductName")?.ToString(),
-                                 key?.GetValue("SystemManufacturer")?.ToString());
+                                 key?.GetValue("SystemManufacturer")?.ToString(), key?.GetValue("EnclosureType") as int?);
+            _asusDesktop = level == Access.ReadOnly && (IsAsus(key?.GetValue("SystemManufacturer")?.ToString())
+                                                        || IsAsus(key?.GetValue("BaseBoardManufacturer")?.ToString()));
             if (level == Access.AsusBasics) Log.Info("ASUS não testado: só perfis de fábrica e limite de carga liberados");
             else if (level == Access.ReadOnly) Log.Info("Modelo não testado: o PerfilCerto fica só lendo sensores (nada é gravado)");
             return level;

@@ -56,6 +56,9 @@ Veja [Otimização e pontuação](otimizacao-e-pontuacao.md).
 São 27 verificações em uns 15 segundos, com 8 segundos de carga na CPU. Falhas e avisos vêm primeiro.
 Com a placa desligada no modo Eco, a parte dela não é testada e vale o resultado anterior.
 
+**Criar relatório para enviar** junta num `.txt` o modelo do computador, o diagnóstico e o fim dos
+registros, sem o nome do usuário, o do computador e números de série. O arquivo fica no PC, e quem envia é você.
+
 ### Bateria
 
 - Mostra a carga e a saúde (capacidade atual comparada com a de fábrica).
