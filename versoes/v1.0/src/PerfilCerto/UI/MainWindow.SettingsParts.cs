@@ -37,6 +37,7 @@ public partial class MainWindow
             (TabWallpaper, PartWallpaper, () => { ShowWallpaper(); ShowVideoWallpaper(); LoadGallery(Kept(GalleryStatus)); }),
             (TabWindows, PartWindows, () => ShowWindowsTweaks()),
             (TabLights, PartLights, ShowLights),
+            (TabGame, PartGame, () => ShowGameScreen()),
             (TabAsus, PartAsus, () => ShowAsusServices(Kept(AsusServicesStatus))),
         };
         foreach (var (tab, part, load) in parts)

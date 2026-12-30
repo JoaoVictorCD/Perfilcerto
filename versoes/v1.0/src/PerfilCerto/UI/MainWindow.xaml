@@ -471,6 +471,7 @@
                                 <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabLights" Style="{StaticResource Seg}" GroupName="settings" Content="Luzes" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabGame" Style="{StaticResource Seg}" GroupName="settings" Content="Jogo" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Checked="SettingsPart_Checked" />
                             </StackPanel>
                         </Border>
@@ -606,6 +607,21 @@
                                             <Button x:Name="BtnLights" Style="{StaticResource BtnPrimary}" Content="Abrir as luzes do Windows" Click="LightsOpen_Click" />
                                             <Button Style="{StaticResource Btn}" Content="Atualizar" Margin="8,0,0,0" Click="LightsRefresh_Click" />
                                         </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="PartGame" Visibility="Collapsed">
+                            <Border Style="{StaticResource PanelBox}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource PanelHead}" Text="Tela do jogo" />
+                                    <StackPanel Margin="14,0,14,14">
+                                        <TextBlock Style="{StaticResource Note}" Text="FPS, temperaturas, uso e o que está limitando, num canto do jogo. Ctrl+Shift+F10 mostra ou esconde, em qualquer programa." />
+                                        <ToggleButton x:Name="HowGame" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowGame, Converter={StaticResource BoolToVis}}"
+                                                   Text="É uma janela comum por cima: nada entra no jogo, e o clique passa por ela. Aparece sozinha com um jogo da Steam, Epic, Ubisoft ou reconhecido pelo Windows, e só mede enquanto está visível. Se não aparecer, use o modo &quot;janela sem borda&quot; do jogo: em tela cheia exclusiva o Windows não deixa outra janela por cima. O FPS vem do Windows e vale para DirectX 9 a 12; em outros jogos fica &quot;sem dado&quot;. Com geração de quadros, ele inclui os quadros gerados, e o 1% lento perde o sentido. Os motivos marcados com &quot;provável&quot; são dedução. Em jogos com anti-trapaça, confira antes as regras do jogo: nenhuma empresa garante que programas assim são aceitos." />
+                                        <StackPanel x:Name="GameScreenRows" Margin="0,10,0,0" />
+                                        <TextBlock x:Name="GameScreenStatus" Style="{StaticResource Note}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

@@ -24,6 +24,9 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
 
     private readonly object _gate = new();
     private Connection? _conn;
+    private static readonly TimeSpan FramesTimeout = TimeSpan.FromSeconds(10);
+    private readonly object _framesGate = new();
+    private Connection? _framesConn;
 
     private AgentClient(Connection conn, string version)
     {
@@ -151,6 +154,35 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
         return new RestorePointResult((bool)reply["r"]!, (string)reply["texto"]!);
     }
 
+    /// <summary>As horas dos quadros do programa desde o pedido anterior (0 = parar de medir). O agente para sozinho
+    /// se os pedidos pararem. Conexão só sua, aberta enquanto mede: trocar de jogo não segura as leituras da BIOS nem
+    /// a troca de perfil. Sem repetir: a próxima leitura vem em 1 segundo.</summary>
+    public long[] Frames(int pid)
+    {
+        lock (_framesGate)
+        {
+            if (pid == 0 && _framesConn is null) return [];
+            _framesConn ??= Connection.Open(1000) ?? throw new AgentException("O agente do PerfilCerto não respondeu.");
+            try
+            {
+                var reply = _framesConn.Send(AgentProtocol.Request(AgentProtocol.Frames, new JsonObject { ["pid"] = pid }), null, FramesTimeout);
+                if (pid == 0) CloseFrames();
+                return reply["t"]!.AsArray().Select(t => (long)t!).ToArray();
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                CloseFrames();
+                throw new AgentException($"O agente do PerfilCerto não respondeu ({ex.Message}).");
+            }
+        }
+    }
+
+    private void CloseFrames()
+    {
+        _framesConn?.Dispose();
+        _framesConn = null;
+    }
+
     /// <summary>Um pedido que pode demorar: conexão só sua, para não travar as leituras do Monitor. Sem repetir.</summary>
     private static JsonObject CallApart(JsonObject request, TimeSpan timeout)
     {
@@ -165,6 +197,9 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
             _conn?.Dispose();
             _conn = null;
         }
+        if (!Monitor.TryEnter(_framesGate, 1000)) return;      // pedido em curso: a conexão fecha com o programa
+        try { CloseFrames(); }
+        finally { Monitor.Exit(_framesGate); }
     }
 
     private JsonObject Call(JsonObject request, bool retry = true)

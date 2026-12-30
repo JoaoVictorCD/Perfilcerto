@@ -2,7 +2,7 @@
 
 [← Voltar ao início](../README.md)
 
-A aba tem seis partes. Só a que está aberta lê o que precisa.
+A aba tem sete partes. Só a que está aberta lê o que precisa.
 
 ## Aparência
 
@@ -81,6 +81,22 @@ programa também controla a luz (Armoury Crate, G HUB), ela pode estar diferente
 
 Se um mouse com fio não obedecer ao Windows, tire o cabo USB, espere 10 segundos e ligue de novo. Resolveu num
 Logitech G502 HERO em 28/12/2026.
+
+## Jogo
+
+A **tela do jogo** mostra, num canto e por cima do jogo, o uso, a temperatura, o consumo e o clock da placa e do
+processador, as memórias, o FPS, o 1% mais lento, um gráfico do tempo de cada quadro e o que está limitando. Vem
+desligada. **Ctrl+Shift+F10** mostra ou esconde, em qualquer programa.
+
+- É uma janela comum por cima: nada entra no jogo, e o clique passa por ela.
+- Aparece sozinha com um jogo reconhecido (os mesmos do papel de parede animado) na frente, e só mede enquanto
+  está visível.
+- Se não aparecer, use "janela sem borda" no jogo: em tela cheia exclusiva, outra janela não fica por cima.
+- O FPS vem dos avisos do próprio Windows e vale para DirectX 9 a 12. Em outros jogos, fica "sem dado".
+- Com geração de quadros (DLSS), o FPS inclui os quadros gerados, e o 1% mais lento deixa de ser confiável.
+- **Limite:** calor e energia da placa vêm do driver da NVIDIA. O que aparece com "provável" é dedução.
+
+Nenhuma empresa de anti-trapaça garante que programas assim são aceitos. Em jogos on-line, confira as regras antes.
 
 ## ASUS
 

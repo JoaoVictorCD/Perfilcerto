@@ -164,6 +164,10 @@ public sealed class Nvml : IDisposable
             ? ((int)(m.Used / 1048576), (int)(m.Total / 1048576))
             : ((int, int)?)null);
 
+    /// <summary>Por que a placa está segurando o clock, em bits (GameLimit); null = o driver não informa.</summary>
+    public ulong? ClockReasons() =>
+        Locked(() => Native.nvmlDeviceGetCurrentClocksEventReasons(_dev, out ulong reasons) == 0 ? reasons : (ulong?)null);
+
     /// <summary>Processos usando a placa (gráficos e cálculo). null = o driver não informa.</summary>
     public List<uint>? RunningPids() => Locked(() =>
     {
@@ -277,6 +281,7 @@ public sealed class Nvml : IDisposable
         [DllImport(Dll)] public static extern int nvmlDeviceGetClockInfo(IntPtr dev, int type, out uint mhz);
         [DllImport(Dll)] public static extern int nvmlDeviceGetMaxClockInfo(IntPtr dev, int type, out uint mhz);
         [DllImport(Dll)] public static extern int nvmlDeviceGetUtilizationRates(IntPtr dev, out Utilization u);
+        [DllImport(Dll)] public static extern int nvmlDeviceGetCurrentClocksEventReasons(IntPtr dev, out ulong reasons);
         [DllImport(Dll)] public static extern int nvmlDeviceGetMemoryInfo(IntPtr dev, out Memory m);
         [DllImport(Dll)] public static extern int nvmlDeviceGetGraphicsRunningProcesses_v3(IntPtr dev, ref uint count, [Out] ProcessInfo[] infos);
         [DllImport(Dll)] public static extern int nvmlDeviceGetComputeRunningProcesses_v3(IntPtr dev, ref uint count, [Out] ProcessInfo[] infos);

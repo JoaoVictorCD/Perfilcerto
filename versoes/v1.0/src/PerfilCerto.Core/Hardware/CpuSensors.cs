@@ -13,16 +13,19 @@ namespace PerfilCerto.Hardware;
 /// </summary>
 public sealed class CpuSensors : IDisposable
 {
+    private readonly object _gate = new();      // fechar no meio de uma leitura usaria contadores já soltos
     private IntPtr _query;
-    private IntPtr _util, _perf, _energy;
+    private IntPtr _util, _perf, _energy, _cores;
     public int? BaseMhz { get; } = ReadBaseMhz();
 
-    public CpuSensors()
+    /// <param name="cores">Lê também cada núcleo (BusiestCore): só a tela do jogo precisa.</param>
+    public CpuSensors(bool cores = false)
     {
         if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0) { _query = IntPtr.Zero; return; }
         _util = Add(@"\Processor Information(_Total)\% Processor Time");
         _perf = Add(@"\Processor Information(_Total)\% Processor Performance");
         _energy = Add(@"\Energy Meter(*)\Power");
+        if (cores) _cores = Add(@"\Processor Information(*)\% Processor Time");
         PdhCollectQueryData(_query);
     }
 
@@ -34,11 +37,14 @@ public sealed class CpuSensors : IDisposable
     /// <summary>Lê tudo de uma vez: uso %, clock MHz (estimado pelo % de desempenho × clock base) e consumo W.</summary>
     public (double? Util, int? Mhz, double? Watts) Sample()
     {
-        if (_query == IntPtr.Zero) return (null, null, null);
-        PdhCollectQueryData(_query);
-        double? util = Value(_util), perf = Value(_perf);
-        int? mhz = perf is double p && BaseMhz is int b ? (int)(b * p / 100) : null;
-        return (util, mhz, ReadWatts());
+        lock (_gate)
+        {
+            if (_query == IntPtr.Zero) return (null, null, null);
+            PdhCollectQueryData(_query);
+            double? util = Value(_util), perf = Value(_perf);
+            int? mhz = perf is double p && BaseMhz is int b ? (int)(b * p / 100) : null;
+            return (util, mhz, ReadWatts());
+        }
     }
 
     private double? Value(IntPtr counter)
@@ -47,27 +53,46 @@ public sealed class CpuSensors : IDisposable
         return PdhGetFormattedCounterValue(counter, PdhFmtDouble, IntPtr.Zero, out PdhValue v) == 0 ? v.Double : null;
     }
 
+    /// <summary>O uso do núcleo mais ocupado desde a última Sample.</summary>
+    public double? BusiestCore()
+    {
+        lock (_gate)
+        {
+            double? busiest = null;
+            foreach (var (name, value) in Values(_cores))
+                if (!name.Contains("_Total", StringComparison.Ordinal) && value >= (busiest ?? 0)) busiest = Math.Min(value, 100);
+            return busiest;
+        }
+    }
+
     private double? ReadWatts()
     {
-        if (_energy == IntPtr.Zero) return null;
-        uint size = 0, count = 0;
-        uint rc = PdhGetFormattedCounterArrayW(_energy, PdhFmtDouble, ref size, out count, IntPtr.Zero);
-        if (rc != PdhMoreData || size == 0) return null;
+        var values = Values(_energy);
+        if (values.Count == 0) return null;
+        double mw = values.Find(v => v.Name.Contains("pkg", StringComparison.OrdinalIgnoreCase)).Value;
+        if (mw <= 0) foreach (var v in values) mw = Math.Max(mw, v.Value);
+        return mw > 0 ? Math.Round(mw / 1000, 1) : null;
+    }
+
+    /// <summary>Todos os valores de um contador com vários itens; vazio = sem leitura.</summary>
+    private static List<(string Name, double Value)> Values(IntPtr counter)
+    {
+        var values = new List<(string Name, double Value)>();
+        if (counter == IntPtr.Zero) return values;
+        uint size = 0;
+        uint rc = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref size, out _, IntPtr.Zero);
+        if (rc != PdhMoreData || size == 0) return values;
         IntPtr buf = Marshal.AllocHGlobal((int)size);
         try
         {
-            if (PdhGetFormattedCounterArrayW(_energy, PdhFmtDouble, ref size, out count, buf) != 0) return null;
-            var values = new List<(string Name, double Value)>();
+            if (PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref size, out uint count, buf) != 0) return values;
             int itemSize = Marshal.SizeOf<PdhItem>();
             for (int i = 0; i < count; i++)
             {
                 var item = Marshal.PtrToStructure<PdhItem>(buf + i * itemSize);
                 values.Add((Marshal.PtrToStringUni(item.Name) ?? "", item.Value.Double));
             }
-            if (values.Count == 0) return null;
-            double mw = values.Find(v => v.Name.Contains("pkg", StringComparison.OrdinalIgnoreCase)).Value;
-            if (mw <= 0) foreach (var v in values) mw = Math.Max(mw, v.Value);
-            return mw > 0 ? Math.Round(mw / 1000, 1) : null;
+            return values;
         }
         finally { Marshal.FreeHGlobal(buf); }
     }
@@ -92,8 +117,11 @@ public sealed class CpuSensors : IDisposable
 
     public void Dispose()
     {
-        if (_query != IntPtr.Zero) PdhCloseQuery(_query);
-        _query = IntPtr.Zero;
+        lock (_gate)
+        {
+            if (_query != IntPtr.Zero) PdhCloseQuery(_query);
+            _query = _util = _perf = _energy = _cores = IntPtr.Zero;      // os contadores foram junto
+        }
     }
 
     private const uint PdhFmtDouble = 0x00000200;

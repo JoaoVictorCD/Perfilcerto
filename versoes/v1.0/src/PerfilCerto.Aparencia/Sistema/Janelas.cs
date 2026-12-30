@@ -45,7 +45,7 @@ namespace MacShell
                     if (Path.GetFileName(cam).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         // Apps da Microsoft Store: o programa de verdade fica numa janela filha
-                        string real = CaminhoUwp(h, pid);
+                        string real = CaminhoUwp(h, pid, out _);
                         if (real != null) { j.Caminho = real; j.Chave = real.ToLowerInvariant(); }
                         else
                         {
@@ -104,21 +104,33 @@ namespace MacShell
 
         public static string CaminhoDaJanela(IntPtr h)
         {
+            return ProgramaReal(h, out _);
+        }
+
+        // O programa de verdade da janela: nos apps da loja, ela é do Windows (ApplicationFrameHost) e o app fica dentro
+        public static string ProgramaReal(IntPtr h, out uint pid)
+        {
+            pid = 0;
             if (h == IntPtr.Zero) return null;
-            uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
             string cam = Native.CaminhoProcesso(pid);
             if (cam != null && Path.GetFileName(cam).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
             {
-                string real = CaminhoUwp(h, pid);
-                if (real != null) cam = real;
+                uint pidReal;
+                string real = CaminhoUwp(h, pid, out pidReal);
+                if (real != null)
+                {
+                    cam = real;
+                    pid = pidReal;
+                }
             }
             return cam;
         }
 
-        static string CaminhoUwp(IntPtr h, uint pidMoldura)
+        static string CaminhoUwp(IntPtr h, uint pidMoldura, out uint pidReal)
         {
             string achado = null;
+            uint pidAchado = 0;
             Native.EnumChildWindows(h, (f, p) =>
             {
                 uint pid;
@@ -126,10 +138,12 @@ namespace MacShell
                 if (pid != pidMoldura)
                 {
                     achado = Native.CaminhoProcesso(pid);
+                    pidAchado = pid;
                     if (achado != null) return false;
                 }
                 return true;
             }, IntPtr.Zero);
+            pidReal = pidAchado;
             return achado;
         }
 

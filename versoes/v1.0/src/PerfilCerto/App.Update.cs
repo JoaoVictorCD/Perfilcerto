@@ -112,6 +112,7 @@ public partial class App
     [
         DropNext,                         // numa atualização, a cópia só com o ícone à espera é da versão antiga
         StopShowing,
+        CloseGameScreen,                  // solta o atalho do teclado, que a próxima registra
         () => Window?.CloseForReal(),
         () => Tray.Dispose(),
         StopStatusFeed,                   // com dois canais ao mesmo tempo, a barra não reconhece o da próxima

@@ -121,6 +121,7 @@ public partial class App : Application
         if (handover is null)                           // na passagem ela fica como está: aberta, ou fechada pela pessoa
             MacShellHost.StartWhenFree(Environment.ProcessPath, Config.Load().MacShell);    // a aparência do Mac, se ligada
         Tray = new TrayIcon(this);
+        ApplyGameScreen();
         if (!trayOnly)
             ShowMainWindow();
 
@@ -323,6 +324,7 @@ public partial class App : Application
             _optCts?.Cancel();
             _optTask.Wait(TimeSpan.FromSeconds(30));
         }
+        CloseGameScreen();
         Window?.CloseForReal();
         Tray.Dispose();
         Sensors.Dispose();

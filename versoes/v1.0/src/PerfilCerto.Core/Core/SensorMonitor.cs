@@ -101,8 +101,21 @@ public sealed class SensorMonitor : IDisposable
                            CpuSensors.Ram(), vram);
     }
 
+    /// <summary>Por que a placa se segura agora (só a tela do jogo pede). null = sem resposta, ou sem uso na última leitura:
+    /// aí nem se pergunta, para não acordá-la.</summary>
+    public ulong? GpuClockReasons()
+    {
+        lock (_sampleGate)
+        {
+            if (_last?.GpuUtil is not > 0 || _gpu.Parked || NvidiaDevice.IsAsleep()) return null;
+            try { return _gpu.Get() is { } nv ? _gpuReasons.Read(() => nv.ClockReasons(), Slow) : null; }
+            catch (Exception ex) when (ex is NvmlException or EntryPointNotFoundException) { return null; }     // driver antigo não tem a função
+        }
+    }
+
     private readonly GpuLoadReader _gpuLoad = new();
     private readonly PacedRead<int?> _gpuTemp = new("temperatura da placa (NVML)");
+    private readonly PacedRead<ulong?> _gpuReasons = new("motivos da placa (NVML)");
     private readonly PacedRead<(int, int)?> _gpuVram = new("memória da placa (NVML)");
 
     /// <summary>Anota no registro uma leitura que demorou (no máximo uma vez por minuto para cada uma).</summary>

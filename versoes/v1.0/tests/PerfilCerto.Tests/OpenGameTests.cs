@@ -62,6 +62,15 @@ public class OpenGameTests
     }
 
     [Fact]
+    public void AMinimizedGameDoesNotHideTheOneInFront()
+    {
+        var games = new Jogos(() => new HashSet<string>(), _ => true);
+        games.Aberto(new[] { GameA });
+        Assert.True(games.Reconhece(GameB.Caminho));
+        Assert.False(games.Reconhece(Explorer.Caminho));
+    }
+
+    [Fact]
     public void AnUnreadableWindowsListStillLeavesTheStoreFolders()
     {
         var games = new Jogos(() => throw new UnauthorizedAccessException(), _ => false);

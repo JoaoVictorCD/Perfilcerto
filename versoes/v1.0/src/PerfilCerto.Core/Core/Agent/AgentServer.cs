@@ -28,6 +28,7 @@ public sealed class AgentServer
     private bool _acpiTried;
     private Nvml? _nvml;
     private DateTime _nvmlUsed;
+    private readonly FrameMeter _frames = new(pid => new FrameTrace(pid));
 
     public AgentServer(string version, string exe)
     {
@@ -42,7 +43,8 @@ public sealed class AgentServer
     public void Run()
     {
         Log.Info($"Agente {_version} iniciado ({_exe})");
-        using var idle = new Timer(_ => ReleaseIdleNvml(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        FrameTrace.StopSession();                      // de um agente anterior que caiu no meio de um jogo
+        using var idle = new Timer(_ => { ReleaseIdleNvml(); _frames.StopIfIdle(); }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
         bool first = true;
         while (!_stop.IsCancellationRequested)
         {
@@ -82,6 +84,7 @@ public sealed class AgentServer
             _nvml = null;
             _acpi?.Dispose();
         }
+        _frames.Dispose();
         Log.Info("Agente encerrado");
     }
 
@@ -129,6 +132,10 @@ public sealed class AgentServer
                     catch (Win32Exception ex) when (op is AgentProtocol.Acpi)
                     {
                         reply = AgentProtocol.Fail(ex.Message);     // a BIOS não tem esse dispositivo: resposta normal, não erro
+                    }
+                    catch (AgentException ex) when (op is AgentProtocol.Frames)
+                    {
+                        reply = AgentProtocol.Fail(ex.Message);     // já está no registro; o pedido volta a cada segundo
                     }
                     catch (Exception ex) when (ex is not (OutOfMemoryException or IOException))
                     {
@@ -265,6 +272,15 @@ public sealed class AgentServer
                 var point = RestorePoint.CreateHere();
                 Log.Info($"Agente: {point.Message}");
                 return AgentProtocol.Ok(new JsonObject { ["r"] = point.Ok, ["texto"] = point.Message });
+            }
+
+            case AgentProtocol.Frames:                 // só leitura: as horas dos quadros desde o pedido anterior
+            {
+                int pid = (int)req["pid"]!;
+                if (AgentPolicy.CheckFramesPid(pid) is string refused) return AgentProtocol.Fail(refused);
+                var times = new JsonArray();
+                foreach (long t in _frames.Read(pid)) times.Add(t);
+                return AgentProtocol.Ok(new JsonObject { ["t"] = times });
             }
 
             case AgentProtocol.Update:

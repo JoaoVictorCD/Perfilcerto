@@ -77,6 +77,9 @@ public static class AgentPolicy
         : value < 0 || value > max ? "valor da opção de energia fora da faixa"
         : null;
 
+    /// <summary>Quadros de um programa: só o número dele (0 = parar de medir). 4 é o próprio Windows.</summary>
+    public static string? CheckFramesPid(int pid) => pid is 0 or > 4 ? null : "programa inválido para medir";
+
     public static string? CheckPlanName(string name) =>
         name.StartsWith(PlanPrefix, StringComparison.Ordinal) && name.Length <= 64 && !name.Any(char.IsControl)
             ? null : "nome de plano não permitido";

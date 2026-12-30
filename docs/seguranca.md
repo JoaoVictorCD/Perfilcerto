@@ -27,6 +27,8 @@ O agente:
 - só aceita uma lista fechada de pedidos, com os mesmos limites do programa;
 - faz os ajustes da BIOS da ASUS, dos clocks, dos planos de energia e dos serviços, o ponto de
   restauração e a troca do `.exe` na atualização;
+- conta os quadros de um jogo para a tela do jogo, se você a ligar: recebe só o número do programa, lê os
+  avisos do Windows, não toca no jogo e para sozinho 10 a 20 segundos depois do último pedido;
 - escreve o que faz em `agente.log` e fecha quando você clica em **Sair**.
 
 Se o agente não puder ser instalado, o programa abre inteiro como administrador.

@@ -55,6 +55,13 @@ namespace MacShell
             return atual?.Caminho;
         }
 
+        // Só este programa, sem a memória do Aberto: um jogo minimizado não esconde o que está na frente
+        public bool Reconhece(string exe)
+        {
+            AtualizarLista();
+            return EhJogo(exe, doWindows);
+        }
+
         // O caminho confere que o Windows não deu o mesmo número de janela a outro programa
         static bool ContinuaAberta(JanelaAberta j) =>
             Native.IsWindowVisible(j.H) && string.Equals(Janelas.CaminhoDaJanela(j.H), j.Caminho, StringComparison.OrdinalIgnoreCase);
