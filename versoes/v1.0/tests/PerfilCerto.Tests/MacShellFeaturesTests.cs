@@ -6,7 +6,12 @@ using Xunit;
 
 namespace PerfilCerto.Tests;
 
+/// <summary>Sozinha: troca a pasta do MacShell, que é uma só para o programa todo, e outro teste escreveria o log nela.</summary>
+[CollectionDefinition(nameof(MacShellFeaturesTests), DisableParallelization = true)]
+public class MacShellFeaturesCollection;
+
 /// <summary>Instalar e desinstalar cada função do estilo Mac (só o config.txt, sem abrir a barra).</summary>
+[Collection(nameof(MacShellFeaturesTests))]
 public sealed class MacShellFeaturesTests : IDisposable
 {
     private const string Bar = MacShellFeatures.Bar, Widgets = MacShellFeatures.Widgets, Video = MacShellFeatures.Video;
