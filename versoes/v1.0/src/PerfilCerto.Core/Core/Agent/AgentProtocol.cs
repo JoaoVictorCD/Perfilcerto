@@ -56,9 +56,3 @@ public static class AgentProtocol
         catch (Exception) { return "sem-usuario"; }
     }
 }
-
-/// <summary>O agente recusou ou não conseguiu fazer o pedido.</summary>
-public sealed class AgentException : Exception
-{
-    public AgentException(string message) : base(message) { }
-}

@@ -8,31 +8,6 @@ using System.Text;
 
 namespace PerfilCerto.Hardware;
 
-public sealed class CudaException : Exception
-{
-    public int Code { get; }
-    public CudaException(string function, int code) : base($"{function} falhou com código CUDA {code}") => Code = code;
-}
-
-/// <summary>Resultado de uma rodada do estresse da GPU.</summary>
-public sealed class StressResult
-{
-    public bool Ok { get; set; } = true;
-    /// <summary>"", "erro-calculo", "erro-memoria", "driver", "temperatura" ou "banda".</summary>
-    public string Reason { get; set; } = "";
-    public int AluRuns { get; set; }
-    public long MemErrors { get; set; }
-    public double? BandwidthGbps { get; set; }
-    public int MaxGpuTemp { get; set; }
-    public double MaxPowerW { get; set; }
-    public int MaxCoreMhz { get; set; }
-    /// <summary>Rodadas de cálculo por segundo (o desempenho).</summary>
-    public double AluRate { get; set; }
-    /// <summary>Consumo médio da GPU durante o teste (sem os 3 s iniciais).</summary>
-    public double AvgPowerW { get; set; }
-    public List<string> Details { get; } = new();
-}
-
 /// <summary>
 /// Teste de estresse da GPU pela API de driver do CUDA (nvcuda.dll, que vem com o driver
 /// da NVIDIA: não precisa do CUDA Toolkit). Os kernels são os mesmos da versão Python,

@@ -6,15 +6,6 @@ using PerfilCerto.Core;
 
 namespace PerfilCerto.Hardware;
 
-/// <summary>De onde vêm os quadros de um programa (FrameTrace no agente; simulada nos testes).</summary>
-public interface IFrameSource : IDisposable
-{
-    int Pid { get; }
-    bool Running { get; }
-    /// <summary>As horas dos quadros desde a última chamada, em unidades de 100 ns.</summary>
-    long[] Drain();
-}
-
 /// <summary>
 /// Os quadros que um programa entrega à tela, pelos avisos do próprio Windows (ETW), sem entrar no jogo. Vale
 /// para DirectX 9 a 12; Vulkan e OpenGL só quando o driver os entrega por DXGI. Exige administrador, então roda
