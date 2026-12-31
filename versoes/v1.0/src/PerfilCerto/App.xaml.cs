@@ -114,7 +114,11 @@ public partial class App : Application
                  + (e.Args.Contains("--atualizado") ? " (acabou de ser atualizado)" : "")
                  + (handover is not null ? " (no lugar da cópia que tinha a janela)" : ""));
         _asus = AsusAcpi.TryOpen();
-        _gpu = new GpuHolder { Parked = GpuEco.IsOn(_asus) };
+        _gpu = new GpuHolder(hung: StuckGpu.StillGivenUp(Config.Load().GpuGaveUpAt, StuckGpu.BootedAt(), DateTime.UtcNow))
+        {
+            Parked = GpuEco.IsOn(_asus),
+            GaveUp = RememberGaveUp,
+        };
         Profiles = new ProfileService(_asus, _gpu);
         Sensors = new SensorMonitor(_asus, _gpu);
         StartStatusFeed();                              // outros programas (MacShell) leem daqui em vez de medir de novo
@@ -122,6 +126,7 @@ public partial class App : Application
             MacShellHost.StartWhenFree(Environment.ProcessPath, Config.Load().MacShell);    // a aparência do Mac, se ligada
         Tray = new TrayIcon(this);
         ApplyGameScreen();
+        StartGpuWatch();
         if (!trayOnly)
             ShowMainWindow();
 
@@ -145,7 +150,8 @@ public partial class App : Application
                     ? $"A carga completa terminou, mas o limite de carga pode não ter voltado. {problem}"
                     : "A carga completa terminou; o limite de carga voltou.");
             Window?.RefreshBattery();
-            _ = FollowPlug("conferência de cada minuto", quiet: true);     // a troca que um teste em andamento adiou
+            _ = CheckStuckGpu();
+            _ = CatchUp();
             if (!full) _ = OfferPlugSwitch();           // o aviso que a tela bloqueada ou um jogo adiou; dois juntos, um some
         };
         batteryTimer.Start();
@@ -225,6 +231,7 @@ public partial class App : Application
     {
         Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
+        StopGpuWatch();
         Log.Flush();
         base.OnExit(e);
     }
@@ -263,6 +270,8 @@ public partial class App : Application
                 Tray.Refresh();
                 Tray.NotifyWarnings(r);
                 Window?.OnSwitched(r);
+                _ = CheckStuckGpu();
+                RecheckClosedLid();                // a troca pode ter segurado a decisão de hibernar
             }));
             return r;
         });

@@ -17,6 +17,17 @@ namespace PerfilCerto.Core;
 public sealed class ProfileService
 {
     private readonly object _switchGate = new();
+
+    /// <summary>O notebook está para dormir? (ver SleepGuard)</summary>
+    public Func<bool> SleepSoon { get; set; } = () => false;
+
+    /// <summary>O perfil a aplicar de novo com a tampa aberta: a placa não foi desligada ou religada porque o notebook
+    /// ia dormir. null = nada ficou por terminar.</summary>
+    public string? Pending { get; private set; }
+
+    /// <summary>Outra parte do programa vai refazer a troca sozinha.</summary>
+    public void ForgetPending() => Pending = null;
+
     public AsusAcpi? Asus { get; }
     public GpuHolder Gpu { get; }
 
@@ -86,34 +97,48 @@ public sealed class ProfileService
                 bool wantEco = allowEco && name == ProfileNames.Economia && cfg.Source == Config.SourcePerfilCerto
                                && cfg.EcoGpuInEconomy && Asus is not null && caps.Allowed("asus_eco_gpu");
                 bool ecoNow = GpuEco.IsOn(Asus);
+                if (ecoNow && !wantEco && SleepSoon())
+                {
+                    Log.Info($"{name} adiado: o notebook está para dormir, e a placa seria religada no meio");
+                    Pending = name;
+                    return SwitchResult.WaitForLid(name);
+                }
+                Pending = null;
 
                 if (ecoNow && !wantEco)
                 {
                     using (Log.Timed("Religar a placa dedicada (modo Eco)"))
                         if (!GpuEco.Disable(Asus!, Gpu))
-                            warnings.Add("A placa de vídeo dedicada foi religada, mas ainda não respondeu; " +
+                            warnings.Add(Gpu.Hung ? StuckGpu.HungText : "A placa de vídeo dedicada foi religada, mas ainda não respondeu; " +
                                          "os ajustes dela ficam para depois. Veja o aviso na aba Monitor.");
                 }
                 if (wantEco && !ecoNow)
                 {
-                    var (ok, why) = GpuEco.CanEnable(Asus, Gpu.Get());
+                    string? stuck = Gpu.Hung ? StuckGpu.HungText : GpuEco.FailedInWindows() ? StuckGpu.FailedText : null;
+                    var (ok, why) = stuck is not null ? (false, stuck) : GpuEco.CanEnable(Asus, Gpu.Get());
                     if (ok)
                     {
                         using (Log.Timed("Aplicar CPU e modo da ASUS"))
                             warnings.AddRange(ApplyProfile(prof, null, caps, cfg, skipGpu: true));
                         using (Log.Timed("Desligar a placa dedicada (modo Eco)"))
                         {
-                            var (done, msg) = GpuEco.Enable(Asus!, Gpu);
-                            if (!done)
+                            var (eco, msg) = GpuEco.Enable(Asus!, Gpu, SleepSoon);
+                            if (eco == EcoResult.Postponed)
+                            {
+                                Pending = name;
+                                Log.Info("Modo Eco adiado: o notebook está para dormir. Termina com a tampa aberta");
+                            }
+                            else if (eco == EcoResult.Refused)
                             {
                                 warnings.Add(msg);
                                 warnings.AddRange(ApplyProfile(prof, Gpu.Get(), caps, cfg, skipAsus: true));
                             }
+                            else if (!GpuEco.LeftWindows()) warnings.Add(StuckGpu.StillThereText);
                         }
                     }
                     else
                     {
-                        warnings.Add($"A placa de vídeo dedicada continua ligada: {why}");
+                        warnings.Add(stuck ?? $"A placa de vídeo dedicada continua ligada: {why}");
                         warnings.AddRange(ApplyProfile(prof, Gpu.Get(), caps, cfg));
                     }
                 }
@@ -152,6 +177,7 @@ public sealed class ProfileService
         if (!TestedModel.WritesAllowed) return false;
         lock (_switchGate)
         {
+            if (Gpu.Hung) return false;
             if (Gpu.FailingFor is null) return true;     // voltou sozinha (ou foi desligada) enquanto esperava
             Switching = true;
             try

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -257,6 +258,21 @@ public sealed class Config
     {
         get { try { return Root["perfil_da_tomada"]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
         set => Root["perfil_da_tomada"] = value;
+    }
+
+    /// <summary>Quando o programa desistiu da placa pela última vez, em UTC (GpuHolder.Hung).</summary>
+    public DateTime? GpuGaveUpAt
+    {
+        get
+        {
+            try
+            {
+                return DateTime.TryParse(Root["placa_travada_desde"]?.GetValue<string>(), CultureInfo.InvariantCulture,
+                                         DateTimeStyles.RoundtripKind, out var at) ? at : null;
+            }
+            catch (InvalidOperationException) { return null; }
+        }
+        set => Root["placa_travada_desde"] = value?.ToString("O", CultureInfo.InvariantCulture);
     }
 
     /// <summary>Limite de carga da bateria escolhido (60, 80 ou 100); null = o PerfilCerto não mexe.</summary>

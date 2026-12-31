@@ -221,7 +221,7 @@ public sealed class AgentServer
             }
 
             case AgentProtocol.Rescan:
-                return Result(DeviceRescan.RunHere());
+                return AgentProtocol.Ok(new JsonObject { ["r"] = (int)DeviceRescan.RunLimited() });
 
             case AgentProtocol.GpuRestart:             // sem argumentos: o agente acha a placa sozinho
                 if (!TestedModel.WritesAllowed) return AgentProtocol.Fail(TestedModel.BlockedText);

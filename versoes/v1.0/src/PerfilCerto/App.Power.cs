@@ -18,7 +18,13 @@ public partial class App
     private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         Interlocked.Exchange(ref _powerChangedAt, Environment.TickCount64);
-        if (e.Mode == Microsoft.Win32.PowerModes.Suspend) return;
+        if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
+        {
+            Interlocked.Exchange(ref _suspendedAt, Environment.TickCount64);
+            return;
+        }
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume) Interlocked.Exchange(ref _suspendedAt, 0);
+        if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) RecheckClosedLid();      // sem esperar a BIOS assentar
         ReactToPower(e.Mode == Microsoft.Win32.PowerModes.Resume ? "ao acordar" : "tomada ligada ou desligada");
     }
 
@@ -35,7 +41,11 @@ public partial class App
             await Task.Delay(TimeSpan.FromSeconds(3));                  // a BIOS assenta antes
             // Trocar de perfil já grava as curvas de ventoinha
             if (!await await Dispatcher.InvokeAsync(() => FollowPlug(reason))) Profiles.ReapplyFans(reason);
-            _ = Dispatcher.BeginInvoke(new Action(() => _ = OfferPlugSwitch()));
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _ = CheckStuckGpu();
+                _ = OfferPlugSwitch();
+            }));
         });
         Dispatcher.BeginInvoke(new Action(() => Window?.RefreshBattery()));
     }
@@ -50,6 +60,7 @@ public partial class App
     /// <returns>true = trocou de perfil.</returns>
     private async Task<bool> FollowPlug(string reason, bool quiet = false)
     {
+        if (TestRunning || SwitchingNow || await Task.Run(SleepSoon)) return false;     // de tampa fechada, espera ela abrir
         if (TestRunning || SwitchingNow) return false;
         bool? onAc = Battery.OnAc();
         var (switchTo, problem) = await Task.Run(() => { lock (_plugGate) return PlugSwitch.Advance(onAc, SwitchingNow); });
@@ -58,19 +69,30 @@ public partial class App
         string why = onAc == true ? "De volta à tomada" : "Fora da tomada";
         Log.Info($"{why}: trocando para {switchTo} ({reason})");
         var r = await SwitchProfile(switchTo);
+        if (onAc == true && r.Postponed) Profiles.ForgetPending();     // o perfil da tomada continua guardado, e isto se repete
         // Na volta, esquece o perfil guardado. Não trocou por causa de um teste: guarda, e a conferência de cada
         // minuto tenta de novo; por outro motivo, o aviso já apareceu, e insistir só o repetiria.
-        if (onAc == true && (r.Applied || !TestRunning)) await Task.Run(() => PlugSwitch.Finish());
+        if (onAc == true && !r.Postponed && (r.Applied || !TestRunning)) await Task.Run(() => PlugSwitch.Finish());
         if (r.Applied && r.Warnings.Count == 0)        // com aviso, o próprio aviso aparece
             Tray.Notify($"{ProfileNames.Display(switchTo)} ativo", $"{why}: o perfil foi trocado sozinho. Dá para mudar isso na aba Bateria.");
         return r.Applied;
+    }
+
+    /// <summary>De minuto em minuto: a troca que um teste ou a tampa fechada adiou, ou o modo Eco que ficou por terminar.</summary>
+    private async Task CatchUp()
+    {
+        if (await FollowPlug("conferência de cada minuto", quiet: true)) return;
+        if (Profiles.Pending is null || TestRunning || SwitchingNow || await Task.Run(SleepSoon)) return;
+        if (Profiles.Pending is not string name || TestRunning || SwitchingNow) return;
+        Log.Info($"Terminando a troca para {name}, que a tampa fechada adiou");
+        await SwitchProfile(name);
     }
 
     /// <summary>Apresenta a troca automática, uma única vez (PlugSwitch.TakeOffer). Chamado na thread da janela.
     /// Com a tela bloqueada ou um jogo em tela cheia, espera: a conferência de cada minuto tenta de novo.</summary>
     private async Task OfferPlugSwitch()
     {
-        if (TestRunning || SwitchingNow) return;
+        if (TestRunning || SwitchingNow || _stuckGpu.Suspected) return;     // dois avisos juntos, um some: o da placa vale mais
         bool? onAc = Battery.OnAc();
         bool offer = await Task.Run(() =>
         {

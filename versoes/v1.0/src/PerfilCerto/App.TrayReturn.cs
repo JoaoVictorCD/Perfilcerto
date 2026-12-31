@@ -21,9 +21,10 @@ public partial class App
     {
         // Sem o agente (aberto como administrador), a cópia pediria a confirmação do Windows de novo
         if (_agent is null || Window is null) return false;
-        bool busy = TestRunning || SwitchingNow || Window.Working || Tray.MenuOpen
+        bool busy = TestRunning || SwitchingNow || Profiles.Pending is not null || Window.Working || Tray.MenuOpen
                     || _gameScreen is { InUse: true };      // no meio do jogo a tela piscaria, ou voltaria depois de escondida
-        bool problem = Battery.LimitProblem is not null || _gpu is { FailingFor: not null } or { RestartFailed: true };
+        bool problem = Battery.LimitProblem is not null || _gpu is { FailingFor: not null } or { RestartFailed: true }
+                       || _stuckGpu.Suspected;
         return TrayReturn.ShouldReturn(DateTime.UtcNow - Window.HiddenAt, DateTime.UtcNow - Tray.NotifiedAt,
                                        TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _powerChangedAt)), busy, problem);
     }

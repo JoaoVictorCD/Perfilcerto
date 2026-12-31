@@ -62,12 +62,17 @@ public partial class MainWindow
     private void ShowGpuProblem()
     {
         var gpu = _app.Profiles.Gpu;
-        bool show = _restartingGpu || (TestedModel.WritesAllowed && _switching is null && gpu.FailingFor > TimeSpan.FromSeconds(20));
+        bool noAnswer = _restartingGpu || (TestedModel.WritesAllowed && _switching is null && !gpu.Hung && gpu.FailingFor > TimeSpan.FromSeconds(20));
+        string? stuck = noAnswer || _switching is not null ? null : _app.StuckGpuText;
+        bool show = noAnswer || stuck is not null;
         GpuBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
+        // O botão religa a conexão com o driver; aqui ele não ajuda: resta reiniciar o Windows
+        BtnGpuRestart.Visibility = stuck is not null ? Visibility.Collapsed : Visibility.Visible;
         BtnGpuRestart.IsEnabled = !_restartingGpu && !_app.Optimizing && !_app.Benchmarking && !_app.Diagnosing;
         GpuBoxText.Text = _restartingGpu
             ? "Reiniciando a placa de vídeo NVIDIA. A tela pode piscar; leva até um minuto."
+            : stuck is not null ? stuck
             : gpu.RestartFailed
                 ? "A placa NVIDIA foi reiniciada e continua sem responder. Salve o que estiver aberto e reinicie o Windows."
                 : "A placa NVIDIA está ligada, mas o driver não responde. Feche jogos e programas que a usam e reinicie a placa; a tela pode piscar.";
@@ -84,6 +89,7 @@ public partial class MainWindow
         {
             _restartingGpu = false;
             ShowGpuProblem();
+            _app.RecheckClosedLid();           // a tampa pode ter fechado no meio
         }
     }
 

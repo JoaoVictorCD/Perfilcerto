@@ -37,6 +37,10 @@ Todos são o mesmo `.exe`, aberto de jeitos diferentes:
 |---|---|
 | `Core/ProfileService.cs` | Escolhe e aplica os perfis |
 | `Core/Fans.cs` e `Core/GpuEco.cs` | Regras das ventoinhas e do modo Eco |
+| `Core/StuckGpu.cs` | Placa NVIDIA travada: quando avisar e quando hibernar ao fechar a tampa |
+| `Core/SleepGuard.cs` | Não desligar nem religar a placa com o notebook para dormir |
+| `Hardware/Hibernation.cs` | Hibernar e ler o que o Windows faz ao fechar a tampa |
+| `Hardware/ExternalScreen.cs` | Saber se há um monitor externo em uso |
 | `Core/TestedModel.cs` | A trava por modelo |
 | `Core/Config.cs` | O `config.json`. Grava só o que mudou; arquivo estragado vira uma cópia `.ruim-DATA` |
 | `Core/SensorPace.cs` | De quanto em quanto tempo os sensores são lidos |

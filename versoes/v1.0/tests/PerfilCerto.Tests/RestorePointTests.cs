@@ -93,7 +93,7 @@ public class RestorePointTests
         public bool PowerActivate(Guid scheme) => throw new NotSupportedException();
         public bool PowerWrite(Guid scheme, Guid setting, int value) => throw new NotSupportedException();
         public Guid? PowerCreate(string name) => throw new NotSupportedException();
-        public bool RescanDevices() => throw new NotSupportedException();
+        public RescanResult RescanDevices() => throw new NotSupportedException();
         public GpuRestart RestartGpu() => throw new NotSupportedException();
         public void NvServicesStop() => throw new NotSupportedException();
         public void NvServicesRestart() => throw new NotSupportedException();

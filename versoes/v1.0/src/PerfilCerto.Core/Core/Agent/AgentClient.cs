@@ -114,7 +114,17 @@ public sealed class AgentClient : IAcpiPort, IGpuClockWriter, ISystemWriter, IDi
         Guid.TryParse((string?)Call(AgentProtocol.Request(AgentProtocol.PlanCreate, new JsonObject { ["nome"] = name }))["g"],
             out var g) ? g : null;
 
-    public bool RescanDevices() => (bool)Call(AgentProtocol.Request(AgentProtocol.Rescan))["r"]!;
+    /// <summary>Conexão só sua e sem repetir: em 30/12/2026 a busca prendeu, o pedido repetido prendeu também, e as
+    /// leituras da BIOS esperaram 2 minutos atrás deles. Quem limita o tempo é o agente.</summary>
+    public RescanResult RescanDevices()
+    {
+        try { return (RescanResult)(int)CallApart(AgentProtocol.Request(AgentProtocol.Rescan), CallTimeout)["r"]!; }
+        catch (Exception ex) when (ex is IOException or AgentException or OperationCanceledException)
+        {
+            Log.Error("Agente: procurar hardware ficou sem resposta", ex);
+            return RescanResult.Failed;
+        }
+    }
 
     // Sem repetir: se a resposta se perder, a placa não é reiniciada duas vezes.
     public GpuRestart RestartGpu() =>

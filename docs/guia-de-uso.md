@@ -114,6 +114,10 @@ um aviso recente. A memória continua em uso nestes casos:
 |---|---|
 | Um perfil do PerfilCerto deixou o notebook instável | Volte para os perfis de fábrica (ASUS) |
 | A placa NVIDIA não responde depois do modo Eco | Use "Reiniciar placa", na aba Monitor |
+| Aviso "A placa de vídeo travou" | Salve tudo e reinicie o Windows antes de guardar o notebook: ela pode continuar ligada, gastando bateria e esquentando |
+| O notebook hibernou ao fechar a tampa | Acontece com a placa NVIDIA travada, na bateria ou na tomada, se fechar a tampa estiver configurado para suspender. Na tomada com outro monitor em uso, só hiberna quando você tirar o carregador ou o monitor. O PerfilCerto não muda essa configuração |
+| Aviso de que a placa NVIDIA não responde e insistir pode prender o Windows | Não feche a tampa: salve tudo e use Reiniciar. Desligar pode não bastar, por causa da Inicialização Rápida do Windows. Se o reinício passar de 5 minutos, segure o botão de ligar até o notebook apagar. O PerfilCerto não mexe mais nela até o Windows reiniciar |
+| O perfil não trocou com a tampa fechada | Com o notebook para dormir, o PerfilCerto não desliga nem religa a placa: a troca automática termina até um minuto depois de abrir a tampa. Se a troca já tinha começado, não dá para pará-la: depois de tirar o carregador, espere uns 20 segundos antes de fechar a tampa |
 | Programas da ASUS ou o G-Helper mudam o modo sozinhos | Feche o outro programa: os dois mexem nos mesmos ajustes |
 | Quer entender o que aconteceu | Veja o `perfilcerto.log` e o `agente.log` em `%LOCALAPPDATA%\PerfilCerto` |
 
