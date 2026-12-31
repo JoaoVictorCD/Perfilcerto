@@ -99,7 +99,7 @@ public partial class MainWindow
     {
         string? exe = Environment.ProcessPath;
         _macShellBusy = true;
-        ShowVideoWallpaper(source is null ? "Desligando..." : "Copiando o vídeo e abrindo...");
+        ShowVideoStep(source is null ? "Desligando..." : "Copiando o vídeo e abrindo...");
         string message;
         try
         {
@@ -120,7 +120,13 @@ public partial class MainWindow
         }
         await Task.Delay(1500);
         _macShellBusy = false;
-        ShowMacShell();
+        ShowVideoStep(message);
+    }
+
+    /// <summary>O papel animado é escolhido em duas partes da aba: o andamento e o erro aparecem nas duas.</summary>
+    private void ShowVideoStep(string message)
+    {
+        ShowMacShell($"Papel de parede animado: {message}");
         ShowVideoWallpaper(message);
     }
 }
