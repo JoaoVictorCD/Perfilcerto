@@ -1,6 +1,7 @@
 <Window x:Class="PerfilCerto.App.UI.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:PerfilCerto.App.UI"
         Title="PerfilCerto" Width="1180" Height="760" MinWidth="960" MinHeight="620"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
         FontFamily="{DynamicResource Sans}" WindowStartupLocation="CenterScreen">
@@ -468,16 +469,18 @@
                         <TextBlock Style="{StaticResource H2}" Text="Personalização" />
                         <!-- Uma parte por vez (MainWindow.SettingsParts.cs) -->
                         <Border Style="{StaticResource SegGroup}" Margin="0,0,0,14">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" IsChecked="True" Checked="SettingsPart_Checked" />
+                            <WrapPanel>
+                                <RadioButton x:Name="TabFeatures" Style="{StaticResource Seg}" GroupName="settings" Content="Recursos" IsChecked="True" Checked="SettingsPart_Checked" />
+                                <RadioButton x:Name="TabLook" Style="{StaticResource Seg}" GroupName="settings" Content="Aparência" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabMacBar" Style="{StaticResource Seg}" GroupName="settings" Content="Estilo Mac" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabWallpaper" Style="{StaticResource Seg}" GroupName="settings" Content="Papel de parede" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabWindows" Style="{StaticResource Seg}" GroupName="settings" Content="Windows" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabLights" Style="{StaticResource Seg}" GroupName="settings" Content="Luzes" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabGame" Style="{StaticResource Seg}" GroupName="settings" Content="Jogo" Checked="SettingsPart_Checked" />
                                 <RadioButton x:Name="TabAsus" Style="{StaticResource Seg}" GroupName="settings" Content="ASUS" Checked="SettingsPart_Checked" />
-                            </StackPanel>
+                            </WrapPanel>
                         </Border>
+                        <ui:FeaturesPanel x:Name="PartFeatures" />
                         <StackPanel x:Name="PartLook">
                             <Border Style="{StaticResource PanelBox}">
                                 <StackPanel>
@@ -515,8 +518,7 @@
                                     <TextBlock Style="{StaticResource PanelHead}" Text="Estilo Mac (MacShell)" />
                                     <StackPanel Margin="14,0,14,14">
                                         <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
-                                                   Text="Instale só o que quiser e desinstale quando cansar. O que não está instalado não roda e não usa memória." />
-                                        <StackPanel x:Name="FeatureRows" Margin="0,10,0,0" />
+                                                   Text="Para instalar ou desinstalar a barra, os widgets e o papel animado, use a parte Recursos. Aqui ficam as opções deles." />
                                         <TextBlock x:Name="MacShellState" Style="{StaticResource Note}" Margin="0,8,0,0" />
                                         <TextBlock x:Name="MacShellMemory" Style="{StaticResource Note}" />
                                         <ToggleButton x:Name="HowMacBar" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
@@ -566,7 +568,7 @@
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource PanelHead}" Text="Vídeo (papel animado)" />
                                     <StackPanel Margin="14,0,14,14">
-                                        <TextBlock Style="{StaticResource Note}" Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas." />
+                                        <TextBlock Style="{StaticResource Note}" Text="Um vídeo em loop, sem som, atrás dos ícones, em todas as telas. A pausa na bateria se escolhe em Estilo Mac." />
                                         <TextBlock x:Name="VideoWallState" Margin="0,8,0,0" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" />
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                             <Button x:Name="BtnVideoWall" Style="{StaticResource Btn}" Content="Escolher vídeo..." Click="VideoWall_Click" />

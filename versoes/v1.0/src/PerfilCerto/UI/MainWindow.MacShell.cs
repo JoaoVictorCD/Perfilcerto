@@ -25,7 +25,8 @@ public partial class MainWindow
         BtnMacShellOff.Visibility = MacShellHost.CanGoBackToOld(enabled) ? Visibility.Visible : Visibility.Collapsed;
         BtnMacShell.IsEnabled = BtnMacShellOff.IsEnabled = !_macShellBusy;
         MacShellStatus.Text = message ?? "";
-        ShowFeatures(enabled, oldRunning);
+        ShowFeatures();
+        _ = ShowMacShellMemory(enabled);
         ShowMacShellOptions(enabled);
         ShowWallpaper();
         ShowVideoWallpaper();
@@ -109,6 +110,7 @@ public partial class MainWindow
         string? exe = Environment.ProcessPath;
         if (exe is null) return;
         _macShellBusy = true;
+        PartFeatures.Message = "";
         ShowMacShell("Aguarde...");
         string message;
         try
@@ -134,6 +136,7 @@ public partial class MainWindow
     private async void MacShellOff_Click(object sender, RoutedEventArgs e)
     {
         _macShellBusy = true;
+        PartFeatures.Message = "";
         ShowMacShell("Aguarde...");
         string message;
         try

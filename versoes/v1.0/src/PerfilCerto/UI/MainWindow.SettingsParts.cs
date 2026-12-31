@@ -19,7 +19,7 @@ public partial class MainWindow
     /// <summary>Ao abrir a aba, as mensagens da visita anterior somem, menos as de uma operação que ainda está rodando.</summary>
     private void OpenSettings()
     {
-        if (!_macShellBusy) MacShellStatus.Text = GalleryStatus.Text = "";
+        if (!_macShellBusy) MacShellStatus.Text = GalleryStatus.Text = PartFeatures.Message = "";
         if (!_asusServicesBusy) AsusServicesStatus.Text = "";
         OpenSettingsPart();
     }
@@ -32,6 +32,7 @@ public partial class MainWindow
     {
         var parts = new (RadioButton Tab, FrameworkElement Part, Action Load)[]
         {
+            (TabFeatures, PartFeatures, () => ShowFeatures()),
             (TabLook, PartLook, () => ShowAppearance(Appearance.Load())),
             (TabMacBar, PartMacBar, () => ShowMacShell(Kept(MacShellStatus))),
             (TabWallpaper, PartWallpaper, () => { ShowWallpaper(); ShowVideoWallpaper(); LoadGallery(Kept(GalleryStatus)); }),

@@ -2,7 +2,23 @@
 
 [← Voltar ao início](../README.md)
 
-A aba tem sete partes. Só a que está aberta lê o que precisa.
+A aba tem oito partes. Só a que está aberta lê o que precisa.
+
+## Recursos
+
+Um cartão para cada função que se instala, com busca e filtros (todos, instalados, área de trabalho e jogos):
+
+| Recurso | O que é | Opções em |
+|---|---|---|
+| Barra e dock | Barra superior, dock e busca com Alt+Espaço, no lugar da barra de tarefas | Estilo Mac |
+| Widgets de desempenho | Processador, memória, placa de vídeo, disco e rede na área de trabalho | Estilo Mac |
+| Papel de parede animado | Um vídeo em loop atrás dos ícones; a que mais usa memória | Papel de parede (na bateria: Estilo Mac) |
+| Tela do jogo | FPS, temperaturas e o que está limitando, num canto do jogo | Jogo |
+
+- **Instalar** não baixa nada: o código já vem no `.exe`.
+- **Desinstalar** fecha a função e guarda as suas escolhas. Na barra, a barra de tarefas do Windows volta. No papel
+  animado, pergunta se as cópias dos vídeos vão para a Lixeira.
+- **Opções** abre a parte da aba onde ficam as escolhas daquela função.
 
 ## Aparência
 
@@ -19,20 +35,12 @@ Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro
 
 ## Estilo Mac
 
-É o **MacShell**. São três funções, e você instala só as que quiser:
+É o **MacShell**: a barra, os widgets e o papel animado, instalados em Recursos (0,18 MB no `.exe`, medido em
+25/12/2026). Aqui ficam as opções.
 
-| Função | O que é |
-|---|---|
-| Barra e dock | Barra superior, dock e busca com Alt+Espaço, no lugar da barra de tarefas |
-| Widgets de desempenho | Processador, memória, placa de vídeo, disco e rede na área de trabalho |
-| Papel de parede animado | Um vídeo em loop atrás dos ícones; a que mais usa memória |
-
-- **Instalar** não baixa nada: o código já vem no `.exe` (0,18 MB, medido em 25/12/2026).
-- **Desinstalar** fecha a função, devolve a barra de tarefas do Windows e guarda as suas escolhas. No papel
-  animado, pergunta se as cópias dos vídeos vão para a Lixeira.
 - Sem nenhuma instalada, nenhum processo do MacShell fica aberto. A aba mostra a memória em uso agora.
 - Roda num processo separado e sem administrador. Se a barra travar, os perfis não são afetados.
-- Aqui ficam as opções de tema, tamanho dos ícones, bateria, tecla Windows e dock.
+- As opções são de tema, tamanho dos ícones, bateria, tecla Windows e dock.
 - Quem usava o `MacShell.exe` separado pode usar "Passar para o PerfilCerto", com as mesmas
   configurações, e desfazer com "Voltar para o MacShell.exe".
 - O dock que se esconde não reserva espaço na tela. Cada mudança nesse espaço fazia o Windows parar

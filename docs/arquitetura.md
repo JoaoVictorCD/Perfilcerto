@@ -46,7 +46,7 @@ Todos são o mesmo `.exe`, aberto de jeitos diferentes:
 | `Sensors` | Leitura dos sensores e canal de estado |
 | `MacShell` | Liga, desliga e configura o Estilo Mac |
 | `Storage` | Configuração, arquivos, registro (log) e relatórios |
-| `Program` | Atualização, volta ao ícone e DLLs do WPF |
+| `Program` | Atualização, volta ao ícone, DLLs do WPF e catálogo de Recursos |
 | `Agent` | A conversa entre a janela e o agente |
 
 As pastas só organizam: os nomes no código (`PerfilCerto.Core`) são os mesmos em todas, menos em `Agent`.

@@ -47,6 +47,8 @@ public partial class MainWindow : Window
         Icon = AppIcon.ForWindow();
         VersionText.Text = $"// v{App.Version} · testado só no {TestedModel.Name}";
         ApplyModelLock();
+        PartFeatures.InstallClicked += Feature_Install;
+        PartFeatures.OptionsClicked += Feature_Options;
         ShowShortcutTips();
         CpuTempBox.ToolTip = Heat.Explain(Heat.CpuWarmC, Heat.CpuHotC);
         GpuTempBox.ToolTip = Heat.Explain(Heat.GpuWarmC, Heat.GpuHotC);

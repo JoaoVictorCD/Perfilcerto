@@ -2,45 +2,69 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
 using PerfilCerto.Core;
 
 namespace PerfilCerto.App.UI;
 
-/// <summary>Estilo Mac: um cartão por função, com Instalar ou Desinstalar, e a memória em uso agora.</summary>
+/// <summary>Personalização, parte Recursos: instala e desinstala cada função (os cartões são de FeaturesPanel).</summary>
 public partial class MainWindow
 {
-    private void ShowFeatures(bool enabled, bool oldRunning)
+    /// <summary>O andamento de instalar ou desinstalar, em Recursos e em Estilo Mac.</summary>
+    private void ShowFeatureStep(string message)
     {
-        if (FeatureRows.Children.Count == 0)
-            foreach (var feature in MacShellFeatures.All) FeatureRows.Children.Add(FeatureRow(feature));
-        foreach (var button in FeatureRows.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Button>()))
-        {
-            bool installed = MacShellFeatures.Installed((string)button.Tag, enabled);
-            button.Content = installed ? "Desinstalar" : "Instalar";
-            button.Style = (Style)FindResource(installed ? "Btn" : "BtnPrimary");
-            button.IsEnabled = !_macShellBusy && !oldRunning;      // com o MacShell.exe antigo aberto, primeiro passar para cá
-        }
-        _ = ShowMacShellMemory(enabled);
+        PartFeatures.Message = message;
+        ShowMacShell(message);
     }
 
-    private Grid FeatureRow(MacShellFeatures.Feature feature)
+    private void ShowFeatures(string? message = null)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new StackPanel { Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
-        var name = new TextBlock { Text = feature.Name, FontSize = 14, FontWeight = FontWeights.SemiBold };
-        name.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-        text.Children.Add(name);
-        text.Children.Add(new TextBlock { Text = feature.What, Style = (Style)FindResource("Note") });
-        var button = new Button { Tag = feature.Key, MinWidth = 110, VerticalAlignment = VerticalAlignment.Center };
-        System.Windows.Automation.AutomationProperties.SetHelpText(button, feature.Name);
-        button.Click += Feature_Click;
-        Grid.SetColumn(button, 1);
-        row.Children.Add(text);
-        row.Children.Add(button);
-        return row;
+        var cfg = Config.Load();
+        // Com o MacShell.exe antigo aberto, primeiro passar para cá.
+        string? locked = _macShellBusy ? "Espere terminar o que está em andamento."
+            : !cfg.MacShell && MacShellHost.OldRunning ? "O MacShell.exe separado está aberto. Em Estilo Mac, use antes Passar para o PerfilCerto." : null;
+        var states = MacShellFeatures.All.ToDictionary(f => f.Key,
+            f => new FeaturesPanel.State(MacShellFeatures.Installed(f.Key, cfg.MacShell), locked));
+        states[FeatureCatalog.Game] = new(GameScreenOptions.Read(cfg).On(GameScreenOptions.Enabled));
+        PartFeatures.Show(states);
+        if (message is not null) PartFeatures.Message = message;
+    }
+
+    private void Feature_Options(string key) =>
+        (key switch
+        {
+            MacShellFeatures.Video => TabWallpaper,
+            FeatureCatalog.Game => TabGame,
+            _ => TabMacBar,
+        }).IsChecked = true;
+
+    private async void Feature_Install(string key)
+    {
+        try
+        {
+            if (key == FeatureCatalog.Game) ToggleGameScreen();
+            else await ToggleMacFeature(key);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("Recursos", ex);
+            PartFeatures.Message = $"Não foi possível: {ex.Message}";
+        }
+    }
+
+    private void ToggleGameScreen()
+    {
+        var cfg = Config.Load();
+        bool on = !GameScreenOptions.Read(cfg).On(GameScreenOptions.Enabled);
+        GameScreenOptions.Write(cfg, GameScreenOptions.Enabled, on ? GameScreenOptions.Yes : GameScreenOptions.No);
+        if (cfg.TrySave() is string problem)
+        {
+            ShowFeatures(problem);
+            return;
+        }
+        Log.Info($"Tela do jogo: {(on ? "instalada" : "desinstalada")}");
+        _app.ApplyGameScreen();
+        ShowFeatures(on ? _app.GameScreenProblem ?? "Tela do jogo: instalada. Ela aparece sozinha quando um jogo abrir. Em jogos com anti-trapaça, confira antes as regras do jogo."
+                        : "Tela do jogo: desinstalada. As suas escolhas ficaram guardadas.");
     }
 
     private async Task ShowMacShellMemory(bool enabled)
@@ -54,21 +78,21 @@ public partial class MainWindow
         MacShellMemory.Text = MacShellHost.DescribeMemory(bar, video);
     }
 
-    private async void Feature_Click(object sender, RoutedEventArgs e)
+    private async Task ToggleMacFeature(string key)
     {
-        if (_macShellBusy || sender is not Button { Tag: string key } || Environment.ProcessPath is not string exe) return;
+        if (_macShellBusy || Environment.ProcessPath is not string exe) return;
         bool installed = MacShellFeatures.Installed(key, Config.Load().MacShell);
         if (key == MacShellFeatures.Video && !installed)
         {
-            VideoWall_Click(sender, e);                 // instalar o papel animado é escolher o vídeo
+            await ChooseVideoWallpaper();               // instalar o papel animado é escolher o vídeo
             return;
         }
         string name = MacShellFeatures.All.First(f => f.Key == key).Name;
         _macShellBusy = true;
-        ShowMacShell(installed ? $"Desinstalando: {name}..." : $"Instalando: {name}...");
         string message;
         try
         {
+            ShowFeatureStep(installed ? $"Desinstalando: {name}..." : $"Instalando: {name}...");
             string? problem = await Task.Run(() => installed ? MacShellFeatures.Uninstall(exe, key) : MacShellFeatures.Install(exe, key));
             message = problem ?? (installed ? $"{name}: desinstalado. As suas escolhas ficaram guardadas." : $"{name}: instalado.");
             if (problem is null) Log.Info($"Estilo Mac: {name} {(installed ? "desinstalado" : "instalado")}");
@@ -81,7 +105,7 @@ public partial class MainWindow
         }
         await Task.Delay(1500);              // a barra leva um instante para pegar a trava de instância
         _macShellBusy = false;
-        ShowMacShell(message);
+        ShowFeatureStep(message);
     }
 
     /// <summary>As cópias dos vídeos ocupam disco: pergunta antes de mandar para a Lixeira.</summary>

@@ -61,6 +61,7 @@ public partial class MainWindow
             return;
         }
         Log.Info($"Tela do jogo: {key}={value}");
+        PartFeatures.Message = "";                 // a de Recursos falaria do estado anterior
         _app.ApplyGameScreen();
         ShowGameScreen();
     }

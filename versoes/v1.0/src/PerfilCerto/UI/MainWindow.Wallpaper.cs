@@ -81,7 +81,9 @@ public partial class MainWindow
         if (message is not null) VideoWallStatus.Text = message;
     }
 
-    private async void VideoWall_Click(object sender, RoutedEventArgs e)
+    private async void VideoWall_Click(object sender, RoutedEventArgs e) => await ChooseVideoWallpaper();
+
+    private async Task ChooseVideoWallpaper()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
@@ -99,10 +101,10 @@ public partial class MainWindow
     {
         string? exe = Environment.ProcessPath;
         _macShellBusy = true;
-        ShowVideoStep(source is null ? "Desligando..." : "Copiando o vídeo e abrindo...");
         string message;
         try
         {
+            ShowVideoStep(source is null ? "Desligando..." : "Copiando o vídeo e abrindo...");
             message = await Task.Run(() =>
             {
                 if (exe is null) return "Não foi possível: o Windows não disse onde está o PerfilCerto.";
@@ -123,10 +125,10 @@ public partial class MainWindow
         ShowVideoStep(message);
     }
 
-    /// <summary>O papel animado é escolhido em duas partes da aba: o andamento e o erro aparecem nas duas.</summary>
+    /// <summary>O papel animado é escolhido em duas partes da aba (Recursos e Papel de parede): o andamento e o erro aparecem nas duas.</summary>
     private void ShowVideoStep(string message)
     {
-        ShowMacShell($"Papel de parede animado: {message}");
+        ShowFeatureStep($"Papel de parede animado: {message}");
         ShowVideoWallpaper(message);
     }
 }
