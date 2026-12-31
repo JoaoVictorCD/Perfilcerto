@@ -285,7 +285,7 @@
                         <TextBlock Style="{StaticResource H2}" Text="Pontuação 3D" />
                         <Border Style="{StaticResource PanelBox}" Padding="14">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
+                                <TextBlock x:Name="BenchNote" Style="{StaticResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
                                            Text="Mede cada perfil no estilo do 3DMark: tarefa leve, dois testes gráficos e um de CPU, com conferência de artefatos." />
                                 <ToggleButton x:Name="HowBench" Style="{StaticResource HowToggle}" Margin="0,4,0,0" />
                                 <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Visibility="{Binding IsChecked, ElementName=HowBench, Converter={StaticResource BoolToVis}}"
@@ -297,8 +297,8 @@
                                         <RadioButton x:Name="BenchFull" Style="{StaticResource Seg}" GroupName="benchmode" Content="Completa · ida e volta" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Style="{StaticResource Label}" Text="Perfis" Margin="0,12,0,6" />
-                                <Border Style="{StaticResource SegGroup}">
+                                <TextBlock x:Name="BenchSetLabel" Style="{StaticResource Label}" Text="Perfis" Margin="0,12,0,6" />
+                                <Border x:Name="BenchSetBox" Style="{StaticResource SegGroup}">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton x:Name="BenchOwn" Style="{StaticResource Seg}" GroupName="benchset" IsChecked="True" Content="Só do PerfilCerto" />
                                         <RadioButton x:Name="BenchBoth" Style="{StaticResource Seg}" GroupName="benchset" Content="Com os de fábrica" />

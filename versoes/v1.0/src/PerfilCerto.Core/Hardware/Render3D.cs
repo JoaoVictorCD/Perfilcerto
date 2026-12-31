@@ -150,7 +150,20 @@ public sealed class Render3D : IDisposable
         SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read,
     };
 
-    /// <summary>Abre na placa NVIDIA; sem ela (modo Eco), na placa que estiver ligada.</summary>
+    private const uint NvidiaVendor = 0x10DE;
+
+    /// <summary>
+    /// Qual placa usar, ou -1. A dedicada: NVIDIA ou, sem ela, a de mais memória própria (num PC com AMD, a primeira da
+    /// lista pode ser a integrada). A integrada: a de menos memória que não seja NVIDIA.
+    /// </summary>
+    public static int Pick(IReadOnlyList<(bool Nvidia, ulong Memory)> cards, bool integrated)
+    {
+        if (cards.Count == 0) return -1;
+        var order = Enumerable.Range(0, cards.Count);
+        return integrated ? order.OrderBy(i => cards[i].Nvidia).ThenBy(i => cards[i].Memory).First()
+                          : order.OrderByDescending(i => cards[i].Nvidia).ThenByDescending(i => cards[i].Memory).First();
+    }
+
     /// <summary>
     /// Abre na placa NVIDIA (ou na que houver). Com integrated, prefere a integrada: é onde o Windows
     /// desenha a área de trabalho, o navegador e o vídeo, com a dedicada parada (Optimus).
@@ -161,24 +174,29 @@ public sealed class Render3D : IDisposable
         try
         {
             using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
-            IDXGIAdapter1? chosen = null, fallback = null;
+            var cards = new List<(bool Nvidia, ulong Memory)>();
+            var adapters = new List<IDXGIAdapter1>();
             for (uint i = 0; factory.EnumAdapters1(i, out IDXGIAdapter1 adapter).Success; i++)
             {
                 var desc = adapter.Description1;
-                bool software = (desc.Flags & AdapterFlags.Software) != 0;
-                if (!software && (desc.VendorId == 0x10DE) != integrated && chosen is null) chosen = adapter;
-                else if (!software && fallback is null) fallback = adapter;
-                else adapter.Dispose();
+                if ((desc.Flags & AdapterFlags.Software) != 0)
+                {
+                    adapter.Dispose();
+                    continue;
+                }
+                adapters.Add(adapter);
+                cards.Add((desc.VendorId == NvidiaVendor, (ulong)desc.DedicatedVideoMemory));
             }
-            var use = chosen ?? fallback;
+            int pick = Pick(cards, integrated);
+            var use = pick < 0 ? null : adapters[pick];
+            foreach (var other in adapters.Where(a => a != use)) other.Dispose();
             if (use is null)
             {
                 error = "Nenhuma placa de vídeo com Direct3D 11.";
                 return null;
             }
-            if (chosen is not null) fallback?.Dispose();
             string name = use.Description1.Description.Trim();
-            var r = new Render3D(use, DriverType.Unknown, name, use.Description1.VendorId == 0x10DE, width, height);
+            var r = new Render3D(use, DriverType.Unknown, name, use.Description1.VendorId == NvidiaVendor, width, height);
             use.Dispose();
             return r;
         }
@@ -198,7 +216,7 @@ public sealed class Render3D : IDisposable
             for (uint i = 0; factory.EnumAdapters1(i, out IDXGIAdapter1 adapter).Success; i++)
             {
                 using (adapter)
-                    if (adapter.Description1.VendorId == 0x10DE) return true;
+                    if (adapter.Description1.VendorId == NvidiaVendor) return true;
             }
         }
         catch (SharpGenException) { }

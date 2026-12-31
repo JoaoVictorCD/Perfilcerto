@@ -84,6 +84,7 @@ public partial class App
                                             Action<byte[]> preview)
     {
         BenchRestore = null;
+        if (TestedModel.BenchCurrentOnly) return await RunCurrentBenchmark(fast, status, onUpdate, preview);
         if (TestRunning || Profiles.Switching || !TestedModel.WritesAllowed) return null;
         var cfg = Config.Load();
         cfg.EnsureRead();                                      // sem saber o perfil de antes, não haveria como voltar a ele
@@ -112,23 +113,8 @@ public partial class App
                 c.Source = source;
                 c.Save();
                 await SwitchProfileCore(profile);
-                (int? Gpu, int? Cpu) start;
-                try { start = await Benchmark3D.CoolDown(_asus, _gpu!, times, t => status($"{step}: {t}..."), token); }
-                catch (TaskCanceledException) { break; }
-                var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, times, () => token.IsCancellationRequested,
-                        phase => Dispatcher.BeginInvoke(new Action(() => status($"{step}: {phase}..."))),
-                        bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
-                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                if (token.IsCancellationRequested) break;
-                r.Profile = profile;
-                r.Source = source;
-                r.Label = label;
-                r.StartGpuC = start.Gpu;
-                r.StartCpuC = start.Cpu;
+                if (await MeasureOnce(profile, source, step, times, status, preview, token) is not BenchResult r) break;
                 runs.Add((source + "/" + profile, r));
-                Log.Info($"Pontuação 3D: {label} {r.Score} pontos (GT1 {r.Gt1Fps:0}, GT2 {r.Gt2Fps:0} FPS, CPU {r.CpuScore}), " +
-                         $"{r.TotalW:0} W, começou com GPU {start.Gpu?.ToString() ?? "-"} °C e CPU {start.Cpu?.ToString() ?? "-"} °C, " +
-                         $"máx. GPU {r.GpuTemp?.ToString() ?? "-"} °C (para em {r.GpuStopC?.ToString() ?? "-"}){(r.Ok ? "" : ", " + r.Reason)}");
                 onUpdate(Table());
             }
         }
@@ -144,6 +130,58 @@ public partial class App
         }
         var table = Table();
         return table.Count > 0 ? BenchReport.Save(Version, started, fast, table) : null;
+    }
+
+    /// <summary>Espera esfriar e mede uma vez, sem trocar de perfil. null = cancelado.</summary>
+    private async Task<BenchResult?> MeasureOnce(string profile, string source, string step, BenchTimes times, Action<string> status,
+                                                 Action<byte[]> preview, CancellationToken token)
+    {
+        (int? Gpu, int? Cpu) start;
+        try { start = await Benchmark3D.CoolDown(_asus, _gpu!, times, t => status($"{step}: {t}..."), token); }
+        catch (TaskCanceledException) { return null; }
+        var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, times, () => token.IsCancellationRequested,
+                phase => Dispatcher.BeginInvoke(new Action(() => status($"{step}: {phase}..."))),
+                bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        if (token.IsCancellationRequested) return null;
+        r.Profile = profile;
+        r.Source = source;
+        r.Label = ProfileNames.Label(profile, source);
+        r.StartGpuC = start.Gpu;
+        r.StartCpuC = start.Cpu;
+        Log.Info($"Pontuação 3D: {r.Label} {r.Score} pontos (GT1 {r.Gt1Fps:0}, GT2 {r.Gt2Fps:0} FPS, CPU {r.CpuScore}), " +
+                 $"{r.TotalW:0} W, começou com GPU {start.Gpu?.ToString() ?? "-"} °C e CPU {start.Cpu?.ToString() ?? "-"} °C, " +
+                 $"máx. GPU {r.GpuTemp?.ToString() ?? "-"} °C (para em {r.GpuStopC?.ToString() ?? "-"}){(r.Ok ? "" : ", " + r.Reason)}");
+        return r;
+    }
+
+    /// <summary>PC de mesa com placa-mãe ASUS: mede como ele está. Não lê nem grava perfil, e nada precisa voltar no fim.</summary>
+    private async Task<string?> RunCurrentBenchmark(bool fast, Action<string> status, Action<List<BenchResult>> onUpdate, Action<byte[]> preview)
+    {
+        if (TestRunning || Profiles.Switching) return null;
+        Benchmarking = true;
+        _benchCts = new CancellationTokenSource();
+        var token = _benchCts.Token;
+        var times = fast ? BenchTimes.Fast : BenchTimes.Full;
+        var runs = new List<BenchResult>();
+        var started = DateTime.Now;
+        BenchRestore = new BenchRestore("Nada foi mudado no computador.", Confirmed: true);
+        Log.Info($"Pontuação 3D iniciada (só o perfil atual, {times.Passes} passada(s))");
+        try
+        {
+            while (runs.Count < times.Passes)
+            {
+                string step = $"[{runs.Count + 1}/{times.Passes}] {ProfileNames.Display(ProfileNames.Current)}";
+                if (await MeasureOnce(ProfileNames.Current, "", step, times, status, preview, token) is not BenchResult r) break;
+                runs.Add(r);
+                onUpdate(new List<BenchResult> { BenchScore.Combine(runs) });
+            }
+        }
+        finally
+        {
+            Benchmarking = false;
+        }
+        return runs.Count > 0 ? BenchReport.Save(Version, started, fast, new List<BenchResult> { BenchScore.Combine(runs) }) : null;
     }
 
     /// <summary>Teste de estresse no perfil que estiver ativo (não troca de perfil).</summary>

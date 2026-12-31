@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -54,7 +55,7 @@ public partial class MainWindow
     private void SetBenchRunning(bool running)
     {
         BtnStress.IsEnabled = BenchFast.IsEnabled = BenchFull.IsEnabled = BenchOwn.IsEnabled = BenchBoth.IsEnabled = !running;
-        BtnBench.IsEnabled = !running && TestedModel.WritesAllowed;    // a pontuação troca de perfil
+        BtnBench.IsEnabled = !running && (TestedModel.WritesAllowed || TestedModel.BenchCurrentOnly);    // a pontuação troca de perfil
         BtnBenchCancel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         BtnBenchCancel.IsEnabled = running;
         if (running) BtnBenchTxt.Visibility = Visibility.Collapsed;
@@ -68,7 +69,8 @@ public partial class MainWindow
         var times = fast ? BenchTimes.Fast : BenchTimes.Full;
         int count = (cfg.HasProfiles ? 3 : 0) + (both || !cfg.HasProfiles ? 3 : 0);
         int minutes = (int)Math.Ceiling(count * times.PerProfile / 60);
-        var answer = MessageBox.Show(this,
+        if (TestedModel.BenchCurrentOnly) minutes = (int)Math.Ceiling(times.PerProfile / 60);
+        var answer = MessageBox.Show(this, TestedModel.BenchCurrentOnly ? await CurrentBenchQuestion(minutes) :
             $"A pontuação troca entre {count} perfis{(times.Passes > 1 ? ", duas vezes (ida e volta)," : "")} e roda em cada um o aquecimento, " +
             $"os dois testes gráficos e o de CPU, com a placa de vídeo em carga total (uns {minutes} minutos). Deixe o notebook na " +
             "tomada e sem jogos ou vídeos.\n\nComeçar agora?",
@@ -112,6 +114,17 @@ public partial class MainWindow
         {
             SetBenchRunning(false);
         }
+    }
+
+    /// <summary>A pergunta num PC de mesa: um perfil só e o que não dá para vigiar nele.</summary>
+    private static async Task<string> CurrentBenchQuestion(int minutes)
+    {
+        bool nvidia = await Task.Run(Render3D.NvidiaPresent);
+        return $"A pontuação mede o computador como ele está agora, sem mudar nada, com a placa de vídeo em carga total (uns {minutes} minutos). " +
+               "Feche jogos e vídeos.\n\n" +
+               (nvidia ? "O teste para sozinho se a placa NVIDIA chegar perto do limite de temperatura dela."
+                       : "O PerfilCerto só lê a temperatura de placas NVIDIA. Nesta, ele não para o teste pelo calor: vale só a proteção da própria placa.") +
+               " A temperatura do processador não aparece em PC de mesa.\n\nComeçar agora?";
     }
 
     private async void Stress_Click(object sender, RoutedEventArgs e)
@@ -198,7 +211,7 @@ public partial class MainWindow
         BenchRows.Children.Add(Table.Row(true, header.Select((t, i) => new Table.Cell(t, BenchWidths[i])).ToList()));
         foreach (var r in _benchResults)
         {
-            bool integrated = r.Adapter.Length > 0 && !r.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
+            bool integrated = r.Profile != ProfileNames.Current && r.Adapter.Length > 0 && !r.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
             string[] texts =
             {
                 ProfileNames.Display(r.Profile) + (r.Source == Config.SourceFactory ? " · fábrica" : integrated ? " · integrada" : "")

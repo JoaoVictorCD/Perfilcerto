@@ -121,6 +121,7 @@ public static class BenchScore
     {
         var (fastest, efficient, tie) = Best(results);
         if (fastest is null) return "Nenhum perfil terminou a pontuação.";
+        if (fastest.Profile == ProfileNames.Current) return $"{fastest.Label}: {fastest.Score} pontos, na placa {fastest.Adapter}.";
         string s = $"Maior pontuação: {fastest.Label} ({fastest.Score} pontos)";
         if (tie)
         {

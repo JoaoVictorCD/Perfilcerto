@@ -7,6 +7,9 @@ public static class ProfileNames
     public const string Desempenho = "desempenho";
     public const string Manual = "manual";
 
+    /// <summary>Só na pontuação de um PC de mesa: como o computador está, sem trocar de perfil.</summary>
+    public const string Current = "atual";
+
     public static readonly string[] Main = { Economia, Equilibrado, Desempenho };
     public static readonly string[] All = { Economia, Equilibrado, Desempenho, Manual };
 
@@ -20,6 +23,7 @@ public static class ProfileNames
         Equilibrado => "Equilibrado",
         Desempenho => "Desempenho",
         Manual => "Manual",
+        Current => "Perfil atual",
         _ => name,
     };
 

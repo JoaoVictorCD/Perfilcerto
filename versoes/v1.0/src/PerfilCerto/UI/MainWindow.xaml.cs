@@ -138,8 +138,17 @@ public partial class MainWindow : Window
             ModelBanner.SetResourceReference(Border.BorderBrushProperty, "Warn");
             ModelBannerTitle.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
         }
-        var locked = new List<Control> { BtnOpt, BtnCpuCurve, BtnBench, BtnDriversUpdateAll, BtnDriversAll, SrcOwn };
+        var locked = new List<Control> { BtnOpt, BtnCpuCurve, BtnDriversUpdateAll, BtnDriversAll, SrcOwn };
         if (!asus) locked.AddRange(new Control[] { BtnFullOnce, Charge60, Charge80, Charge100, SrcFactory });
+        if (TestedModel.BenchCurrentOnly)
+        {
+            BenchSetLabel.Visibility = BenchSetBox.Visibility = HowBench.Visibility = Visibility.Collapsed;
+            BenchFast.Content = "Rápida · ~2 min";
+            BenchFull.Content = "Completa · mede duas vezes";
+            BenchNote.Text = "Mede o computador como ele está, no estilo do 3DMark: tarefa leve, dois testes gráficos e um de CPU, " +
+                             "com conferência de artefatos. Nada é mudado.";
+        }
+        else locked.Add(BtnBench);
         foreach (var c in locked)
         {
             c.IsEnabled = false;

@@ -42,8 +42,8 @@ public static class TestedModel
 
     public const string DesktopText =
         "Este computador tem placa-mãe ASUS, mas não é um notebook ASUS reconhecido. Os comandos de modo e de bateria " +
-        "são de notebook, então aqui o PerfilCerto só mostra sensores e roda o diagnóstico: não troca perfis e não " +
-        "mexe na BIOS, nas ventoinhas nem nos clocks da placa.";
+        "são de notebook, então aqui o PerfilCerto só mostra sensores, roda o diagnóstico e mede a pontuação do jeito que " +
+        "o computador está: não troca perfis e não mexe na BIOS, nas ventoinhas nem nos clocks da placa.";
 
     /// <summary>O aviso para este notebook (vazio no modelo testado).</summary>
     public static string BlockedText => Level switch
@@ -78,6 +78,12 @@ public static class TestedModel
     /// <summary>Tudo liberado: só no modelo testado.</summary>
     public static bool WritesAllowed => Level == Access.Full;
 
+    /// <summary>PC de mesa com placa-mãe ASUS: a pontuação mede só como ele está, sem trocar de perfil nem gravar nada.</summary>
+    public static bool BenchCurrentOnly => Level == Access.ReadOnly && _asusDesktop;
+
+    public static bool IsAsusDesktop(Access level, string? manufacturer, string? board) =>
+        level == Access.ReadOnly && (IsAsus(manufacturer) || IsAsus(board));
+
     /// <summary>Limite de carga e perfis de fábrica: em qualquer ASUS.</summary>
     public static bool AsusBasicsAllowed => Level != Access.ReadOnly;
 
@@ -93,8 +99,8 @@ public static class TestedModel
             using var key = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
             var level = LevelFor(key?.GetValue("BIOSVersion")?.ToString(), key?.GetValue("SystemProductName")?.ToString(),
                                  key?.GetValue("SystemManufacturer")?.ToString(), key?.GetValue("EnclosureType") as int?);
-            _asusDesktop = level == Access.ReadOnly && (IsAsus(key?.GetValue("SystemManufacturer")?.ToString())
-                                                        || IsAsus(key?.GetValue("BaseBoardManufacturer")?.ToString()));
+            _asusDesktop = IsAsusDesktop(level, key?.GetValue("SystemManufacturer")?.ToString(),
+                                         key?.GetValue("BaseBoardManufacturer")?.ToString());
             if (level == Access.AsusBasics) Log.Info("ASUS não testado: só perfis de fábrica e limite de carga liberados");
             else if (level == Access.ReadOnly) Log.Info("Modelo não testado: o PerfilCerto fica só lendo sensores (nada é gravado)");
             return level;
