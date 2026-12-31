@@ -59,6 +59,8 @@ public partial class MainWindow
 
     private void ShowAsusServices(string? message = null)
     {
+        BtnAsusServices.IsEnabled = !_asusServicesBusy;       // antes de ler: se a leitura falhar, o botão não fica preso
+        if (message is not null) AsusServicesStatus.Text = message;
         var states = AsusServices.Read();
         var remembered = AsusServices.Remembered();
         AsusServiceRows.Children.Clear();
@@ -85,7 +87,6 @@ public partial class MainWindow
         _asusServicesDisable = states.Any(s => s.Active) && (!_asusServicesTried || remembered.Count == 0);
         BtnAsusServices.Visibility = !_asusServicesDisable && remembered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         BtnAsusServices.Content = _asusServicesDisable ? "Desativar os serviços" : "Reativar como estava";
-        BtnAsusServices.IsEnabled = !_asusServicesBusy;
         AsusServicesStatus.Text = message ?? (states.Count == 0
             ? "Nenhum destes serviços está instalado neste notebook."
             : $"{states.Count(s => s.Running)} de {states.Count} rodando agora.");

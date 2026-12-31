@@ -133,7 +133,7 @@ public partial class MainWindow
     /// <summary>A borda de destaque na imagem ou no vídeo em uso.</summary>
     private void MarkCurrentWallpaper()
     {
-        string? video = MacShellSettings.Video();
+        string? video = MacShellReading.Load(_macShellReading).Video;
         string? image = Config.Load().WallpaperSource;
         foreach (var b in GalleryItems.Children.OfType<Button>())
         {
@@ -179,7 +179,7 @@ public partial class MainWindow
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Error("Papel de parede", ex);
-                message = $"Não foi possível: {ex.Message}";
+                message = $"Não foi possível: {Files.Reason(ex)}.";
             }
             _macShellBusy = false;
             ShowMacShell(MacShellStatus.Text);             // religa também os botões da Barra do Mac
@@ -196,7 +196,10 @@ public partial class MainWindow
         var cfg = Config.Load();
         cfg.WallpaperSource = file;
         if (cfg.TrySave() is string problem) message += " A galeria não vai marcar esta imagem. " + problem;
-        if (MacShellSettings.Video() is not null)
+        var reading = MacShellReading.Load(_macShellReading);
+        if (reading.Problem is not null)
+            message += " Mas não deu para ver se o papel de parede animado está ligado: se ele cobrir a imagem, desligue-o em Papel de parede.";
+        else if (reading.Video is not null)
         {
             _macShellBusy = false;
             await ChangeVideoWallpaper(null);

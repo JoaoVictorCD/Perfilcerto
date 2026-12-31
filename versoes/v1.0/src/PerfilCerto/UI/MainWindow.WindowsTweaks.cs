@@ -86,10 +86,10 @@ public partial class MainWindow
         // O que o botão mostrava, e não o estado de agora: o clique nunca faz o contrário do que está escrito
         if (sender is not Button { Tag: (WindowsTweaks.Tweak t, bool undo) }) return;
         _tweaksBusy = true;
-        ShowWindowsTweaks(undo ? "Desfazendo..." : "Aplicando...");
         string message;
         try
         {
+            ShowWindowsTweaks(undo ? "Desfazendo..." : "Aplicando...");
             bool changed = await Task.Run(() =>
             {
                 if (WindowsTweaks.IsApplied(t) != undo) return false;

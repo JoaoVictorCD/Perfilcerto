@@ -40,13 +40,16 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog(this) != true) return;
         _macShellBusy = true;
-        ShowWallpaper("Aplicando...");
         string message;
-        try { message = await ApplyImageWallpaper(dialog.FileName); }
+        try
+        {
+            ShowWallpaper("Aplicando...");
+            message = await ApplyImageWallpaper(dialog.FileName);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Papel de parede", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         _macShellBusy = false;
         ShowMacShell(MacShellStatus.Text);                 // religa também os botões da Barra do Mac
@@ -56,13 +59,16 @@ public partial class MainWindow
     private async void WallpaperBack_Click(object sender, RoutedEventArgs e)
     {
         _macShellBusy = true;
-        ShowWallpaper("Voltando...");
         string message;
-        try { message = await Wallpaper.RestoreAsync() ?? "Papel de parede e tela de bloqueio de antes de volta."; }
+        try
+        {
+            ShowWallpaper("Voltando...");
+            message = await Wallpaper.RestoreAsync() ?? "Papel de parede e tela de bloqueio de antes de volta.";
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Papel de parede", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         _macShellBusy = false;
         ShowMacShell(MacShellStatus.Text);                 // religa também os botões da Barra do Mac
@@ -72,10 +78,11 @@ public partial class MainWindow
     // -- papel de parede animado (vídeo atrás dos ícones, desenhado pelo MacShell) ------------
     private void ShowVideoWallpaper(string? message = null)
     {
-        string? video = MacShellSettings.Video();
-        VideoWallState.Text = video is null
+        _macShellReading = MacShellReading.Load(_macShellReading);
+        string? video = _macShellReading.Video;
+        VideoWallState.Text = _macShellReading.Problem ?? (video is null
             ? "Desligado."
-            : MacShellSettings.DescribeVideo(video, System.IO.File.Exists(video), MacShellHost.IsRunning);
+            : MacShellSettings.DescribeVideo(video, System.IO.File.Exists(video), MacShellHost.IsRunning));
         BtnVideoWallOff.Visibility = video is null ? Visibility.Collapsed : Visibility.Visible;
         BtnVideoWall.IsEnabled = BtnVideoWallOff.IsEnabled = !_macShellBusy;
         if (message is not null) VideoWallStatus.Text = message;
@@ -118,7 +125,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Papel de parede animado", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         await Task.Delay(1500);
         _macShellBusy = false;

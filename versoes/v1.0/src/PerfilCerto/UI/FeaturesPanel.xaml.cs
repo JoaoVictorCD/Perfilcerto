@@ -33,11 +33,13 @@ public partial class FeaturesPanel : UserControl
     };
 
     private IReadOnlyDictionary<string, State> _states = new Dictionary<string, State>();
+    private string? _problem;
     private string _filter = FeatureCatalog.AllCards;
     private long _lastInstallMs = long.MinValue / 2;
     private (string Key, bool Options)? _focus;         // o botão que deve receber o foco de volta
 
-    public event Action<string>? InstallClicked;
+    /// <summary>A função e se o cartão a mostrava instalada: o clique vale pelo que estava escrito no botão.</summary>
+    public event Action<string, bool>? InstallClicked;
     public event Action<string>? OptionsClicked;
 
     public FeaturesPanel()
@@ -72,27 +74,29 @@ public partial class FeaturesPanel : UserControl
         }
     }
 
-    public void Show(IReadOnlyDictionary<string, State> states)
+    /// <param name="problem">Por que a situação mostrada pode estar errada, ou null.</param>
+    public void Show(IReadOnlyDictionary<string, State> states, string? problem = null)
     {
         _states = states;
+        _problem = problem;
         ShowLocked();
         Draw();
     }
 
-    /// <summary>Por que os botões estão desligados. Com uma mensagem na tela, ela já explica.</summary>
+    /// <summary>O problema de leitura ou, sem ele, por que os botões estão desligados (com uma mensagem na tela, ela já explica).</summary>
     private void ShowLocked()
     {
-        string? why = Status.Text.Length > 0 ? null : _states.Values.Select(s => s.Locked).FirstOrDefault(l => l is not null);
+        string? why = _problem ?? (Status.Text.Length > 0 ? null : _states.Values.Select(s => s.Locked).FirstOrDefault(l => l is not null));
         LockedNote.Text = why ?? "";
         LockedNote.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void Install(string key)
+    private void Install(string key, bool shownInstalled)
     {
         long now = Environment.TickCount64;
         bool again = now - _lastInstallMs < ClickPauseMs;
         _lastInstallMs = now;
-        if (!again) InstallClicked?.Invoke(key);
+        if (!again) InstallClicked?.Invoke(key, shownInstalled);
     }
 
     private State StateOf(string key) => _states.TryGetValue(key, out var s) ? s : default;
@@ -137,7 +141,7 @@ public partial class FeaturesPanel : UserControl
         if (state.Installed)
             buttons.Children.Add(CardButton("Opções", "Btn", card, new Thickness(0, 0, 8, 0), () => OptionsClicked?.Invoke(card.Key)));
         var install = CardButton(state.Installed ? "Desinstalar" : "Instalar", state.Installed ? "Btn" : "BtnPrimary", card,
-                                 new Thickness(0), () => Install(card.Key));
+                                 new Thickness(0), () => Install(card.Key, state.Installed));
         install.IsEnabled = state.Locked is null;
         install.ToolTip = state.Locked;
         ToolTipService.SetShowOnDisabled(install, true);

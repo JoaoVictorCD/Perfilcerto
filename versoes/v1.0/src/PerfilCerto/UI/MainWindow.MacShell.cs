@@ -11,6 +11,7 @@ namespace PerfilCerto.App.UI;
 public partial class MainWindow
 {
     private bool _macShellBusy;
+    private MacShellReading _macShellReading = MacShellReading.None;        // o que a aba está mostrando
 
     /// <summary>Painel da aparência do Mac (MacShell rodando pelo PerfilCerto).</summary>
     private void ShowMacShell(string? message = null)
@@ -58,7 +59,8 @@ public partial class MainWindow
                 row.Children.Add(group);
                 MacShellOptionRows.Children.Add(row);
             }
-        var values = MacShellSettings.Read();
+        _macShellReading = MacShellReading.Load(_macShellReading);
+        var values = _macShellReading.Values;
         foreach (var choices in MacShellOptionRows.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Border>()).Select(b => (StackPanel)b.Child))
             foreach (RadioButton rb in choices.Children)
             {
@@ -68,12 +70,13 @@ public partial class MainWindow
         bool any = false;
         foreach (var (row, option) in MacShellOptionRows.Children.OfType<Grid>().Zip(MacShellSettings.Options))
         {
-            bool useful = option.For.Any(f => MacShellFeatures.Installed(f, enabled));
+            bool useful = option.For.Any(f => _macShellReading.Installed(f, enabled));
             row.Visibility = useful ? Visibility.Visible : Visibility.Collapsed;
             any |= useful;
         }
-        MacShellOptionsNote.Text = MacShellSettings.Note(MacShellFeatures.Installed(MacShellFeatures.Bar, enabled));
-        MacShellOptionsTitle.Visibility = MacShellOptionsNote.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        MacShellOptionsNote.Text = _macShellReading.Problem ?? MacShellSettings.Note(_macShellReading.Installed(MacShellFeatures.Bar, enabled));
+        MacShellOptionsTitle.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        MacShellOptionsNote.Visibility = any || _macShellReading.Problem is not null ? Visibility.Visible : Visibility.Collapsed;
         _macShellOptionsUpdating = false;
     }
 
@@ -83,10 +86,10 @@ public partial class MainWindow
         string key = (string)choices.Tag, value = (string)rb.Tag;
         string? exe = Environment.ProcessPath;
         _macShellBusy = true;
-        ShowMacShell("Gravando e reabrindo...");
         string message;
         try
         {
+            ShowMacShell("Gravando e reabrindo...");
             message = await Task.Run(() =>
             {
                 MacShellSettings.Write(key, value);
@@ -98,7 +101,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Aparência", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         await Task.Delay(1500);
         _macShellBusy = false;
@@ -111,10 +114,10 @@ public partial class MainWindow
         if (exe is null) return;
         _macShellBusy = true;
         PartFeatures.Message = "";
-        ShowMacShell("Aguarde...");
         string message;
         try
         {
+            ShowMacShell("Aguarde...");
             message = await Task.Run(() =>
             {
                 var cfg = Config.Load();
@@ -126,7 +129,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Aparência", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         await Task.Delay(1500);              // a barra leva um instante para pegar a trava de instância
         _macShellBusy = false;
@@ -137,17 +140,17 @@ public partial class MainWindow
     {
         _macShellBusy = true;
         PartFeatures.Message = "";
-        ShowMacShell("Aguarde...");
         string message;
         try
         {
+            ShowMacShell("Aguarde...");
             message = await Task.Run(() => MacShellHost.Disable(Config.Load())
                                           ?? (MacShellHost.OldInstalled ? "Pronto: o MacShell.exe separado voltou." : "Desligado."));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Error("Aparência", ex);
-            message = $"Não foi possível: {ex.Message}";
+            message = $"Não foi possível: {Files.Reason(ex)}.";
         }
         await Task.Delay(1500);
         _macShellBusy = false;
