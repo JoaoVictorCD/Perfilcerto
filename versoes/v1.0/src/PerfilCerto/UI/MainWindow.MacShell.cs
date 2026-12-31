@@ -111,12 +111,23 @@ public partial class MainWindow
     private async void MacShell_Click(object sender, RoutedEventArgs e)
     {
         string? exe = Environment.ProcessPath;
-        if (exe is null) return;
+        if (exe is null || _macShellBusy) return;
         _macShellBusy = true;
         PartFeatures.Message = "";
         string message;
         try
         {
+            // Abrir a barra fechada também é ativar; reabrir e passar do MacShell.exe, não: ela já está na tela.
+            if (!MacShellHost.IsRunning && MacShellReading.Load(_macShellReading).Installed(MacShellFeatures.Bar, Config.Load().MacShell))
+            {
+                ShowMacShell(CheckingTaskbar);
+                if (!await ConfirmTaskbar())
+                {
+                    _macShellBusy = false;
+                    ShowMacShell("Cancelado. Nada mudou.");
+                    return;
+                }
+            }
             ShowMacShell("Aguarde...");
             message = await Task.Run(() =>
             {

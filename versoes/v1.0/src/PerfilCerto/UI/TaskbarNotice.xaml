@@ -1,0 +1,30 @@
+<Window x:Class="PerfilCerto.App.UI.TaskbarNotice"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PerfilCerto" Width="560" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="{DynamicResource Sans}" WindowStartupLocation="CenterOwner">
+    <StackPanel x:Name="Root" Margin="22,20">
+        <TextBlock Style="{DynamicResource H2}" Text="Antes de ativar a aparência do Mac" />
+        <TextBlock Style="{DynamicResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
+                   Text="Coloque a barra de tarefas do Windows na parte superior da tela. Se ela ficar embaixo junto com a dock, podem sobrar espaços vazios nas laterais dos programas maximizados." />
+        <Border Style="{DynamicResource PanelBox}" Margin="0,14,0,0" Padding="14,12">
+            <StackPanel>
+                <TextBlock Style="{DynamicResource Note}" FontWeight="SemiBold" Text="Como mudar" Margin="0,0,0,4" />
+                <TextBlock Style="{DynamicResource Note}" FontSize="13" Foreground="{DynamicResource Text}"
+                           Text="Configurações &gt; Personalização &gt; Barra de Tarefas &gt; Comportamentos da barra de tarefas &gt; Posição da barra de tarefas &gt; Superior" />
+            </StackPanel>
+        </Border>
+        <TextBlock Style="{DynamicResource Note}" Margin="0,12,0,0"
+                   Text="Não encontrou a opção? Atualize o Windows 11 pelo Windows Update." />
+        <TextBlock x:Name="Status" Style="{DynamicResource Note}" FontSize="13" Foreground="{DynamicResource Warn}" Margin="0,12,0,0"
+                   Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+        <WrapPanel HorizontalAlignment="Right" Margin="0,18,0,-8">
+            <Button x:Name="BtnCancel" Style="{DynamicResource Btn}" Content="Cancelar" IsCancel="True" Margin="0,0,8,8" />
+            <Button x:Name="BtnAnyway" Style="{DynamicResource Btn}" Content="Ativar mesmo assim" Margin="0,0,8,8"
+                    Visibility="Collapsed" Click="Anyway_Click" />
+            <Button x:Name="BtnOpen" Style="{DynamicResource Btn}" Content="Abrir configurações" Margin="0,0,8,8" Click="Open_Click" />
+            <Button x:Name="BtnDone" Style="{DynamicResource BtnPrimary}" Content="Já mudei, ativar" Margin="0,0,0,8" Click="Done_Click" />
+        </WrapPanel>
+    </StackPanel>
+</Window>

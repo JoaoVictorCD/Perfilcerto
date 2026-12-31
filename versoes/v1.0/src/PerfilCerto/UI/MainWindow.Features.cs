@@ -107,11 +107,22 @@ public partial class MainWindow
         string message;
         try
         {
+            if (key == MacShellFeatures.Bar && !installed)
+            {
+                ShowFeatureStep(CheckingTaskbar);
+                if (!await ConfirmTaskbar())
+                {
+                    _macShellBusy = false;
+                    ShowFeatureStep($"{name}: cancelado. Nada mudou.");
+                    return;
+                }
+            }
             ShowFeatureStep(installed ? $"Desinstalando: {name}..." : $"Instalando: {name}...");
             string? problem = await Task.Run(() => installed ? MacShellFeatures.Uninstall(exe, key) : MacShellFeatures.Install(exe, key));
             message = problem ?? (installed ? $"{name}: desinstalado. As suas escolhas ficaram guardadas." : $"{name}: instalado.");
             if (problem is null) Log.Info($"Estilo Mac: {name} {(installed ? "desinstalado" : "instalado")}");
             if (problem is null && installed && key == MacShellFeatures.Video) message = $"{name}: desinstalado. {await OfferVideoCopies()}";
+            if (problem is null && installed && key == MacShellFeatures.Bar) message += WindowsTaskbar.AfterLeavingMac(await WindowsTaskbar.ReadAsync());
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -122,6 +133,13 @@ public partial class MainWindow
         _macShellBusy = false;
         ShowFeatureStep(message);
     }
+
+    private const string CheckingTaskbar = "Conferindo a barra de tarefas do Windows...";
+
+    /// <summary>Com a barra de tarefas do Windows fora do topo, avisa antes de ativar a barra e o dock. false = cancelado.</summary>
+    private async Task<bool> ConfirmTaskbar() =>
+        await WindowsTaskbar.ReadAsync() == WindowsTaskbar.Edge.Top
+        || new TaskbarNotice(_appearance) { Owner = this }.ShowDialog() == true;
 
     /// <summary>As cópias dos vídeos ocupam disco: pergunta antes de mandar para a Lixeira.</summary>
     private async Task<string> OfferVideoCopies()

@@ -18,6 +18,8 @@ Um cartão para cada função que se instala, com busca e filtros (todos, instal
 - **Instalar** não baixa nada: o código já vem no `.exe`.
 - **Desinstalar** fecha a função e guarda as suas escolhas. Na barra, a barra de tarefas do Windows volta. No papel
   animado, pergunta se as cópias dos vídeos vão para a Lixeira.
+- A **Barra e dock** pede a barra de tarefas do Windows na parte superior da tela. Fora do topo, um aviso mostra como
+  mudar antes de ativar, porque podem sobrar espaços vazios nos programas maximizados. O programa nunca muda a posição.
 - **Opções** abre a parte da aba onde ficam as escolhas daquela função.
 
 ## Aparência
@@ -43,7 +45,8 @@ Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro
 - As opções são de tema, tamanho dos ícones, bateria, tecla Windows e dock.
 - Quem usava o `MacShell.exe` separado pode usar "Passar para o PerfilCerto", com as mesmas
   configurações, e desfazer com "Voltar para o MacShell.exe".
-- O dock que se esconde não reserva espaço na tela. Cada mudança nesse espaço fazia o Windows parar
+- O dock que se esconde não reserva espaço na tela; é o padrão, na opção "Esconder o dock com janela maximizada ou
+  encaixada". Com ela desligada, o espaço embaixo fica reservado e os vazios ao lado do dock continuam. Cada mudança nesse espaço fazia o Windows parar
   todas as janelas por uns 0,65 s (medido em 24/12/2026).
 - Os widgets de desempenho param com um programa maximizado na tela deles e voltam em até 4 segundos.
 
