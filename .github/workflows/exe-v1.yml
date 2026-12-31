@@ -1,5 +1,5 @@
 # Gera a versão em C# (PerfilCerto-v1.exe) a cada envio que mexe em versoes/v1.0
-# e publica como PRÉ-VERSÃO em Releases (a versão Python continua sendo a principal).
+# e publica em Releases com o selo "Latest": é a versão que o GitHub mostra primeiro.
 name: Gerar PerfilCerto v1 (C#)
 
 on:
@@ -74,17 +74,18 @@ jobs:
           } finally {
             if (-not $agente.HasExited) { Stop-Process -Id $agente.Id -Force }
           }
-      - name: Publicar em Releases (pré-versão)
+      - name: Publicar em Releases
         if: github.ref == 'refs/heads/main'    # outros ramos só compilam e testam
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.versao.outputs.versao }}
           target_commitish: ${{ github.sha }}
-          name: PerfilCerto ${{ steps.versao.outputs.versao }} (prévia em C#)
-          prerelease: true
-          make_latest: false
+          name: PerfilCerto ${{ steps.versao.outputs.versao }} (versão de teste)
+          prerelease: false
+          make_latest: true
           body: |
-            Versão nativa em C#. Baixe o **PerfilCerto-v1.exe** abaixo, em Assets (ou atualize pela aba Sobre).
+            Versão de teste, sem garantia. Testada só no ASUS TUF F16 FX608JHR; em outros notebooks, parte das funções fica travada.
+            Baixe o **PerfilCerto-v1.exe** abaixo, em Assets (ou atualize pela aba Sobre).
             Antes de abrir pela primeira vez, saia da versão Python pelo menu do ícone dela (as duas não rodam juntas).
             Se aparecer o aviso do SmartScreen, clique em "Mais informações" e "Executar assim mesmo".
           files: |

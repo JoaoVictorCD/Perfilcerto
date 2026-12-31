@@ -9,6 +9,10 @@ medidos e ajustados no próprio notebook, além dos perfis de fábrica da ASUS.
 > comandos podem significar outra coisa.
 > Versão de teste (alpha), **sem garantia: use por sua conta e risco**.
 
+### [⬇ Baixar o PerfilCerto para Windows](https://github.com/JoaoVictorCD/Perfilcerto/releases/latest/download/PerfilCerto-v1.exe)
+
+Um arquivo só, com cerca de 200 MB. Depois de baixar, siga [Instalar](#instalar).
+
 ## O que ele faz
 
 | Aba | Para que serve |
@@ -31,13 +35,12 @@ medidos e ajustados no próprio notebook, além dos perfis de fábrica da ASUS.
 | Outro ASUS | Sensores, diagnóstico, perfis de fábrica e limite de carga |
 | Outra marca | Só sensores e diagnóstico |
 
-Essa trava existe só na versão 1.0. As versões antigas em Python (`v0.x`) **não têm a trava**: não
-use em outro modelo.
+Essa trava existe só na versão 1.0. As versões antigas em Python (`PerfilCerto.exe`, `v0.x`) **não têm a
+trava** e não recebem mais novidades: não use em outro modelo.
 
 ## Instalar
 
-1. Abra [Releases](https://github.com/JoaoVictorCD/Perfilcerto/releases) e baixe o `PerfilCerto-v1.exe`
-   da versão mais recente.
+1. Baixe o [PerfilCerto-v1.exe](https://github.com/JoaoVictorCD/Perfilcerto/releases/latest/download/PerfilCerto-v1.exe), sempre da versão mais recente.
 2. De preferência, guarde o arquivo numa pasta dentro de **Arquivos de Programas**. Lá, só
    administradores podem trocá-lo.
 3. Abra. O Windows pede administrador uma vez, para instalar o agente que faz os ajustes de hardware.

@@ -4,9 +4,10 @@
 
 ## Instalar
 
-1. Em [Releases](https://github.com/JoaoVictorCD/Perfilcerto/releases), baixe o `PerfilCerto-v1.exe` da
-   versão mais recente. É um arquivo só, com cerca de 200 MB: o .NET já vem dentro.
-2. Se quiser conferir o arquivo, baixe também o `.sha256.txt` e compare com o resultado deste comando
+1. Baixe o [PerfilCerto-v1.exe](https://github.com/JoaoVictorCD/Perfilcerto/releases/latest/download/PerfilCerto-v1.exe).
+   O link traz sempre a versão mais recente. É um arquivo só, com cerca de 200 MB: o .NET já vem dentro.
+2. Se quiser conferir o arquivo, baixe também o `.sha256.txt`, em
+   [Releases](https://github.com/JoaoVictorCD/Perfilcerto/releases/latest), e compare com o resultado deste comando
    no PowerShell:
 
    ```powershell
