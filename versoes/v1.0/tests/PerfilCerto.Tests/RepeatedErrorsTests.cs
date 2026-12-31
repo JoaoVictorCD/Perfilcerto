@@ -89,7 +89,9 @@ public class RepeatedErrorsTests
         string message = "Teste de repetição " + Guid.NewGuid();
         for (int i = 0; i < 50; i++) Log.Error(message, new InvalidOperationException("falhou"));
         Log.Flush();
-        var lines = File.ReadLines(Paths.LogFile).Where(l => l.Contains(message)).ToList();
+        // Outros testes escrevem no mesmo registro ao mesmo tempo: a leitura não pode exigir o arquivo só para si
+        using var log = new StreamReader(new FileStream(Paths.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        var lines = log.ReadToEnd().Split('\n').Where(l => l.Contains(message)).ToList();
         Assert.Equal(2, lines.Count);
         Assert.Contains("se repetiu 49 vez(es)", lines[1]);
     }
