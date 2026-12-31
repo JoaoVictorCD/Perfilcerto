@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -36,7 +37,8 @@ namespace MacShell
         readonly List<ItemApp> itens = new List<ItemApp>();
         List<ItemApp> visiveis = new List<ItemApp>();
         DateTime montadoEm = DateTime.MinValue;
-        int proximoIcone, sel = -1;
+        int sel = -1;
+        bool carregandoIcones;
         Brush pincelSelecao;
 
         public MenuApps(ShellMac shell, Tema tema)
@@ -246,8 +248,8 @@ namespace MacShell
             foreach (var app in IndiceApps.Lista)
             {
                 var item = new ItemApp { App = app };
-                var img = Icones.EmCache(app.Caminho, 64);
-                if (img != null)
+                ImageSource img;
+                if (Icones.JaBuscado(app.Caminho, 64, out img) && img != null)
                 {
                     item.CaixaIcone = new Border { Width = TamIcone, Height = TamIcone, Child = ImagemIcone(img) };
                     item.IconeCarregado = true;
@@ -307,7 +309,6 @@ namespace MacShell
                 itens.Add(item);
                 grade.Children.Add(visual);
             }
-            proximoIcone = 0;
         }
 
         // Grade nova quando a lista de apps muda, e os icones carregam aos poucos
@@ -326,20 +327,31 @@ namespace MacShell
             return im;
         }
 
-        // Icones carregam aos poucos quando o PC esta ocioso, com o menu aberto ou nao
+        void PorIcone(ItemApp it, ImageSource img)
+        {
+            it.IconeCarregado = true;                     // sem icone, fica a letra: nao tenta de novo
+            if (img != null) it.CaixaIcone.Child = ImagemIcone(img);
+        }
+
+        // Os icones chegam aos poucos de outra thread, com o menu aberto ou nao
         void CarregarIcones()
         {
-            int fim = Math.Min(itens.Count, proximoIcone + 8);
-            for (; proximoIcone < fim; proximoIcone++)
+            if (carregandoIcones) return;
+            var faltam = new List<ItemApp>();
+            foreach (var it in itens.Where(x => !x.IconeCarregado))
             {
-                var it = itens[proximoIcone];
-                if (it.IconeCarregado) continue;
-                it.IconeCarregado = true;
-                var img = Icones.Obter(it.App.Caminho, 64);
-                if (img != null) it.CaixaIcone.Child = ImagemIcone(img);
+                ImageSource img;
+                if (Icones.JaBuscado(it.App.Caminho, 64, out img)) PorIcone(it, img); else faltam.Add(it);
             }
-            if (proximoIcone < itens.Count)
-                Janela.Dispatcher.BeginInvoke(new Action(CarregarIcones), DispatcherPriority.ApplicationIdle);
+            if (faltam.Count == 0) return;
+            carregandoIcones = true;
+            Icones.ObterEmSegundoPlano(faltam.Select(x => x.App.Caminho).ToList(), 64,
+                (i, img) => PorIcone(faltam[i], img),
+                () =>
+                {
+                    carregandoIcones = false;
+                    CarregarIcones();                     // a lista pode ter mudado no meio
+                });
         }
 
         void Filtrar()

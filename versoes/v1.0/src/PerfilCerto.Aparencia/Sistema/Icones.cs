@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace MacShell
 {
@@ -22,10 +24,42 @@ namespace MacShell
             return img;
         }
 
-        public static ImageSource EmCache(string caminho, int px)
+        /// <summary>Já se buscou este ícone? <paramref name="img"/> null = o Windows não tem um para ele.</summary>
+        public static bool JaBuscado(string caminho, int px, out ImageSource img)
         {
-            ImageSource img;
-            return cache.TryGetValue(px + "|" + caminho, out img) ? img : null;
+            return cache.TryGetValue(px + "|" + caminho, out img);
+        }
+
+        /// <summary>
+        /// Busca os ícones em outra thread e entrega um a um na thread de quem chamou, quando ela estiver ociosa.
+        /// O Windows leva uns 30 ms em cada um: na thread da tela, a barra e o dock engasgavam (4 s para 135 apps, medido em 30/12/2026).
+        /// </summary>
+        /// <param name="pronto">Recebe a posição em <paramref name="caminhos"/> e o ícone (null = o Windows não deu).</param>
+        /// <param name="fim">Roda sempre, depois do último.</param>
+        public static void ObterEmSegundoPlano(IList<string> caminhos, int px, Action<int, ImageSource> pronto, Action fim)
+        {
+            var tela = Dispatcher.CurrentDispatcher;
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < caminhos.Count && !tela.HasShutdownStarted; i++)
+                    {
+                        int n = i;
+                        var img = Carregar(caminhos[n], px);       // já vem congelada: pode mudar de thread
+                        tela.BeginInvoke(new Action(() =>
+                        {
+                            cache[px + "|" + caminhos[n]] = img;   // o cache é só da thread da tela
+                            pronto(n, img);
+                        }), DispatcherPriority.ApplicationIdle);
+                    }
+                }
+                finally { tela.BeginInvoke(fim, DispatcherPriority.ApplicationIdle); }
+            });
+            t.SetApartmentState(ApartmentState.STA);               // as extensões de ícone do Windows exigem
+            t.IsBackground = true;
+            t.Priority = ThreadPriority.BelowNormal;
+            t.Start();
         }
 
         static ImageSource Carregar(string caminho, int px)
