@@ -32,6 +32,7 @@ public static partial class Optimizer
         bool Stop() => ct.IsCancellationRequested;
         GpuStress? stress = null;
         Dictionary<string, Profile>? saved = null;
+        Guid? firstPlan = null;                                // sem perfil anterior, a janela não tem para qual voltar
         // Parou sem gravar: o relatório não pode mostrar ajuste nem perfis como usados
         OptimizeOutcome NotSaved(string status, string message)
         {
@@ -44,6 +45,7 @@ public static partial class Optimizer
         using var noEco = PowerThrottling.Off();
         try
         {
+            if (Config.Load().ActiveProfile is null) firstPlan = PowerPlans.Active();
             L($"Otimização {(fast ? "rápida" : "completa")} iniciada.");
             if (gpu.Parked && asus is not null)
             {
@@ -193,7 +195,28 @@ public static partial class Optimizer
         finally
         {
             stress?.Dispose();
+            if (!outcome.ProfilesSaved && firstPlan is Guid plan) BackToDefault(asus, plan, L);
             report.Finish(saved);
+        }
+    }
+
+    /// <summary>
+    /// Parou sem gravar e não havia perfil ativo: volta o plano de energia do começo e tira a ASUS do Turbo do teste.
+    /// O modo anterior não é lido (só há leitura confirmada de que ele existe), então fica o padrão, Equilibrado.
+    /// </summary>
+    private static void BackToDefault(AsusAcpi? asus, Guid plan, Action<string> log)
+    {
+        try
+        {
+            bool planBack = PowerPlans.Activate(plan);
+            bool modeBack = asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported() || asus.SetMode(AsusModes.Balanced);
+            log(planBack && modeBack ? "Plano de energia do começo de volta e modo Equilibrado da ASUS."
+                                     : "Não deu para voltar " + (planBack ? "o modo da ASUS" : "o plano de energia") + ": escolha um perfil na janela.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Otimização: volta ao padrão falhou", ex);
+            log("Não deu para voltar o modo da ASUS: escolha um perfil na janela.");
         }
     }
 
@@ -324,16 +347,22 @@ public static partial class Optimizer
                 progress(new OptimizeProgress("cpu", $"Curva da CPU: placa de vídeo no modo {AsusModes.Display(mode)}..."));
                 asus.SetMode(mode);
                 Thread.Sleep(2000);
+                Outcome o;
                 cp.Begin("curva", core, mem);
-                backend.Apply(core, mem);
-                var o = backend.Measure(balCap, fast ? 15 : 25);
-                cp.End();
+                try
+                {
+                    backend.Apply(core, mem);
+                    o = backend.Measure(balCap, fast ? 15 : 25);
+                }
+                finally
+                {
+                    cp.End();                                  // só uma trava do PC ou o programa fechado deixam a marca
+                }
                 if (!o.Ok && o.Reason != "temperatura") card = o.Interrupted ? o.Reason : "instavel";
                 return o.Ok ? o.AluRate : null;
             }
             catch (Exception ex) when (ex is NvmlException or CudaException)
             {
-                cp.End();
                 log($"  A placa de vídeo falhou no modo {AsusModes.Display(mode)}: {ex.Message}");
                 if (ex is not NvmlException { NotSupported: true }) card = "instavel";     // não aceitar limite de clock não é falha
                 return null;
