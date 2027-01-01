@@ -141,7 +141,7 @@ public partial class App
         catch (TaskCanceledException) { return null; }
         var r = await Task.Factory.StartNew(() => Benchmark3D.Measure(_asus, _gpu!, times, () => token.IsCancellationRequested,
                 phase => Dispatcher.BeginInvoke(new Action(() => status($"{step}: {phase}..."))),
-                bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
+                bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes))), TestedModel.HeatRequired),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (token.IsCancellationRequested) return null;
         r.Profile = profile;
@@ -155,7 +155,7 @@ public partial class App
         return r;
     }
 
-    /// <summary>Dá para ler a temperatura da placa? Sem isso, nenhum teste para pelo calor.</summary>
+    /// <summary>Dá para ler a temperatura da placa? Onde ela é exigida (TestedModel.HeatRequired), sem isso nenhum teste de carga começa.</summary>
     public Task<bool> GpuHeatReadable() => Task.Run(() => _gpu?.Get()?.Temperature() is not null);
 
     /// <summary>PC de mesa com placa-mãe ASUS: mede como ele está. Não lê nem grava perfil, e nada precisa voltar no fim.</summary>
@@ -172,7 +172,7 @@ public partial class App
         Log.Info($"Pontuação 3D iniciada (só o perfil atual, {times.Passes} passada(s))");
         try
         {
-            while (runs.Count < times.Passes)
+            while (BenchScore.AnotherPass(runs, times.Passes))
             {
                 string step = $"[{runs.Count + 1}/{times.Passes}] {ProfileNames.Display(ProfileNames.Current)}";
                 if (await MeasureOnce(ProfileNames.Current, "", step, times, status, preview, token) is not BenchResult r) break;
@@ -204,7 +204,7 @@ public partial class App
             var r = await Task.Factory.StartNew(() => Benchmark3D.Stress(_gpu!, Benchmark3D.StressLoops, Benchmark3D.StressLoopSeconds,
                     () => token.IsCancellationRequested,
                     loop => Dispatcher.BeginInvoke(new Action(() => onLoop(loop))),
-                    bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes)))),
+                    bytes => Dispatcher.BeginInvoke(new Action(() => preview(bytes))), TestedModel.HeatRequired),
                 CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             r.Label = label;
             Log.Info("Teste de estresse 3D: " + BenchScore.StressSummary(r));

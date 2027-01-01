@@ -57,6 +57,10 @@ public static class BenchScore
         return plan;
     }
 
+    /// <summary>Vale medir de novo? Uma falha que não seja o calor já decide o resultado (Combine).</summary>
+    public static bool AnotherPass(IReadOnlyList<BenchResult> runs, int passes) =>
+        runs.Count < passes && runs.All(r => r.Ok || r.HeatStop);
+
     /// <summary>
     /// Junta as passadas de um perfil: médias, e a diferença entre elas como margem de erro. Artefato
     /// ou driver numa passada derruba o perfil; uma passada parada só pelo calor fica de fora, com aviso.
@@ -140,6 +144,7 @@ public static class BenchScore
 
     public static string StressSummary(Stress3DResult r)
     {
+        if (r.HeatLost) return $"Interrompido: {r.Reason}.";
         if (r.Loops.Count == 0) return r.Ok ? "Nenhum loop terminou." : $"Não deu para rodar: {r.Reason}";
         string stab = r.StabilityPct is double s ? $"{s.ToString("0.0", CultureInfo.CurrentCulture)}%" : "?";
         if (r.Passed) return $"APROVADO: estabilidade de {stab} nos {r.Loops.Count} loops (mínimo {Stress3DResult.PassPct:0}%).";

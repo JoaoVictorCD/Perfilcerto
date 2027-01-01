@@ -62,10 +62,10 @@ fábrica.
 Ainda não foi testado num PC de mesa.
 
 - Mede só o **perfil atual**, sem trocar nada. A completa mede duas vezes.
-- Usa a placa dedicada. Sem ela, usa o vídeo integrado do processador.
+- **Só roda com placa NVIDIA**, a única de que o programa lê a temperatura. Sem a leitura, o teste não começa;
+  se ela sumir no meio, ele para.
 - Não dá nota por objetivo nem aponta vencedor, porque não há com o que comparar.
-- O calor só para o teste com placa NVIDIA. A do processador não para.
-- O consumo só aparece com placa NVIDIA ou com o vídeo integrado da Intel; nas outras, fica sem dado.
+- O calor do processador não para o teste.
 - Com duas placas NVIDIA, a temperatura e o consumo lidos podem ser os da outra placa.
 
 ## Notas por objetivo
@@ -86,3 +86,5 @@ e cada critério é comparado com o melhor valor da rodada.
 São 20 voltas de 15 segundos no perfil ativo. Passa se a pior volta ficar em 97% ou mais da melhor. A cada
 2 segundos, um quadro fixo é conferido pixel a pixel: diferença significa clock instável. A mesma cena
 confirma o resultado da otimização antes de gravar os perfis.
+
+Fora dos notebooks ASUS, só roda com a temperatura da placa de vídeo, como a pontuação.

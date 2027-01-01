@@ -92,5 +92,8 @@ public sealed class Stress3DResult
     public double? StabilityPct => Loops.Count == 0 || Loops.Max(l => l.Score) <= 0 ? null
         : Math.Round(100.0 * Loops.Min(l => l.Score) / Loops.Max(l => l.Score), 1);
 
+    /// <summary>Parou porque a temperatura deixou de ser lida: interrompido, não reprovado. Sai do motivo, que vai no relatório.</summary>
+    public bool HeatLost => !Ok && Reason.EndsWith(HeatGuard.LostText, StringComparison.Ordinal);
+
     public bool Passed => Ok && Loops.Count == LoopsPlanned && StabilityPct >= PassPct;
 }

@@ -33,7 +33,7 @@ Um arquivo só, com cerca de 200 MB. Depois de baixar, siga [Instalar](#instalar
 |---|---|
 | ASUS TUF F16 FX608JHR | Tudo |
 | Outro ASUS | Sensores, diagnóstico, perfis de fábrica e limite de carga |
-| PC de mesa com placa-mãe ASUS | Sensores, diagnóstico e pontuação do computador como ele está |
+| PC de mesa com placa-mãe ASUS | Sensores, diagnóstico e, com placa NVIDIA, pontuação do computador como ele está |
 | Outra marca | Só sensores e diagnóstico |
 
 Essa trava existe só na versão 1.0. As versões antigas em Python (`PerfilCerto.exe`, `v0.x`) **não têm a

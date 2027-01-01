@@ -102,10 +102,13 @@ public static class Benchmark3D
     }
 
     /// <summary>Mede o perfil atual. Com a placa dedicada desligada (Eco), mede a integrada.</summary>
+    /// <param name="heatRequired">Não começa, e para no meio, sem a temperatura da placa (TestedModel.HeatRequired).</param>
     public static BenchResult Measure(AsusAcpi? asus, GpuHolder gpu, BenchTimes times, Func<bool> stop, Action<string> phase,
-                                      Action<byte[]>? preview)
+                                      Action<byte[]>? preview, bool heatRequired)
     {
         var result = new BenchResult();
+        // Antes até da tarefa leve; a placa que vai ser medida é conferida de novo depois de aberta
+        if (!new HeatGuard(() => GpuReading.Read(gpu.Get()), heatRequired).CanStart()) return Fail(result, HeatGuard.NoHeatText);
         using var noEco = PowerThrottling.Off();
         phase($"tarefa leve: 60 FPS e respostas da CPU ({times.Light:0} s)");
         try { Light(result, asus, Render3D.NvidiaPresent() ? gpu.Get() : null, times.Light, stop); }
@@ -123,23 +126,28 @@ public static class Benchmark3D
             result.Adapter = r3d.AdapterName;
             result.GpuPowerUnknown = nvml is null && !r3d.PowerInCpu;
             if (result.GpuPowerUnknown) result.LightW = null;      // parada, a placa também gasta, e isso não entrou na conta
+            var guard = new HeatGuard(() => GpuReading.Read(nvml), heatRequired);
+            if (!guard.CanStart()) return Fail(result, HeatGuard.NoHeatText);
+            Func<bool> halt = () => stop() || guard.Lost;
             r3d.MakeReference();                 // no clock deste perfil: quadros iguais entre si = estável
             int stopTemp = BenchScore.GpuTempStop(nvml?.SlowdownTemperature());
             if (nvml is not null) result.GpuStopC = stopTemp;
-            Func<GpuReading> read = () => GpuReading.Read(nvml);
 
             phase($"aquecendo ({times.Warmup:0} s, não conta)");
-            var warm = r3d.Run(Render3DScene.Geometria, times.Warmup, read, stopTemp, stop, preview);
+            var warm = r3d.Run(Render3DScene.Geometria, times.Warmup, guard.Read, stopTemp, halt, preview);
             if (!warm.Ok) return Fail(result, warm);
+            if (guard.Lost) return Fail(result, HeatGuard.LostText);
 
             using var cpuG = new CpuSampler(asus, 1000);
             phase($"teste gráfico 1, geometria ({times.Graphics:0} s)");
-            var gt1 = r3d.Run(Render3DScene.Geometria, times.Graphics, read, stopTemp, stop, preview);
+            var gt1 = r3d.Run(Render3DScene.Geometria, times.Graphics, guard.Read, stopTemp, halt, preview);
             if (!gt1.Ok) return Fail(result, gt1);
+            if (guard.Lost) return Fail(result, HeatGuard.LostText);
             phase($"teste gráfico 2, sombreamento ({times.Graphics:0} s)");
-            var gt2 = r3d.Run(Render3DScene.Sombreamento, times.Graphics, read, stopTemp, stop, preview);
+            var gt2 = r3d.Run(Render3DScene.Sombreamento, times.Graphics, guard.Read, stopTemp, halt, preview);
             cpuG.Stop();
             if (!gt2.Ok) return Fail(result, gt2);
+            if (guard.Lost) return Fail(result, HeatGuard.LostText);
             if (stop()) return Fail(result, "cancelado");
 
             result.Gt1Fps = gt1.AvgFps;
@@ -197,7 +205,7 @@ public static class Benchmark3D
     /// todos os loops completos, nenhum artefato e o pior loop com pelo menos 97% dos pontos do melhor.
     /// </summary>
     public static Stress3DResult Stress(GpuHolder gpu, int loops, double loopSeconds, Func<bool> stop,
-                                      Action<StressLoop> onLoop, Action<byte[]>? preview)
+                                      Action<StressLoop> onLoop, Action<byte[]>? preview, bool heatRequired)
     {
         var result = new Stress3DResult { LoopsPlanned = loops };
         using var noEco = PowerThrottling.Off();
@@ -212,17 +220,30 @@ public static class Benchmark3D
         {
             var nvml = r3d.IsNvidia ? gpu.Get() : null;
             result.Adapter = r3d.AdapterName;
+            var guard = new HeatGuard(() => GpuReading.Read(nvml), heatRequired);
+            if (!guard.CanStart())
+            {
+                result.Ok = false;
+                result.Reason = HeatGuard.NoHeatText;
+                return result;
+            }
+            Func<bool> halt = () => stop() || guard.Lost;
             r3d.MakeReference();
             int stopTemp = BenchScore.GpuTempStop(nvml?.SlowdownTemperature());
-            Func<GpuReading> read = () => GpuReading.Read(nvml);
             for (int i = 1; i <= loops && !stop(); i++)
             {
-                var gt1 = r3d.Run(Render3DScene.Geometria, loopSeconds / 2, read, stopTemp, stop, preview, skipSeconds: 0.5);
-                var gt2 = gt1.Ok ? r3d.Run(Render3DScene.Sombreamento, loopSeconds / 2, read, stopTemp, stop, preview, skipSeconds: 0.5) : gt1;
+                var gt1 = r3d.Run(Render3DScene.Geometria, loopSeconds / 2, guard.Read, stopTemp, halt, preview, skipSeconds: 0.5);
+                var gt2 = gt1.Ok ? r3d.Run(Render3DScene.Sombreamento, loopSeconds / 2, guard.Read, stopTemp, halt, preview, skipSeconds: 0.5) : gt1;
                 if (!gt1.Ok || !gt2.Ok)
                 {
                     result.Ok = false;
                     result.Reason = $"loop {i}: {(gt1.Ok ? gt2 : gt1).Detail}";
+                    break;
+                }
+                if (guard.Lost)
+                {
+                    result.Ok = false;
+                    result.Reason = $"loop {i}: {HeatGuard.LostText}";
                     break;
                 }
                 if (stop()) break;

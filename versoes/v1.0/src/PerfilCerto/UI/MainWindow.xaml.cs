@@ -146,7 +146,7 @@ public partial class MainWindow : Window
             BenchFast.Content = "Rápida · ~2 min";
             BenchFull.Content = "Completa · mede duas vezes";
             BenchNote.Text = "Mede o computador como ele está, no estilo do 3DMark: tarefa leve, dois testes gráficos e um de CPU, " +
-                             "com conferência de artefatos. Nada é mudado.";
+                             "com conferência de artefatos. Nada é mudado. Só roda com placa NVIDIA, que informa a temperatura.";
         }
         else locked.Add(BtnBench);
         foreach (var c in locked)

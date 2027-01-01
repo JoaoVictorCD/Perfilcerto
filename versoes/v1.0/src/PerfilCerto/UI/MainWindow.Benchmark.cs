@@ -70,20 +70,8 @@ public partial class MainWindow
         int count = (cfg.HasProfiles ? 3 : 0) + (both || !cfg.HasProfiles ? 3 : 0);
         int minutes = (int)Math.Ceiling(count * times.PerProfile / 60);
         if (TestedModel.BenchCurrentOnly) minutes = (int)Math.Ceiling(times.PerProfile / 60);
-        string? current = null;
-        if (TestedModel.BenchCurrentOnly)
-        {
-            BtnBench.IsEnabled = BtnStress.IsEnabled = false;      // um segundo clique durante a leitura abriria outra pergunta
-            string before = BenchStatus.Text;
-            BenchStatus.Text = "Conferindo a placa de vídeo...";      // sem placa NVIDIA, pode levar alguns segundos
-            try { current = await CurrentBenchQuestion(minutes); }
-            finally
-            {
-                BtnBench.IsEnabled = BtnStress.IsEnabled = true;
-                BenchStatus.Text = before;
-            }
-        }
-        var answer = MessageBox.Show(this, current ??
+        if (!await HeatReady()) return;
+        var answer = MessageBox.Show(this, TestedModel.BenchCurrentOnly ? CurrentBenchQuestion(minutes) :
             $"A pontuação troca entre {count} perfis{(times.Passes > 1 ? ", duas vezes (ida e volta)," : "")} e roda em cada um o aquecimento, " +
             $"os dois testes gráficos e o de CPU, com a placa de vídeo em carga total (uns {minutes} minutos). Deixe o notebook na " +
             "tomada e sem jogos ou vídeos.\n\nComeçar agora?",
@@ -129,19 +117,37 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>A pergunta num PC de mesa: um perfil só e o que não dá para vigiar nele.</summary>
-    private async Task<string> CurrentBenchQuestion(int minutes)
+    /// <summary>Sem a temperatura da placa, onde ela é exigida, o teste não começa, e a janela diz por quê.</summary>
+    private async Task<bool> HeatReady()
     {
-        bool heat = await _app.GpuHeatReadable();
-        return $"A pontuação mede o computador como ele está agora, sem mudar nada, com a placa de vídeo em carga total (uns {minutes} minutos). " +
-               "Feche jogos e vídeos.\n\n" +
-               (heat ? "O teste para sozinho se a placa NVIDIA chegar perto do limite de temperatura dela."
-                       : "O PerfilCerto não consegue ler a temperatura da placa de vídeo daqui (só lê a de placas NVIDIA). Ele não para o teste pelo calor: vale só a proteção da própria placa.") +
-               " O calor do processador não para o teste.\n\nComeçar agora?";
+        if (!TestedModel.HeatRequired) return true;
+        bool bench = BtnBench.IsEnabled, heat;
+        string before = BenchStatus.Text;
+        BtnBench.IsEnabled = BtnStress.IsEnabled = false;          // um segundo clique durante a leitura abriria outra pergunta
+        BenchStatus.Text = "Conferindo a temperatura da placa de vídeo...";       // sem placa NVIDIA, pode levar alguns segundos
+        try { heat = await _app.GpuHeatReadable(); }
+        finally
+        {
+            BtnBench.IsEnabled = bench;                            // em outras marcas, a pontuação já fica desligada
+            BtnStress.IsEnabled = true;
+            BenchStatus.Text = before;
+        }
+        if (heat) return true;
+        BenchStatus.Text = HeatGuard.NoHeatText;
+        MessageBox.Show(this, HeatGuard.NoHeatText + "\n\nSe este computador tem placa NVIDIA, confira se o driver dela está instalado e tente de novo.",
+                        "PerfilCerto - teste não iniciado", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
     }
+
+    /// <summary>A pergunta num PC de mesa: um perfil só e o que não dá para vigiar nele.</summary>
+    private static string CurrentBenchQuestion(int minutes) =>
+        $"A pontuação mede o computador como ele está agora, sem mudar nada, com a placa de vídeo em carga total (uns {minutes} minutos). " +
+        "Feche jogos e vídeos.\n\nO teste para sozinho se a placa NVIDIA chegar perto do limite de temperatura dela, ou se a temperatura " +
+        "deixar de ser lida. O calor do processador não para o teste.\n\nComeçar agora?";
 
     private async void Stress_Click(object sender, RoutedEventArgs e)
     {
+        if (!await HeatReady()) return;
         var answer = MessageBox.Show(this,
             $"O teste de estresse roda {Benchmark3D.StressLoops} loops de {Benchmark3D.StressLoopSeconds:0} s seguidos no perfil ativo, " +
             "sem trocar de perfil (5 minutos), e confere se o desempenho se mantém com o calor: passa com o pior loop a pelo menos " +

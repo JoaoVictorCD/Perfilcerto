@@ -17,8 +17,11 @@ carga, que são comandos padrão da ASUS. Em outras marcas e em PC de mesa, o pr
 o diagnóstico. O aviso aparece no topo da janela.
 
 Com placa-mãe ASUS, o PC de mesa também faz a pontuação, que mede o computador como ele está: não troca de
-perfil nem mexe em BIOS, ventoinhas ou clocks. O teste só para sozinho pelo calor com placa NVIDIA. Nas
-outras, e no processador, vale a proteção da própria peça, e a janela avisa antes de começar.
+perfil nem mexe em BIOS, ventoinhas ou clocks.
+
+Fora dos notebooks ASUS, a pontuação e o teste de estresse **só rodam se der para ler a temperatura da placa de
+vídeo**, e hoje isso só existe com placa NVIDIA. Se a leitura sumir no meio, o teste para em cerca de 3 segundos.
+O calor do processador não para o teste: nele vale a proteção da própria peça.
 
 ## A janela e o agente
 

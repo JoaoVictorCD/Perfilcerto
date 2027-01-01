@@ -42,8 +42,8 @@ public static class TestedModel
 
     public const string DesktopText =
         "Este computador tem placa-mãe ASUS, mas não é um notebook ASUS reconhecido. Os comandos de modo e de bateria " +
-        "são de notebook, então aqui o PerfilCerto só mostra sensores, roda o diagnóstico e mede a pontuação do jeito que " +
-        "o computador está: não troca perfis e não mexe na BIOS, nas ventoinhas nem nos clocks da placa.";
+        "são de notebook, então aqui o PerfilCerto só mostra sensores, roda o diagnóstico e, com placa NVIDIA, mede a pontuação " +
+        "do jeito que o computador está: não troca perfis e não mexe na BIOS, nas ventoinhas nem nos clocks da placa.";
 
     /// <summary>O aviso para este notebook (vazio no modelo testado).</summary>
     public static string BlockedText => Level switch
@@ -80,6 +80,14 @@ public static class TestedModel
 
     /// <summary>PC de mesa com placa-mãe ASUS: a pontuação mede só como ele está, sem trocar de perfil nem gravar nada.</summary>
     public static bool BenchCurrentOnly => Level == Access.ReadOnly && _asusDesktop;
+
+    /// <summary>
+    /// Fora dos notebooks ASUS, os testes de carga só rodam com a temperatura da placa de vídeo. Num notebook ASUS,
+    /// com a placa desligada no modo Eco, mede-se a integrada, e a BIOS informa a temperatura do processador.
+    /// </summary>
+    public static bool HeatRequired => NeedsHeat(Level);
+
+    public static bool NeedsHeat(Access level) => level == Access.ReadOnly;
 
     public static bool IsAsusDesktop(Access level, string? manufacturer, string? board) =>
         level == Access.ReadOnly && (IsAsus(manufacturer) || IsAsus(board));

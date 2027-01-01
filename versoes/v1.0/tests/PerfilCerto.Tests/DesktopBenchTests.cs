@@ -70,6 +70,55 @@ public class DesktopBenchTests
     public void OnlyTheIntelIntegratedCountsInsideTheCpuPower(int vendor, int megabytes, bool inside) =>
         Assert.Equal(inside, Render3D.IsIntelIntegrated((uint)vendor, (ulong)megabytes << 20));
 
+    /// <summary>Pedido do João em 01/01/2027: sem referência de temperatura, o teste não roda.</summary>
+    [Fact]
+    public void WithoutTheCardTemperatureTheLoadDoesNotStart()
+    {
+        Assert.False(new HeatGuard(() => GpuReading.Read(null), required: true).CanStart());
+        Assert.True(new HeatGuard(() => new GpuReading(45, 0, 0, 0), required: true).CanStart());
+        Assert.True(new HeatGuard(() => GpuReading.Read(null), required: false).CanStart());      // notebook ASUS no modo Eco
+        Assert.Equal((true, false, false), (TestedModel.NeedsHeat(Access.ReadOnly), TestedModel.NeedsHeat(Access.AsusBasics),
+                                            TestedModel.NeedsHeat(Access.Full)));
+    }
+
+    [Theory]
+    [InlineData(new[] { 60, 0, 0, 61, 0, 0 }, true, false)]      // falhas isoladas
+    [InlineData(new[] { 60, 0, 0, 0 }, true, true)]
+    [InlineData(new[] { 0, 0, 0, 0 }, false, false)]
+    public void TheLoadStopsWhenTheTemperatureDisappears(int[] readings, bool required, bool lost)
+    {
+        int i = 0;
+        var guard = new HeatGuard(() => new GpuReading(readings[i++], 0, 0, 0), required);
+        foreach (int temp in readings) Assert.Equal(temp, guard.Read().Temp);
+        Assert.Equal(lost, guard.Lost);
+    }
+
+    [Fact]
+    public void MeasuringWithoutTheTemperatureFailsBeforeAnyLoad()
+    {
+        using var gpu = new GpuHolder(() => null);
+        var phases = new List<string>();
+        var r = Benchmark3D.Measure(null, gpu, BenchTimes.Fast, () => false, phases.Add, null, heatRequired: true);
+        Assert.Equal((false, HeatGuard.NoHeatText), (r.Ok, r.Reason));
+        Assert.Empty(phases);
+    }
+
+    [Fact]
+    public void LosingTheTemperatureEndsTheScoreAndOnlyInterruptsTheStress()
+    {
+        var lost = new BenchResult { Reason = HeatGuard.LostText };
+        Assert.False(BenchScore.AnotherPass(new[] { lost }, 2));
+        Assert.True(BenchScore.AnotherPass(new[] { new BenchResult { HeatStop = true } }, 2));
+        Assert.True(BenchScore.AnotherPass(new[] { new BenchResult { Ok = true } }, 2));
+        Assert.False(BenchScore.AnotherPass(new[] { new BenchResult { Ok = true } }, 1));
+        Assert.True(BenchScore.AnotherPass(Array.Empty<BenchResult>(), 1));
+
+        var stress = new Stress3DResult { LoopsPlanned = 20, Ok = false, Reason = "loop 1: " + HeatGuard.LostText };
+        Assert.StartsWith("Interrompido", BenchScore.StressSummary(stress));
+        stress.Reason = "loop 1: artefato";
+        Assert.StartsWith("Não deu para rodar", BenchScore.StressSummary(stress));
+    }
+
     [Fact]
     public void AFailedSingleRunSaysWhy()
     {
