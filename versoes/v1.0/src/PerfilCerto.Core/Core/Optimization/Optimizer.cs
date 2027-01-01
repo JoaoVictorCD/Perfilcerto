@@ -170,12 +170,12 @@ public static partial class Optimizer
             cfg.ActiveProfile = ProfileNames.Equilibrado;
             cfg.Source = Config.SourcePerfilCerto;              // otimizar = usar os perfis do PerfilCerto
             cfg.Save();
+            outcome.ProfilesSaved = true;                       // antes de limpar: uma falha ali não desfaz o que já foi gravado
             cp.Clear();
             outcome.CoreOffset = core;
             outcome.MemOffset = mem;
             outcome.EconomyCap = ecoCap.Value;
             outcome.BalancedCap = balCap.Value;
-            outcome.ProfilesSaved = true;
             string msg = result.Status switch
             {
                 "ok" => $"Núcleo +{core} MHz e memória +{mem} MHz (com margem de segurança). " +
@@ -206,17 +206,21 @@ public static partial class Optimizer
     /// </summary>
     private static void BackToDefault(AsusAcpi? asus, Guid plan, Action<string> log)
     {
-        try
+        bool planBack = Try(() => PowerPlans.Activate(plan));
+        bool modeBack = Try(() => asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported() ||
+                                  asus.SetMode(AsusModes.Balanced));
+        if (planBack && modeBack) log("Plano de energia do começo de volta e modo Equilibrado da ASUS.");
+        if (!planBack) log("Não deu para voltar o plano de energia: escolha um perfil na janela.");
+        if (!modeBack) log("Não deu para voltar o modo da ASUS: escolha um perfil na janela.");
+
+        static bool Try(Func<bool> restore)                     // cada volta é tentada, mesmo se a outra falhar
         {
-            bool planBack = PowerPlans.Activate(plan);
-            bool modeBack = asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported() || asus.SetMode(AsusModes.Balanced);
-            log(planBack && modeBack ? "Plano de energia do começo de volta e modo Equilibrado da ASUS."
-                                     : "Não deu para voltar " + (planBack ? "o modo da ASUS" : "o plano de energia") + ": escolha um perfil na janela.");
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Otimização: volta ao padrão falhou", ex);
-            log("Não deu para voltar o modo da ASUS: escolha um perfil na janela.");
+            try { return restore(); }
+            catch (Exception ex)
+            {
+                Log.Error("Otimização: volta ao padrão falhou", ex);
+                return false;
+            }
         }
     }
 
