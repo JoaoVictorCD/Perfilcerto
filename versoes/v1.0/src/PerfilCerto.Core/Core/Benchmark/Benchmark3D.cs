@@ -101,8 +101,11 @@ public static class Benchmark3D
         }
     }
 
+    /// <summary>Insiste um pouco, porque Get() só tenta a cada 10 s; menos no Eco, que está desligando a placa.</summary>
+    private static Nvml? OpenNvml(GpuHolder gpu) => gpu.Get() ?? (gpu.Parked ? null : gpu.Acquire(new[] { 1, 2 }));
+
     /// <summary>Mede o perfil atual. Com a placa dedicada desligada (Eco), mede a integrada.</summary>
-    /// <param name="heatRequired">Não começa, e para no meio, sem a temperatura da placa (TestedModel.HeatRequired).</param>
+    /// <param name="heatRequired">Exige a temperatura até da placa que não é NVIDIA (TestedModel.HeatRequired); a da NVIDIA é sempre exigida.</param>
     public static BenchResult Measure(AsusAcpi? asus, GpuHolder gpu, BenchTimes times, Func<bool> stop, Action<string> phase,
                                       Action<byte[]>? preview, bool heatRequired)
     {
@@ -122,11 +125,11 @@ public static class Benchmark3D
         }
         try
         {
-            var nvml = r3d.IsNvidia ? gpu.Get() : null;
+            var nvml = r3d.IsNvidia ? OpenNvml(gpu) : null;
             result.Adapter = r3d.AdapterName;
             result.GpuPowerUnknown = nvml is null && !r3d.PowerInCpu;
             if (result.GpuPowerUnknown) result.LightW = null;      // parada, a placa também gasta, e isso não entrou na conta
-            var guard = new HeatGuard(() => GpuReading.Read(nvml), heatRequired);
+            var guard = new HeatGuard(() => GpuReading.Read(nvml), HeatGuard.RequiredFor(r3d.IsNvidia, heatRequired));
             if (!guard.CanStart()) return Fail(result, HeatGuard.NoHeatText);
             Func<bool> halt = () => stop() || guard.Lost;
             r3d.MakeReference();                 // no clock deste perfil: quadros iguais entre si = estável
@@ -218,9 +221,9 @@ public static class Benchmark3D
         }
         try
         {
-            var nvml = r3d.IsNvidia ? gpu.Get() : null;
+            var nvml = r3d.IsNvidia ? OpenNvml(gpu) : null;
             result.Adapter = r3d.AdapterName;
-            var guard = new HeatGuard(() => GpuReading.Read(nvml), heatRequired);
+            var guard = new HeatGuard(() => GpuReading.Read(nvml), HeatGuard.RequiredFor(r3d.IsNvidia, heatRequired));
             if (!guard.CanStart())
             {
                 result.Ok = false;

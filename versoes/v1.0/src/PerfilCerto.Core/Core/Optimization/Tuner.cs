@@ -48,8 +48,7 @@ public sealed class Tuner
     private Outcome Test(string phase, int core, int mem, double seconds)
     {
         if (_shouldStop()) throw new TuneCancelled();
-        _cp.Data["testing"] = new JsonObject { ["fase"] = phase, ["core"] = core, ["mem"] = mem };
-        _cp.Save();                                   // grava ANTES: se travar, sabemos o que estava em teste
+        _cp.Begin(phase, core, mem);                  // grava ANTES: se travar, sabemos o que estava em teste
         _onTest(phase, null, seconds);
         _b.Apply(core, mem);
         var o = _b.Stress(seconds);
@@ -68,12 +67,12 @@ public sealed class Tuner
     private void ResumeFailure()
     {
         if (_cp.Data["testing"] is not JsonObject t) return;
-        _log($"O teste anterior travou o PC em {(string?)t["fase"]} (núcleo +{(int?)t["core"]}, memória +{(int?)t["mem"]}). " +
-             "Esse valor foi reprovado.");
-        if (_cp.Data["crashed"] is not JsonArray crashed) _cp.Data["crashed"] = crashed = new JsonArray();
-        crashed.Add(t.DeepClone());
+        string phase = (string?)t["fase"] ?? "";
+        int core = (int?)t["core"] ?? 0, mem = (int?)t["mem"] ?? 0;
+        _log($"O teste anterior não terminou: o PC travou ou o programa foi fechado em {Optimizer.PhaseName(phase)} " +
+             $"(núcleo +{core}, memória +{mem}). Esse valor foi reprovado.");
         _cp.Data["testing"] = null;
-        _cp.Save();
+        _cp.Reject(phase, core, mem);
     }
 
     private int? CrashedAt(string phase)
@@ -83,6 +82,46 @@ public sealed class Tuner
                         .Select(c => (int?)c[phase == "core" ? "core" : "mem"] ?? 0).ToList();
         return values.Count > 0 ? values.Min() : null;
     }
+
+    /// <summary>
+    /// Os valores finais abaixo de todos os que já travaram o PC ou falharam depois da busca: não dá para saber se foi o núcleo ou
+    /// a memória, então os dois recuam.
+    /// </summary>
+    private void StepBelowCrashes(ref int core, ref int mem)
+    {
+        if (_cp.Data["crashed"] is not JsonArray arr) return;
+        int firstCore = core, firstMem = mem;
+        foreach (var c in arr.OfType<JsonObject>().Where(c => (string?)c["fase"] is "confirm" or "render3d" or "eficiencia" or "curva"))
+        {
+            if ((int?)c["core"] is int badCore && badCore > 0)
+                while (core >= badCore) core = Math.Max(0, core - Limits.CoreFineMhz);
+            if ((int?)c["mem"] is int badMem && badMem > 0)
+                while (mem >= badMem) mem = Math.Max(0, mem - Limits.MemFineMhz);
+        }
+        if ((core, mem) != (firstCore, firstMem))
+            _log($"Os valores finais já falharam antes: recuando para núcleo +{core}, memória +{mem}.");
+    }
+
+    /// <summary>Parou no meio: a placa volta ao padrão e nenhum valor é usado.</summary>
+    private TuneResult Interrupted(string status)
+    {
+        _b.Apply(0, 0);
+        Result.Status = status;
+        Result.Message = StopMessage(status);
+        return Result;
+    }
+
+    /// <summary>O que dizer quando a otimização para sem gravar perfis (Optimizer.SavesProfiles).</summary>
+    public static string StopMessage(string status) => status switch
+    {
+        "temperatura" => "A placa de vídeo chegou ao limite de temperatura, e a otimização parou. Limpe as ventoinhas e deixe o notebook " +
+                         "ventilado. Nenhum perfil foi alterado; na próxima otimização o teste continua de onde parou.",
+        "sem-temperatura" => "A temperatura da placa de vídeo deixou de ser lida, e a otimização parou por segurança. Reinicie o notebook antes " +
+                             "de tentar de novo. Nenhum perfil foi alterado; na próxima otimização o teste continua de onde parou.",
+        "instavel" => "O ajuste encontrado falhou num dos testes finais, e a otimização parou. Nenhum perfil foi alterado; na próxima " +
+                      "otimização o teste continua com valores menores.",
+        _ => "A placa de vídeo falhou no teste mesmo sem nenhum ajuste. Nenhum perfil foi alterado. Verifique limpeza, temperatura e driver.",
+    };
 
     /// <summary>
     /// Busca o maior offset aprovado. Sobe em passos largos; ao reprovar, testa o meio entre o último
@@ -144,10 +183,10 @@ public sealed class Tuner
                     }
                 }
             }
-            if (o.Reason == "temperatura")
+            if (o.Interrupted)
             {
-                Result.Status = "temperatura";
-                break;
+                Result.Status = o.Reason;
+                return (lastGood, failAt is not null);        // sem "done": a busca não terminou
             }
             if (o.Ok)
             {
@@ -223,14 +262,8 @@ public sealed class Tuner
         {
             _log("Testando no clock de fábrica...");
             var o = Test("baseline", 0, 0, _stepSeconds);
-            if (!o.Ok)
-            {
-                _b.Apply(0, 0);
-                Result.Status = o.Reason == "temperatura" ? "temperatura" : "instavel-de-fabrica";
-                Result.Message = "A GPU falhou no teste mesmo sem nenhum ajuste. Nada foi alterado. " +
-                                 "Verifique limpeza, temperatura e driver.";
-                return Result;
-            }
+            if (o.Interrupted) return Interrupted(o.Reason);
+            if (!o.Ok) return Interrupted("instavel-de-fabrica");
             _cp.Data["baseline_ok"] = true;
             _cp.Data["best_band"] = o.BandwidthGbps;
             _cp.Save();
@@ -238,13 +271,12 @@ public sealed class Tuner
 
         // 2. Núcleo
         var (coreGood, coreFailed) = Search("core", Limits.CoreCoarseMhz, Limits.CoreFineMhz, Limits.CoreOffsetCapMhz, coreRng, 0);
+        if (Result.Status != "ok") return Interrupted(Result.Status);
         int coreFinal = WithMargin(coreGood, coreFailed, Limits.CoreFineMhz);
 
         // 3. Memória
-        int memGood = 0;
-        bool memFailed = false;
-        if (Result.Status == "ok")
-            (memGood, memFailed) = Search("mem", Limits.MemCoarseMhz, Limits.MemFineMhz, Limits.MemOffsetCapMhz, memRng, coreFinal);
+        var (memGood, memFailed) = Search("mem", Limits.MemCoarseMhz, Limits.MemFineMhz, Limits.MemOffsetCapMhz, memRng, coreFinal);
+        if (Result.Status != "ok") return Interrupted(Result.Status);
         int memFinal = WithMargin(memGood, memFailed, Limits.MemFineMhz);
         // Acima do ponto de maior banda, a memória já começa a corrigir erros (a banda para de subir
         // ou cai um pouco, ainda sem reprovar): mais MHz ali só aumenta o risco, sem ganho.
@@ -255,7 +287,8 @@ public sealed class Tuner
         }
 
         // 4. Confirmação: se falhar, recua memória e núcleo alternadamente
-        if (Result.Status == "ok" && (coreFinal > 0 || memFinal > 0))
+        StepBelowCrashes(ref coreFinal, ref memFinal);
+        if (coreFinal > 0 || memFinal > 0)
         {
             _log("Teste final de confirmação...");
             string turn = "mem";
@@ -263,19 +296,12 @@ public sealed class Tuner
             {
                 var o = Test("confirm", coreFinal, memFinal, _confirmSeconds);
                 if (o.Ok) break;
-                if (o.Reason == "temperatura")
-                {
-                    Result.Status = "temperatura";
-                    break;
-                }
-                if (coreFinal == 0 && memFinal == 0) break;
+                if (o.Interrupted) return Interrupted(o.Reason);
+                if (coreFinal == 0 && memFinal == 0) return Interrupted("instavel-de-fabrica");
                 turn = StepDown(ref coreFinal, ref memFinal, turn);
                 _log($"  Recuando para núcleo +{coreFinal}, memória +{memFinal}.");
             }
         }
-
-        if (Result.Status == "temperatura")
-            Result.Message = "A GPU chegou ao limite de temperatura. Os ajustes foram mantidos conservadores; limpe as ventoinhas.";
 
         _b.Apply(0, 0);
         Result.CoreLimit = coreGood;

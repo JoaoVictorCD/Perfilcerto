@@ -78,8 +78,7 @@ public partial class MainWindow
             {
                 "ok" => "Pronto. ",
                 "cancelado" => "Cancelado. ",
-                "temperatura" => "Terminou no limite de temperatura. ",
-                "instavel-de-fabrica" => "A placa falhou sem nenhum ajuste. ",
+                "temperatura" or "sem-temperatura" or "instavel" => "Parou antes do fim. ",
                 _ => "",
             }) + r.Message + (!cpuOnly && r.CpuMessage != "" ? " " + r.CpuMessage : "") +
                 (switched is not null && ((r.ProfilesSaved && !cpuOnly) || switched.Warnings.Count > 0) ? " " + switched.DescribeActivation() : "");

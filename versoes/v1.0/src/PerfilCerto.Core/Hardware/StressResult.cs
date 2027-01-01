@@ -6,7 +6,7 @@ namespace PerfilCerto.Hardware;
 public sealed class StressResult
 {
     public bool Ok { get; set; } = true;
-    /// <summary>"", "erro-calculo", "erro-memoria", "driver", "temperatura" ou "banda".</summary>
+    /// <summary>"", "erro-calculo", "erro-memoria", "driver", "temperatura", "sem-temperatura" ou "banda".</summary>
     public string Reason { get; set; } = "";
     public int AluRuns { get; set; }
     public long MemErrors { get; set; }

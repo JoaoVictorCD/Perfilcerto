@@ -4,7 +4,7 @@ namespace PerfilCerto.Core;
 
 public sealed class TuneResult
 {
-    /// <summary>"ok", "instavel-de-fabrica", "temperatura", "sem-suporte" ou "cancelado".</summary>
+    /// <summary>"ok", "instavel-de-fabrica", "instavel" (falhou depois do Tuner), "temperatura", "sem-temperatura", "sem-suporte" ou "cancelado".</summary>
     public string Status { get; set; } = "ok";
     public int CoreLimit { get; set; }
     public int MemLimit { get; set; }

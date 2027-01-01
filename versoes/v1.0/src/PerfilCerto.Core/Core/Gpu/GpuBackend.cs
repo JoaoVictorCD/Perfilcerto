@@ -12,6 +12,8 @@ public sealed class GpuBackend : ITuneBackend
     private readonly GpuStress _stress;
     private readonly Action<string> _log;
     public int TempStop { get; }
+    /// <summary>Espera máxima pela leitura depois de o driver reiniciar (escolha, não medida).</summary>
+    private const int RecoverSeconds = 15;
 
     public GpuBackend(Nvml nvml, GpuStress stress, Action<string> log)
     {
@@ -42,13 +44,17 @@ public sealed class GpuBackend : ITuneBackend
         Thread.Sleep(1000);                                  // dá tempo para o driver aplicar
     }
 
-    private (int, double, int) Sample() =>
-        (_nvml.Temperature() ?? 0, _nvml.PowerW() ?? 0, _nvml.ClockMhz() ?? 0);
-
     public Outcome Stress(double seconds)
     {
+        var guard = new HeatGuard(() => GpuReading.Read(_nvml), required: true);
+        if (!guard.CanStart()) return Blind();
+        (int, double, int) Sample()
+        {
+            var g = guard.Read();
+            return (g.Temp, g.PowerW, g.CoreMhz);
+        }
         var sw = Stopwatch.StartNew();
-        var r = _stress.Run(seconds, Sample, TempStop);
+        var r = _stress.Run(seconds, Sample, TempStop, () => guard.Lost);
         // Uma queda do driver pode não aparecer como erro do CUDA: confere o log do Windows.
         if (r.Ok && Diagnostics.CountDisplayResets((long)sw.Elapsed.TotalMilliseconds + 5000) > 0)
         {
@@ -56,12 +62,20 @@ public sealed class GpuBackend : ITuneBackend
             r.Reason = "driver";
             r.Details.Add("O Windows registrou uma reinicialização do driver de vídeo.");
         }
+        // Depois do driver: se ele reiniciou, a leitura some junto, e o motivo é ele
+        if (r.Ok && guard.Lost) return Blind();
         _log($"    {r.MaxGpuTemp} °C, {r.AvgPowerW:0} W, {r.MaxCoreMhz} MHz, banda {r.BandwidthGbps ?? 0:0} GB/s" +
              (r.Details.Count > 0 ? " — " + string.Join("; ", r.Details) : ""));
         return new Outcome(r.Ok, r.Reason, r.BandwidthGbps, r.MaxGpuTemp)
         {
             MaxCoreMhz = r.MaxCoreMhz, AluRate = r.AluRate, AvgPowerW = r.AvgPowerW,
         };
+    }
+
+    private Outcome Blind()
+    {
+        _log("    A temperatura da placa de vídeo não está sendo lida: teste interrompido.");
+        return new Outcome(false, "sem-temperatura");
     }
 
     /// <summary>Estresse com o clock máximo limitado (varredura de eficiência). NvmlException se a GPU recusar.</summary>
@@ -82,5 +96,7 @@ public sealed class GpuBackend : ITuneBackend
     {
         _log("  O driver de vídeo reiniciou (esperado neste teste). Recuperando...");
         _stress.Reopen();                                    // a referência continua valendo
+        // A NVML pode levar alguns segundos para voltar a responder; sem esperar, o próximo teste pararia à toa
+        for (int i = 0; i < RecoverSeconds && _nvml.Temperature() is null; i++) Thread.Sleep(1000);
     }
 }

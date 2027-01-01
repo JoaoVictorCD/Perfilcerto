@@ -303,7 +303,8 @@ public sealed class GpuStress : IDisposable
     }
 
     /// <summary>Roda o estresse. sample() devolve (temperatura, consumo, clock do núcleo) da NVML.</summary>
-    public StressResult Run(double seconds, Func<(int Temp, double PowerW, int CoreMhz)> sample, int tempStopC)
+    /// <param name="halt">Interrompe como StopCheck, mas só nesta rodada (GpuBackend: a temperatura deixou de ser lida).</param>
+    public StressResult Run(double seconds, Func<(int Temp, double PowerW, int CoreMhz)> sample, int tempStopC, Func<bool>? halt = null)
     {
         if (Reference is null) throw new InvalidOperationException("Chame MakeReference() antes de Run().");
         var r = new StressResult();
@@ -317,7 +318,7 @@ public sealed class GpuStress : IDisposable
             Current();
             while (clock.Elapsed.TotalSeconds < seconds)
             {
-                if (StopCheck?.Invoke() == true) break;
+                if (StopCheck?.Invoke() == true || halt?.Invoke() == true) break;
                 for (int i = 0; i < 8; i++)
                 {
                     if (RunAlu() != Reference)

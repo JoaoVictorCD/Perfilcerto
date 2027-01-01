@@ -66,6 +66,15 @@ public sealed class CpuCurveTests
         Assert.Equal(AsusModes.Silent, o.AsusMode);
     }
 
+    /// <summary>A placa passou do limite de calor (ou falhou) no Silencioso: antes a comparação era pulada e ele vencia.</summary>
+    [Fact]
+    public void ACardThatCannotFinishInSilentKeepsBalanced()
+    {
+        var o = Run(new FakeCpu(), m => m == AsusModes.Balanced ? 100.0 : null);
+        Assert.Equal(AsusModes.Balanced, o.AsusMode);
+        Assert.Contains("placa de vídeo", o.Message);
+    }
+
     [Fact]
     public void GpuDropKeepsBalanced()
     {

@@ -17,8 +17,54 @@ public static partial class Optimizer
         "eficiencia" => "Eficiência",
         "cpu" => "Curva da CPU",
         "render3d" => "Confirmação 3D",
+        "curva" => "Placa de vídeo na curva da CPU",
         _ => phase,
     };
+
+    /// <summary>
+    /// Só um ajuste que passou por todos os testes, ou a placa que não aceita ajuste, troca os perfis. Nos outros
+    /// casos eles ficam como estavam.
+    /// </summary>
+    public static bool SavesProfiles(string status) => status is "ok" or "sem-suporte";
+
+    /// <summary>
+    /// A confirmação 3D: testa os valores finais e recua até passar. Só devolve "ok" para o que foi aprovado (ou sem
+    /// ajuste nenhum, ou sem 3D desde o começo); esgotadas as tentativas, "instavel".
+    /// </summary>
+    /// <param name="test">Testa um valor: "ok", "temperatura", "sem-temperatura", "cancelado", "sem-3d" ou o defeito.</param>
+    public static (int Core, int Mem, string Status) ConfirmWithBackoff(int core, int mem, int attempts, Checkpoint cp,
+                                                                        Func<int, int, string> test, Action<string> log)
+    {
+        string turn = "core";
+        for (int attempt = 0; attempt < attempts; attempt++)
+        {
+            string result = test(core, mem);
+            if (result is "ok" or "temperatura" or "sem-temperatura" or "cancelado") return (core, mem, result);
+            if (result == "sem-3d") return (core, mem, attempt == 0 ? "ok" : "instavel");
+            cp.Reject("render3d", core, mem);
+            turn = Tuner.StepDown(ref core, ref mem, turn);
+            log($"  Recuando para núcleo +{core}, memória +{mem}.");
+            if (core == 0 && mem == 0) return (core, mem, "ok");
+        }
+        return (core, mem, "instavel");
+    }
+
+    /// <summary>A varredura usa os valores finais: se um ponto falha, eles não servem, mesmo já confirmados.</summary>
+    public static string SweepStatus(IEnumerable<SweepPoint> points) => points.FirstOrDefault(p => !p.Ok) switch
+    {
+        null => "ok",
+        { Reason: "temperatura" or "sem-temperatura" } p => p.Reason,
+        _ => "instavel",
+    };
+
+    /// <summary>Anota a falha de um teste depois da confirmação, para a próxima tentativa recuar. Devolve o resultado final.</summary>
+    public static string AfterFailure(string status, string phase, int core, int mem, Checkpoint cp)
+    {
+        if (status != "instavel") return status;
+        if (core == 0 && mem == 0) return "instavel-de-fabrica";
+        cp.Reject(phase, core, mem);
+        return status;
+    }
 
     /// <summary>Escolhe os limites de clock do Economia e do Equilibrado (0 = sem limite).</summary>
     public static (int Economy, int Balanced, string Why) ChooseCaps(List<SweepPoint> points, double minPerf = Limits.BalancedMinPerf)

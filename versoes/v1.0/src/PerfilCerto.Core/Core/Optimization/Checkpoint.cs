@@ -26,11 +26,33 @@ public sealed class Checkpoint
 
     public static string DefaultPath => Path.Combine(Paths.DataDir, "checkpoint.json");
 
-    public bool InProgress => Data.Count > 0 && Data["result"] is null;
+    public bool InProgress => Data.Count > 0 && (Data["result"] is null || Data["testing"] is not null);
 
     public void Save()
     {
         Files.WriteAtomic(_path, Data.ToJsonString(Config.JsonOptions), flush: true);   // sobrevive a um travamento
+    }
+
+    /// <summary>Anota, antes de começar, o que vai ser testado: se o PC travar, a próxima tentativa sabe (Tuner).</summary>
+    public void Begin(string phase, int core, int mem)
+    {
+        Data["testing"] = new JsonObject { ["fase"] = phase, ["core"] = core, ["mem"] = mem };
+        Save();
+    }
+
+    /// <summary>O teste terminou, aprovado ou não, sem travar o PC.</summary>
+    public void End()
+    {
+        Data["testing"] = null;
+        Save();
+    }
+
+    /// <summary>Um valor já aprovado na busca falhou num teste seguinte: a próxima tentativa começa abaixo dele.</summary>
+    public void Reject(string phase, int core, int mem)
+    {
+        if (Data["crashed"] is not JsonArray rejected) Data["crashed"] = rejected = new JsonArray();
+        rejected.Add(new JsonObject { ["fase"] = phase, ["core"] = core, ["mem"] = mem });
+        Save();
     }
 
     public void Clear()

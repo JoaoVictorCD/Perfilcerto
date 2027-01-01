@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using PerfilCerto.Hardware;
 
 namespace PerfilCerto.Core;
@@ -21,7 +22,13 @@ public sealed class HeatGuard
     private readonly bool _required;
     private int _misses;
 
-    /// <param name="required">false = o teste pode seguir sem a temperatura da placa (TestedModel.HeatRequired).</param>
+    /// <summary>
+    /// A NVIDIA informa a temperatura, então sem ela algo está errado, em qualquer computador. A integrada não
+    /// informa: só um notebook ASUS no modo Eco pode medi-la assim (TestedModel.HeatRequired).
+    /// </summary>
+    public static bool RequiredFor(bool nvidia, bool everyCard) => nvidia || everyCard;
+
+    /// <param name="required">false = o teste pode seguir sem a temperatura da placa (RequiredFor).</param>
     public HeatGuard(Func<GpuReading> read, bool required)
     {
         _read = read;
@@ -30,8 +37,17 @@ public sealed class HeatGuard
 
     public bool Lost => _required && _misses >= MaxMisses;
 
-    /// <summary>Antes de começar a carga: há temperatura, ou este computador não a exige?</summary>
-    public bool CanStart() => !_required || _read().Temp > 0;
+    /// <summary>Antes de começar a carga: há temperatura, ou ela não é exigida? Tenta mais de uma vez, pelo mesmo motivo de MaxMisses.</summary>
+    public bool CanStart()
+    {
+        if (!_required) return true;
+        for (int i = 0; i < MaxMisses; i++)
+        {
+            if (i > 0) Thread.Sleep(300);
+            if (_read().Temp > 0) return true;
+        }
+        return false;
+    }
 
     public GpuReading Read()
     {

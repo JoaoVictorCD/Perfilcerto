@@ -82,7 +82,7 @@ public static class TestedModel
     public static bool BenchCurrentOnly => Level == Access.ReadOnly && _asusDesktop;
 
     /// <summary>
-    /// Fora dos notebooks ASUS, os testes de carga só rodam com a temperatura da placa de vídeo. Num notebook ASUS,
+    /// Fora dos notebooks ASUS, pontuação e estresse só rodam com a temperatura da placa medida, seja qual for. Num notebook ASUS,
     /// com a placa desligada no modo Eco, mede-se a integrada, e a BIOS informa a temperatura do processador.
     /// </summary>
     public static bool HeatRequired => NeedsHeat(Level);

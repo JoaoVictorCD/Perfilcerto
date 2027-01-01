@@ -82,6 +82,21 @@ public class DesktopBenchTests
     }
 
     [Theory]
+    [InlineData(true, false, true)]          // a NVIDIA do notebook ASUS
+    [InlineData(false, false, false)]        // o modo Eco dele: mede a integrada
+    [InlineData(false, true, true)]          // PC de mesa ou outra marca
+    public void TheNvidiaTemperatureIsAlwaysRequired(bool nvidia, bool everyCard, bool required) =>
+        Assert.Equal(required, HeatGuard.RequiredFor(nvidia, everyCard));
+
+    /// <summary>Uma falha isolada do driver não impede o teste de começar.</summary>
+    [Fact]
+    public void TheFirstReadingIsTriedAgain()
+    {
+        var readings = new Queue<int>(new[] { 0, 0, 55 });
+        Assert.True(new HeatGuard(() => new GpuReading(readings.Dequeue(), 0, 0, 0), required: true).CanStart());
+    }
+
+    [Theory]
     [InlineData(new[] { 60, 0, 0, 61, 0, 0 }, true, false)]      // falhas isoladas
     [InlineData(new[] { 60, 0, 0, 0 }, true, true)]
     [InlineData(new[] { 0, 0, 0, 0 }, false, false)]

@@ -19,8 +19,10 @@ o diagnóstico. O aviso aparece no topo da janela.
 Com placa-mãe ASUS, o PC de mesa também faz a pontuação, que mede o computador como ele está: não troca de
 perfil nem mexe em BIOS, ventoinhas ou clocks.
 
-Fora dos notebooks ASUS, a pontuação e o teste de estresse **só rodam se der para ler a temperatura da placa de
-vídeo**, e hoje isso só existe com placa NVIDIA. Se a leitura sumir no meio, o teste para em cerca de 3 segundos.
+A otimização, a pontuação e o teste de estresse **só rodam na placa NVIDIA se der para ler a temperatura dela**.
+Se a leitura sumir no meio, o teste para em cerca de 3 segundos. Fora dos notebooks ASUS, pontuação e estresse
+não rodam em outra placa, porque o programa só lê a temperatura das NVIDIA. Num notebook ASUS no modo Eco, eles
+medem a placa integrada, sem essa exigência.
 O calor do processador não para o teste: nele vale a proteção da própria peça.
 
 ## A janela e o agente

@@ -16,7 +16,12 @@ Procura o maior aumento de clock que continua estável, com um teste CUDA:
 4. **Confirmação longa:** se falhar, recua um passo fino por vez.
 5. **Eficiência:** testa 7 limites de clock para montar o Economia e o Equilibrado.
 
-Se o notebook travar, o programa continua de onde parou (`checkpoint.json`).
+Se o notebook travar, o programa continua de onde parou (`checkpoint.json`), sem repetir o valor que travou: nos
+testes depois da busca, núcleo e memória recuam pelo menos um passo fino cada.
+
+Os perfis só mudam se tudo terminar. Se a placa esquentar demais, falhar no clock de fábrica ou num dos testes
+finais, ou deixar de informar a temperatura, a otimização para e eles ficam como estavam. A exceção é o calor na
+curva da CPU: aí o Equilibrado só deixa de usar o modo Silencioso.
 
 Depois vem a **curva da CPU**: compara os modos Equilibrado e Silencioso da ASUS para decidir o do
 perfil Equilibrado. O botão "Só a curva da CPU" refaz só essa parte, em uns 3 a 8 minutos.
@@ -87,4 +92,5 @@ São 20 voltas de 15 segundos no perfil ativo. Passa se a pior volta ficar em 97
 2 segundos, um quadro fixo é conferido pixel a pixel: diferença significa clock instável. A mesma cena
 confirma o resultado da otimização antes de gravar os perfis.
 
-Fora dos notebooks ASUS, só roda com a temperatura da placa de vídeo, como a pontuação.
+Como a pontuação, só roda na placa NVIDIA se der para ler a temperatura dela. Fora dos notebooks ASUS, não roda
+em outra placa.

@@ -32,6 +32,14 @@ public static partial class Optimizer
         bool Stop() => ct.IsCancellationRequested;
         GpuStress? stress = null;
         Dictionary<string, Profile>? saved = null;
+        // Parou sem gravar: o relatório não pode mostrar ajuste nem perfis como usados
+        OptimizeOutcome NotSaved(string status, string message)
+        {
+            saved = null;
+            report.Data["final_nucleo"] = 0;
+            report.Data["final_memoria"] = 0;
+            return Finish(report, outcome, status, message, L);
+        }
         using var noEco = PowerThrottling.Off();
         try
         {
@@ -79,19 +87,17 @@ public static partial class Optimizer
             report.Data["limite_nucleo"] = result.CoreLimit;
             report.Data["limite_memoria"] = result.MemLimit;
             report.Data["passos"] = JsonSerializer.SerializeToNode(result.Steps);
-            if (result.Status == "cancelado")
+            if (!SavesProfiles(result.Status)) return NotSaved(result.Status, result.Message);
+            int core = result.CoreFinal, mem = result.MemFinal;            // zero quando a placa não aceita ajuste
+            if (core > 0 || mem > 0)
             {
-                report.Data["final_nucleo"] = 0;
-                report.Data["final_memoria"] = 0;
-                return Finish(report, outcome, "cancelado", result.Message, L);
+                string confirmed;
+                (core, mem, confirmed) = Confirm3D(backend, nvml, cp, core, mem, fast, L, progress, Stop, report);
+                if (Stop())
+                    return NotSaved("cancelado", "Teste cancelado durante a confirmação 3D.");
+                if (!SavesProfiles(confirmed))
+                    return NotSaved(confirmed, Tuner.StopMessage(confirmed));
             }
-            int core = 0, mem = 0;
-            if (result.Status is not ("instavel-de-fabrica" or "sem-suporte"))
-                (core, mem) = (result.CoreFinal, result.MemFinal);
-            if (result.Status == "ok" && (core > 0 || mem > 0))
-                (core, mem) = Confirm3D(backend, nvml, core, mem, fast, L, progress, Stop, report);
-            if (Stop())
-                return Finish(report, outcome, "cancelado", "Teste cancelado durante a confirmação 3D.", L);
             report.Data["final_nucleo"] = core;
             report.Data["final_memoria"] = mem;
             report.Save();
@@ -102,10 +108,17 @@ public static partial class Optimizer
             if (fmax <= 0) fmax = maxClock;
             var sweep = new JsonObject { ["pontos"] = new JsonArray(), ["suportado"] = false, ["motivo"] = "Varredura não executada." };
             int? ecoCap = null, balCap = null;
-            if (result.Status is "ok" or "sem-suporte" or "temperatura" && fmax > 0)
-                (sweep, ecoCap, balCap) = EfficiencySweep(backend, core, mem, fmax, fast ? 15 : Limits.SweepSeconds, L, progress, Stop, report);
-            if (Stop())
-                return Finish(report, outcome, "cancelado", "Teste cancelado durante a varredura.", L);
+            if (fmax > 0)
+            {
+                string swept;
+                cp.Begin("eficiencia", core, mem);
+                (sweep, ecoCap, balCap, swept) = EfficiencySweep(backend, core, mem, fmax, fast ? 15 : Limits.SweepSeconds, L, progress, Stop, report);
+                cp.End();
+                if (Stop())
+                    return NotSaved("cancelado", "Teste cancelado durante a varredura.");
+                swept = AfterFailure(swept, "eficiencia", core, mem, cp);
+                if (!SavesProfiles(swept)) return NotSaved(swept, Tuner.StopMessage(swept));
+            }
             report.Data["eficiencia"] = sweep;
             if (ecoCap is null || balCap is null)
                 (ecoCap, balCap) = FallbackCaps(maxClock);
@@ -129,7 +142,9 @@ public static partial class Optimizer
                 }
             }
             // Curva da CPU: o modo da ASUS do Equilibrado (Silencioso ou Equilibrado).
-            var curve = RunCurve(asus, saved[ProfileNames.Equilibrado], fast, backend, core, mem, balCap.Value, L, progress, Stop);
+            var (curve, card) = RunCurve(asus, saved[ProfileNames.Equilibrado], fast, backend, core, mem, balCap.Value, L, progress, Stop, cp);
+            card = AfterFailure(card, "curva", core, mem, cp);
+            if (!Stop() && !SavesProfiles(card)) return NotSaved(card, Tuner.StopMessage(card));
             if (curve is not null)
             {
                 report.Data["eficiencia_cpu"] = curve.Report;
@@ -137,11 +152,11 @@ public static partial class Optimizer
                 outcome.CpuMessage = curve.Message;
             }
             if (Stop())
-                return Finish(report, outcome, "cancelado", "Teste cancelado durante a curva da CPU.", L);
+                return NotSaved("cancelado", "Teste cancelado durante a curva da CPU.");
             progress(new OptimizeProgress("cpu", "Validando a CPU no perfil Desempenho..."));
             report.Data["cpu"] = CpuCurve.Validate(asus, saved[ProfileNames.Desempenho], fast, L, Stop);
             if (Stop())
-                return Finish(report, outcome, "cancelado", "Teste cancelado durante a validação da CPU.", L);
+                return NotSaved("cancelado", "Teste cancelado durante a validação da CPU.");
 
             cfg = Config.Load();                                // o teste leva minutos: vale a fonte daqui, não a trocada no meio
             cfg.SetProfiles(saved);
@@ -168,7 +183,8 @@ public static partial class Optimizer
         {
             Log.Error("Otimização falhou", ex);
             try { gpu.Get()?.ResetAll(); } catch (Exception) { }
-            return Finish(report, outcome, "erro", $"{ex.GetType().Name}: {ex.Message}", L);
+            string what = $"{ex.GetType().Name}: {ex.Message}";
+            return outcome.ProfilesSaved ? Finish(report, outcome, "erro", what, L) : NotSaved("erro", what);
         }
         finally
         {
@@ -183,18 +199,21 @@ public static partial class Optimizer
     /// o desenhado no clock de fábrica; um artefato ou queda do driver recua núcleo e memória
     /// alternadamente, até passar.
     /// </summary>
-    private static (int Core, int Mem) Confirm3D(GpuBackend backend, Nvml nvml, int core, int mem, bool fast, Action<string> log,
+    /// <returns>Os valores aprovados e "ok", ou o motivo da parada: aí nada foi confirmado.</returns>
+    private static (int Core, int Mem, string Status) Confirm3D(GpuBackend backend, Nvml nvml, Checkpoint cp, int core, int mem, bool fast, Action<string> log,
                                                  Action<OptimizeProgress> progress, Func<bool> stop, OptimizationReport report)
     {
         int seconds = fast ? 60 : 120;
         var rounds = new JsonArray();
         report.Data["confirmacao_3d"] = rounds;
         Render3D? r3d = null;
-        string turn = "core";
         try
         {
-            for (int attempt = 0; attempt < 10 && !stop(); attempt++)
+            return ConfirmWithBackoff(core, mem, 10, cp, TestOnce, log);
+
+            string TestOnce(int core, int mem)
             {
+                if (stop()) return "cancelado";
                 if (r3d is null)
                 {
                     backend.Apply(0, 0);                 // a referência é desenhada no clock de fábrica
@@ -202,17 +221,22 @@ public static partial class Optimizer
                     if (r3d is null || !r3d.IsNvidia)
                     {
                         log($"Confirmação 3D pulada: {(r3d is null ? error : "a placa NVIDIA não está disponível para o Direct3D")}.");
-                        return (core, mem);
+                        return "sem-3d";
                     }
                     r3d.MakeReference();
                 }
                 progress(new OptimizeProgress("render3d", $"Confirmação 3D: núcleo +{core}, memória +{mem} MHz, {seconds} s"));
                 log($"Confirmação 3D (Direct3D 11) com núcleo +{core}, memória +{mem} por {seconds} s...");
+                var guard = new HeatGuard(() => GpuReading.Read(nvml), required: true);
+                if (!guard.CanStart()) return "sem-temperatura";
+                bool Halt() => stop() || guard.Lost;
+                cp.Begin("render3d", core, mem);
                 backend.Apply(core, mem);
                 // Metade no sombreamento (o que mais esquenta e pega clock instável), metade na geometria.
-                var shading = r3d.Run(Render3DScene.Sombreamento, seconds / 2.0, () => GpuReading.Read(nvml), backend.TempStop, stop);
-                var geometry = shading.Ok && !stop()
-                    ? r3d.Run(Render3DScene.Geometria, seconds / 2.0, () => GpuReading.Read(nvml), backend.TempStop, stop) : null;
+                var shading = r3d.Run(Render3DScene.Sombreamento, seconds / 2.0, guard.Read, backend.TempStop, Halt);
+                var geometry = shading.Ok && !Halt()
+                    ? r3d.Run(Render3DScene.Geometria, seconds / 2.0, guard.Read, backend.TempStop, Halt) : null;
+                cp.End();
                 var r = geometry is { Ok: false } ? geometry : shading;
                 int temp = Math.Max(shading.MaxGpuTemp, geometry?.MaxGpuTemp ?? 0), checks = shading.Checks + (geometry?.Checks ?? 0);
                 rounds.Add(new JsonObject
@@ -223,19 +247,17 @@ public static partial class Optimizer
                 });
                 report.Save();
                 log($"  sombreamento {shading.AvgFps:0} FPS, geometria {geometry?.AvgFps ?? 0:0} FPS, {temp} °C, {shading.AvgGpuW:0} W, " +
-                    $"{checks} conferências" + (r.Ok ? ": aprovado." : $": {r.Detail}"));
-                if (r.Ok || r.Reason == "temperatura" || stop()) break;
+                    $"{checks} conferências" + (!r.Ok ? $": {r.Detail}" : Halt() ? ": interrompido." : ": aprovado."));
+                if (stop()) return "cancelado";
+                if (r.Ok) return guard.Lost ? "sem-temperatura" : "ok";
                 if (r.Reason == "driver")
                 {
                     r3d.Dispose();                       // o dispositivo Direct3D morre junto com o driver
                     r3d = null;
                     backend.Recover();
                 }
-                turn = Tuner.StepDown(ref core, ref mem, turn);
-                if (core == 0 && mem == 0) break;
-                log($"  Recuando para núcleo +{core}, memória +{mem}.");
+                return r.Reason;
             }
-            return (core, mem);
         }
         finally
         {
@@ -260,6 +282,8 @@ public static partial class Optimizer
             return "O ajuste de clock precisa do driver NVIDIA 555 ou mais novo.";
         progress(new OptimizeProgress("preparo", "Preparando o teste da GPU..."));
         nvml.ResetAll();
+        if (!new HeatGuard(() => GpuReading.Read(nvml), required: true).CanStart())
+            return "A temperatura da placa de vídeo não está sendo lida, e sem ela o teste não roda. Reinicie o notebook e tente de novo.";
         stress = new GpuStress { StopCheck = stop };
         log("Calibrando o teste...");
         stress.Calibrate();
@@ -270,31 +294,39 @@ public static partial class Optimizer
     }
 
     /// <summary>A curva da CPU com a conferência da GPU (offsets e limite do Equilibrado). null = não se aplica.</summary>
-    private static CpuCurve.Outcome? RunCurve(AsusAcpi? asus, Profile balanced, bool fast, GpuBackend? backend, int core, int mem,
-                                              int balCap, Action<string> log, Action<OptimizeProgress> progress, Func<bool> stop)
+    /// <param name="cp">Na otimização completa, anota o teste da placa: se o PC travar, a próxima recua.</param>
+    /// <returns>A curva e como a placa se saiu: "ok", "sem-temperatura" ou "instavel". Calor só impede o modo Silencioso.</returns>
+    private static (CpuCurve.Outcome? Curve, string Card) RunCurve(AsusAcpi? asus, Profile balanced, bool fast, GpuBackend? backend, int core, int mem,
+                                              int balCap, Action<string> log, Action<OptimizeProgress> progress, Func<bool> stop,
+                                              Checkpoint? cp = null)
     {
         if (asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported())
         {
             log("Curva da CPU: sem os modos da ASUS; o Equilibrado fica com o ajuste padrão da CPU.");
-            return null;
+            return (null, "ok");
         }
         if (string.IsNullOrEmpty(balanced.SchemeGuid) || !PowerPlans.Exists(balanced.SchemeGuid))
         {
             log("Curva da CPU: o plano de energia do Equilibrado não existe; a curva foi pulada.");
-            return null;
+            return (null, "ok");
         }
         progress(new OptimizeProgress("cpu", "Curva da CPU: esfriando e medindo nos modos Equilibrado e Silencioso..."));
+        string card = "ok";
         Func<int, double?>? gpuCheck = null;
         if (backend is not null)
             gpuCheck = mode =>
             {
+                if (card != "ok") return null;
                 try
                 {
                     progress(new OptimizeProgress("cpu", $"Curva da CPU: placa de vídeo no modo {AsusModes.Display(mode)}..."));
                     asus.SetMode(mode);
                     Thread.Sleep(2000);
+                    cp?.Begin("curva", core, mem);
                     backend.Apply(core, mem);
                     var o = backend.Measure(balCap, fast ? 15 : 25);
+                    cp?.End();
+                    if (!o.Ok && o.Reason != "temperatura") card = o.Interrupted ? o.Reason : "instavel";
                     return o.Ok ? o.AluRate : null;
                 }
                 catch (Exception ex) when (ex is NvmlException or CudaException)
@@ -305,13 +337,13 @@ public static partial class Optimizer
         try
         {
             var cpuBackend = new RealCpuBackend(asus, balanced.SchemeGuid);
-            return CpuCurve.Sweep(cpuBackend, fast, log, p => progress(new OptimizeProgress("cpu", "", CpuPoint: p)), stop, gpuCheck);
+            return (CpuCurve.Sweep(cpuBackend, fast, log, p => progress(new OptimizeProgress("cpu", "", CpuPoint: p)), stop, gpuCheck), card);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             log($"  A curva da CPU falhou ({ex.Message}); o Equilibrado fica como está.");
             var o = new CpuCurve.Outcome { Message = $"A curva da CPU falhou: {ex.Message}" };
-            return o;
+            return (o, card);
         }
         finally
         {
@@ -352,12 +384,17 @@ public static partial class Optimizer
             if ((gpu.Get() ?? gpu.Acquire(new[] { 1, 2 })) is Nvml nvml)
             {
                 string? error = PrepareGpu(nvml, fast, report, L, progress, Stop, out stress, out var b);
-                if (error is null) backend = b;
-                else L($"  {error} A conferência da GPU foi pulada.");
+                // Sem conferir a placa, o Silencioso poderia ser escolhido e esquentá-la
+                if (error is not null) return Finish(report, outcome, "erro", error + " Nada mudou.", L);
+                backend = b;
             }
-            var curve = RunCurve(asus, balanced, fast, backend, balanced.CoreOffset, balanced.MemOffset, balanced.GpuClockCapMhz,
+            var (curve, card) = RunCurve(asus, balanced, fast, backend, balanced.CoreOffset, balanced.MemOffset, balanced.GpuClockCapMhz,
                                  L, progress, Stop);
             if (Stop()) return Finish(report, outcome, "cancelado", "Curva da CPU cancelada: nada mudou.", L);
+            if (!SavesProfiles(card))
+                return Finish(report, outcome, card, card == "sem-temperatura"
+                    ? "A temperatura da placa de vídeo deixou de ser lida, e o teste parou por segurança. Nada mudou."
+                    : "A placa de vídeo falhou com o ajuste atual dos perfis. Nada mudou. Refaça a otimização completa.", L);
             if (curve is null) return Finish(report, outcome, "sem-suporte", "Este notebook não tem os modos da ASUS: nada mudou.", L);
             report.Data["eficiencia_cpu"] = curve.Report;
             outcome.CpuMessage = curve.Message;
@@ -409,7 +446,7 @@ public static partial class Optimizer
         return o;
     }
 
-    private static (JsonObject Sweep, int? Eco, int? Bal) EfficiencySweep(GpuBackend backend, int core, int mem, int fmax, double seconds,
+    private static (JsonObject Sweep, int? Eco, int? Bal, string Status) EfficiencySweep(GpuBackend backend, int core, int mem, int fmax, double seconds,
         Action<string> log, Action<OptimizeProgress> progress, Func<bool> stop, OptimizationReport report)
     {
         var fracs = Limits.SweepFractions;
@@ -438,7 +475,7 @@ public static partial class Optimizer
                 {
                     ["pontos"] = JsonSerializer.SerializeToNode(points), ["suportado"] = false,
                     ["motivo"] = "A GPU não aceitou limitar o clock; limites calculados por regra.",
-                }, null, null);
+                }, null, null, "ok");
             }
             var p = new SweepPoint
             {
@@ -451,17 +488,19 @@ public static partial class Optimizer
             if (!o.Ok && o.Reason == "driver")
             {
                 backend.Recover();
-                backend.Apply(core, mem);
             }
             progress(new OptimizeProgress("eficiencia", "", null, p));
+            if (!o.Ok) break;                                // os valores finais não servem: o resto não muda isso
         }
         backend.Apply(0, 0);
+        string status = SweepStatus(points);
         var (eco, bal, why) = ChooseCaps(points);
+        bool measured = eco > 0 || bal > 0 || points.Any(p => p.Frac == 1.0 && p.Eff is not null);     // sem o clock máximo medido, valem as regras
         log("  " + why);
         return (new JsonObject
         {
             ["pontos"] = JsonSerializer.SerializeToNode(points), ["suportado"] = true,
             ["economia_cap"] = eco, ["equilibrado_cap"] = bal, ["motivo"] = why,
-        }, eco, bal);
+        }, measured ? eco : null, measured ? bal : null, status);
     }
 }

@@ -14,6 +14,10 @@ internal sealed class FakeGpu : ITuneBackend
     public int? BandDropFrom, CrashAtCore, BandPeakAt;
     public bool Hot, Broken;
     public int ConfirmFlaky;
+    public int? HotAtCore, BlindAtCore, BlindAtMem;
+    public bool HotInConfirm;
+    /// <summary>O teste longo trava o PC com o núcleo ou a memória a partir destes valores.</summary>
+    public (int Core, int Mem)? CrashInConfirm;
     public int Core, Mem, Recovers, StressCalls;
     public readonly List<(int, int)> Applied = new();
 
@@ -29,6 +33,11 @@ internal sealed class FakeGpu : ITuneBackend
     {
         StressCalls++;
         if (CrashAtCore is int c && Core >= c) throw new PcCrashed();
+        if (seconds >= 200 && CrashInConfirm is var (cc, cm) && (Core >= cc || Mem >= cm)) throw new PcCrashed();
+        if (HotAtCore is int h && Core >= h) return new Outcome(false, "temperatura", 300, 90);
+        if (HotInConfirm && seconds >= 200) return new Outcome(false, "temperatura", 300, 90);
+        if (BlindAtMem is int m && Mem >= m) return new Outcome(false, "sem-temperatura", 300, 0);
+        if (BlindAtCore is int b && Core >= b) return new Outcome(false, "sem-temperatura", 300, 0);
         if (Broken) return new Outcome(false, "erro-calculo", 300, 70);
         if (Hot) return new Outcome(false, "temperatura", 300, 90);
         double band = 300 + Mem * 0.05;
@@ -165,6 +174,134 @@ public sealed class TunerTests : IDisposable
         Assert.DoesNotContain(120, gpu2.Applied.Select(a => a.Item1));
         Assert.Equal(300, r.MemLimit);
     }
+
+    /// <summary>Auditoria de 01/01/2027: a trava no teste final voltava a acontecer no mesmo valor a cada tentativa.</summary>
+    [Fact]
+    public void ACrashInTheFinalTestIsNeverRepeated()
+    {
+        FakeGpu Gpu() => new() { CoreOk = 120, MemOk = 300, CrashInConfirm = (70, 240) };     // a busca aprova 90 e 250
+        var tried = new List<(int, int)>();
+        TuneResult? r = null;
+        for (int restart = 0; restart < 10 && r is null; restart++)
+        {
+            var gpu = Gpu();
+            try { r = Run(gpu); }
+            catch (PcCrashed) { tried.Add(gpu.Applied[^1]); }
+        }
+        Assert.Equal(new[] { (90, 250), (75, 225) }, tried);       // cada trava recua o núcleo e a memória
+        Assert.Equal(("ok", 60, 200), (r!.Status, r.CoreFinal, r.MemFinal));
+    }
+
+    [Fact]
+    public void ACrashInThe3DTestOrInTheSweepAlsoStepsBack()
+    {
+        foreach (string phase in new[] { "render3d", "eficiencia", "curva" })
+        {
+            Assert.Equal(90, Run(new FakeGpu()).CoreFinal);
+            var cp = new Checkpoint(Cp);
+            cp.Begin(phase, 90, 250);                              // e o PC travou aqui
+            Assert.True(new Checkpoint(Cp).InProgress);
+            var r = Run(new FakeGpu());
+            Assert.Equal((75, 225), (r.CoreFinal, r.MemFinal));
+            new Checkpoint(Cp).Clear();
+        }
+    }
+
+    [Fact]
+    public void ATestThatEndsIsNotACrash()
+    {
+        Run(new FakeGpu());
+        var cp = new Checkpoint(Cp);
+        cp.Begin("render3d", 90, 250);
+        cp.End();
+        var r = Run(new FakeGpu());
+        Assert.Equal((90, 250), (r.CoreFinal, r.MemFinal));
+    }
+
+    /// <summary>Parar por calor, ou sem leitura, não aprova nem reprova: a próxima tentativa refaz aquele valor.</summary>
+    [Theory]
+    [InlineData("temperatura")]
+    [InlineData("sem-temperatura")]
+    public void StoppingInTheSearchKeepsTheValuesAlreadyFound(string reason)
+    {
+        var stopped = new FakeGpu();
+        if (reason == "temperatura") stopped.HotAtCore = 90;
+        else stopped.BlindAtCore = 90;
+        var r = Run(stopped);
+        Assert.Equal(reason, r.Status);
+        Assert.Equal((0, 0), (r.CoreFinal, r.MemFinal));          // nada sem confirmação
+        Assert.Equal((0, 0), stopped.Applied[^1]);
+        Assert.True(new Checkpoint(Cp).InProgress);
+        var again = new FakeGpu();
+        r = Run(again);
+        Assert.Equal((90, 250), (r.CoreFinal, r.MemFinal));
+        Assert.Equal((90, 0), again.Applied[0]);                  // continua do valor interrompido
+    }
+
+    [Fact]
+    public void StoppingInTheMemoryOrInTheConfirmationAlsoApprovesNothing()
+    {
+        var r = Run(new FakeGpu { BlindAtMem = 200 });
+        Assert.Equal(("sem-temperatura", 0, 0), (r.Status, r.CoreFinal, r.MemFinal));
+        r = Run(new FakeGpu { HotInConfirm = true });             // a busca da memória continuou de onde parou
+        Assert.Equal(("temperatura", 0, 0), (r.Status, r.CoreFinal, r.MemFinal));
+        r = Run(new FakeGpu());
+        Assert.Equal(("ok", 90, 250), (r.Status, r.CoreFinal, r.MemFinal));
+    }
+
+    [Fact]
+    public void FailingTheConfirmationWithoutAnyAdjustmentIsNotApproved() =>
+        Assert.Equal("instavel-de-fabrica", Run(new FakeGpu { ConfirmFlaky = 1000 }).Status);
+
+    [Fact]
+    public void The3DTestOnlyApprovesWhatPassed()
+    {
+        (int, int, string) Confirm(Func<int, int, string> test, int attempts = 10) =>
+            Optimizer.ConfirmWithBackoff(90, 250, attempts, new Checkpoint(Cp), test, _ => { });
+        Assert.Equal((90, 250, "ok"), Confirm((_, _) => "ok"));
+        Assert.Equal((75, 250, "ok"), Confirm((core, _) => core > 75 ? "artefato" : "ok"));
+        Assert.Equal("instavel", Confirm((_, _) => "artefato").Item3);               // esgotou: o último valor nunca passou
+        Assert.Equal((0, 0, "ok"), Confirm((_, _) => "artefato", attempts: 100));    // sem ajuste nenhum
+        Assert.Equal("ok", Confirm((_, _) => "sem-3d").Item3);                       // sem 3D desde o começo
+        int calls = 0;
+        Assert.Equal("instavel", Confirm((_, _) => ++calls == 1 ? "driver" : "sem-3d").Item3);
+        Assert.Equal("temperatura", Confirm((_, _) => "temperatura").Item3);
+    }
+
+    [Fact]
+    public void AFailureAfterTheConfirmationStepsBackNextTime()
+    {
+        Run(new FakeGpu());
+        Assert.Equal("temperatura", Optimizer.AfterFailure("temperatura", "eficiencia", 90, 250, new Checkpoint(Cp)));
+        Assert.Equal(90, Run(new FakeGpu()).CoreFinal);          // calor não reprova o valor
+        Assert.Equal("instavel", Optimizer.AfterFailure("instavel", "eficiencia", 90, 250, new Checkpoint(Cp)));
+        var r = Run(new FakeGpu());
+        Assert.Equal((75, 225), (r.CoreFinal, r.MemFinal));
+        Assert.Equal("instavel-de-fabrica", Optimizer.AfterFailure("instavel", "eficiencia", 0, 0, new Checkpoint(Cp)));
+    }
+
+    [Theory]
+    [InlineData("", "ok")]
+    [InlineData("temperatura", "temperatura")]
+    [InlineData("sem-temperatura", "sem-temperatura")]
+    [InlineData("erro-calculo", "instavel")]
+    [InlineData("driver", "instavel")]
+    public void AFailedSweepPointStopsTheOptimization(string reason, string status) =>
+        Assert.Equal(status, Optimizer.SweepStatus(new[]
+        {
+            new SweepPoint { Frac = 1.0, Ok = true }, new SweepPoint { Frac = 0.9, Ok = reason == "", Reason = reason },
+        }));
+
+    [Theory]
+    [InlineData("ok", true)]
+    [InlineData("sem-suporte", true)]
+    [InlineData("temperatura", false)]
+    [InlineData("sem-temperatura", false)]
+    [InlineData("instavel-de-fabrica", false)]
+    [InlineData("instavel", false)]
+    [InlineData("cancelado", false)]
+    public void OnlyAConfirmedResultReplacesTheProfiles(string status, bool saves) =>
+        Assert.Equal(saves, Optimizer.SavesProfiles(status));
 
     [Fact]
     public void NoSupport()

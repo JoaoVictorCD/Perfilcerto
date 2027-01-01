@@ -13,6 +13,9 @@ public sealed class Outcome
     [JsonPropertyName("alu_rate")] public double AluRate { get; set; }
     [JsonPropertyName("avg_power_w")] public double AvgPowerW { get; set; }
 
+    /// <summary>Parou por calor ou por falta da leitura: o ajuste não foi aprovado nem reprovado.</summary>
+    [JsonIgnore] public bool Interrupted => Reason is "temperatura" or "sem-temperatura";
+
     public Outcome() { }
     public Outcome(bool ok, string reason = "", double? band = null, int temp = 0)
     {

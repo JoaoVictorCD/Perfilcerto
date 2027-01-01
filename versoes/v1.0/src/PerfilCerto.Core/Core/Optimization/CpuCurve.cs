@@ -133,6 +133,14 @@ public static class CpuCurve
             {
                 log("  Conferindo a placa de vídeo nos dois modos...");
                 double? gBal = gpuCheck(AsusModes.Balanced), gSil = gpuCheck(AsusModes.Silent);
+                if (!stop() && (gBal is null || gSil is null))
+                {
+                    o.Message = "A placa de vídeo não terminou o teste nos dois modos (calor ou falha; veja o registro): " +
+                                "o Equilibrado fica no modo Equilibrado da ASUS.";
+                    o.AsusMode = AsusModes.Balanced;
+                    log("  " + o.Message);
+                    return o;
+                }
                 if (gBal is double gb && gSil is double gs && gb > 0)
                 {
                     o.Report["gpu"] = new JsonObject
