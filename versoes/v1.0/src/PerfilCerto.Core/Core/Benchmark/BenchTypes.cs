@@ -21,6 +21,8 @@ public sealed class BenchResult
     /// <summary>Os 1% quadros mais lentos, o pior dos dois testes gráficos.</summary>
     [JsonPropertyName("fps_1pct")] public double LowFps { get; set; }
     [JsonPropertyName("gpu_w")] public double? GpuW { get; set; }
+    /// <summary>A placa medida não informa o consumo: a soma com a CPU fica sem dado, em vez de mostrar só a CPU.</summary>
+    [JsonPropertyName("consumo_da_placa_desconhecido")] public bool GpuPowerUnknown { get; set; }
     [JsonPropertyName("cpu_w")] public double? CpuW { get; set; }
     [JsonPropertyName("gpu_temp")] public int? GpuTemp { get; set; }
     [JsonPropertyName("cpu_temp")] public int? CpuTemp { get; set; }
@@ -48,7 +50,7 @@ public sealed class BenchResult
     [JsonPropertyName("monitoramento")] public List<Render3DSecond> Monitor { get; set; } = new();
 
     /// <summary>CPU + placa de vídeo nos testes gráficos (na integrada, o consumo dela já está no da CPU).</summary>
-    [JsonIgnore] public double? TotalW => CpuW is null && GpuW is null ? null : (CpuW ?? 0) + (GpuW ?? 0);
+    [JsonIgnore] public double? TotalW => GpuPowerUnknown || (CpuW is null && GpuW is null) ? null : (CpuW ?? 0) + (GpuW ?? 0);
     /// <summary>Pontos gráficos por watt: a eficiência.</summary>
     [JsonIgnore] public double? PointsPerWatt => TotalW is double w && w > 0 ? Math.Round(GraphicsScore / w, 1) : null;
 }

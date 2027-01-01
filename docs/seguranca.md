@@ -13,8 +13,12 @@
 ## A trava por modelo
 
 Só o ASUS TUF F16 FX608JHR recebe tudo. Outros notebooks ASUS têm os perfis de fábrica e o limite de
-carga, que são comandos padrão da ASUS. Em outras marcas e em PC de mesa, mesmo com placa-mãe ASUS, o
-programa só lê sensores e roda o diagnóstico. O aviso aparece no topo da janela.
+carga, que são comandos padrão da ASUS. Em outras marcas e em PC de mesa, o programa só lê sensores e roda
+o diagnóstico. O aviso aparece no topo da janela.
+
+Com placa-mãe ASUS, o PC de mesa também faz a pontuação, que mede o computador como ele está: não troca de
+perfil nem mexe em BIOS, ventoinhas ou clocks. O teste só para sozinho pelo calor com placa NVIDIA. Nas
+outras, e no processador, vale a proteção da própria peça, e a janela avisa antes de começar.
 
 ## A janela e o agente
 

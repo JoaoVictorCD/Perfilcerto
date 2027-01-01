@@ -70,7 +70,20 @@ public partial class MainWindow
         int count = (cfg.HasProfiles ? 3 : 0) + (both || !cfg.HasProfiles ? 3 : 0);
         int minutes = (int)Math.Ceiling(count * times.PerProfile / 60);
         if (TestedModel.BenchCurrentOnly) minutes = (int)Math.Ceiling(times.PerProfile / 60);
-        var answer = MessageBox.Show(this, TestedModel.BenchCurrentOnly ? await CurrentBenchQuestion(minutes) :
+        string? current = null;
+        if (TestedModel.BenchCurrentOnly)
+        {
+            BtnBench.IsEnabled = BtnStress.IsEnabled = false;      // um segundo clique durante a leitura abriria outra pergunta
+            string before = BenchStatus.Text;
+            BenchStatus.Text = "Conferindo a placa de vídeo...";      // sem placa NVIDIA, pode levar alguns segundos
+            try { current = await CurrentBenchQuestion(minutes); }
+            finally
+            {
+                BtnBench.IsEnabled = BtnStress.IsEnabled = true;
+                BenchStatus.Text = before;
+            }
+        }
+        var answer = MessageBox.Show(this, current ??
             $"A pontuação troca entre {count} perfis{(times.Passes > 1 ? ", duas vezes (ida e volta)," : "")} e roda em cada um o aquecimento, " +
             $"os dois testes gráficos e o de CPU, com a placa de vídeo em carga total (uns {minutes} minutos). Deixe o notebook na " +
             "tomada e sem jogos ou vídeos.\n\nComeçar agora?",
@@ -117,14 +130,14 @@ public partial class MainWindow
     }
 
     /// <summary>A pergunta num PC de mesa: um perfil só e o que não dá para vigiar nele.</summary>
-    private static async Task<string> CurrentBenchQuestion(int minutes)
+    private async Task<string> CurrentBenchQuestion(int minutes)
     {
-        bool nvidia = await Task.Run(Render3D.NvidiaPresent);
+        bool heat = await _app.GpuHeatReadable();
         return $"A pontuação mede o computador como ele está agora, sem mudar nada, com a placa de vídeo em carga total (uns {minutes} minutos). " +
                "Feche jogos e vídeos.\n\n" +
-               (nvidia ? "O teste para sozinho se a placa NVIDIA chegar perto do limite de temperatura dela."
-                       : "O PerfilCerto só lê a temperatura de placas NVIDIA. Nesta, ele não para o teste pelo calor: vale só a proteção da própria placa.") +
-               " A temperatura do processador não aparece em PC de mesa.\n\nComeçar agora?";
+               (heat ? "O teste para sozinho se a placa NVIDIA chegar perto do limite de temperatura dela."
+                       : "O PerfilCerto não consegue ler a temperatura da placa de vídeo daqui (só lê a de placas NVIDIA). Ele não para o teste pelo calor: vale só a proteção da própria placa.") +
+               " O calor do processador não para o teste.\n\nComeçar agora?";
     }
 
     private async void Stress_Click(object sender, RoutedEventArgs e)
@@ -209,13 +222,14 @@ public partial class MainWindow
         // 7 colunas (antes eram 14 e cortavam): o resto fica no detalhe ao passar o mouse na linha.
         string[] header = { "PERFIL", "PONTOS", "GT1 FPS", "GT2 FPS", "CPU + PLACA", "PTS/W", "RESULTADO" };
         BenchRows.Children.Add(Table.Row(true, header.Select((t, i) => new Table.Cell(t, BenchWidths[i])).ToList()));
+        bool single = _benchResults.All(r => r.Profile == ProfileNames.Current);
         foreach (var r in _benchResults)
         {
             bool integrated = r.Profile != ProfileNames.Current && r.Adapter.Length > 0 && !r.Adapter.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
             string[] texts =
             {
                 ProfileNames.Display(r.Profile) + (r.Source == Config.SourceFactory ? " · fábrica" : integrated ? " · integrada" : "")
-                    + (r == fastest ? (tie ? "  ≈" : "  ▲") : "") + (r == efficient ? "  ◆" : ""),
+                    + (single ? "" : (r == fastest ? (tie ? "  ≈" : "  ▲") : "") + (r == efficient ? "  ◆" : "")),
                 r.Ok ? $"{r.Score:N0}" : "—",
                 $"{r.Gt1Fps:0.0}", $"{r.Gt2Fps:0.0}",
                 r.TotalW is double t ? $"{t:0.0} W" : "—", r.PointsPerWatt is double e ? $"{e:0.0}" : "—",
@@ -231,8 +245,8 @@ public partial class MainWindow
         RenderGoals();
         var legend = new TextBlock
         {
-            Text = "▲ maior pontuação   ≈ empate técnico   ◆ mais eficiente (pontos gráficos por watt)   * aviso.   " +
-                   "Passe o mouse numa linha para ver clock, uso e temperatura da placa, a tarefa leve e a margem entre ida e volta.",
+            Text = (single ? "* aviso.   " : "▲ maior pontuação   ≈ empate técnico   ◆ mais eficiente (pontos gráficos por watt)   * aviso.   ") +
+                   "Passe o mouse numa linha para ver clock, uso e temperatura da placa, a tarefa leve e a margem entre as medições.",
             FontSize = 11, Margin = new Thickness(12, 6, 12, 0), TextWrapping = TextWrapping.Wrap,
         };
         legend.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
@@ -298,6 +312,12 @@ public partial class MainWindow
         var (fastest, efficient, _) = BenchScore.Best(_benchResults);
         BenchHighlights.Visibility = fastest is null ? Visibility.Collapsed : Visibility.Visible;
         if (fastest is null) return;
+        if (fastest.Profile == ProfileNames.Current)          // um só: sem vencedor
+        {
+            AddHighlight("Pontuação", $"{fastest.Score:N0}", fastest.Adapter);
+            if (fastest.PointsPerWatt is double own) AddHighlight("Eficiência", $"{own:0.0}", "pts/W");
+            return;
+        }
         AddHighlight("Maior pontuação ▲", $"{fastest.Score:N0}", ProfileNames.Label(fastest.Profile, fastest.Source));
         if (efficient?.PointsPerWatt is double ppw)
             AddHighlight("Mais eficiente ◆", $"{ppw:0.0}", "pts/W · " + ProfileNames.Label(efficient.Profile, efficient.Source));

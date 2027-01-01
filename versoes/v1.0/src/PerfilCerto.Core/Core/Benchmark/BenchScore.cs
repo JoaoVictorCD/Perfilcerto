@@ -83,6 +83,7 @@ public static class BenchScore
             Gt1Fps = Math.Round(runs.Average(r => r.Gt1Fps), 1), Gt2Fps = Math.Round(runs.Average(r => r.Gt2Fps), 1),
             LowFps = runs.Min(r => r.LowFps), CpuScore = (int)Math.Round(runs.Average(r => r.CpuScore)),
             GpuW = AvgD(runs.Select(r => r.GpuW)), CpuW = AvgD(runs.Select(r => r.CpuW)), CpuTestW = AvgD(runs.Select(r => r.CpuTestW)),
+            GpuPowerUnknown = runs.Any(r => r.GpuPowerUnknown),
             GpuTemp = runs.Max(r => r.GpuTemp), CpuTemp = runs.Max(r => r.CpuTemp),
             GpuMhz = AvgI(runs.Select(r => r.GpuMhz)), GpuUtil = AvgI(runs.Select(r => r.GpuUtil)), Monitor = f.Monitor,
             StartGpuC = runs.Max(r => r.StartGpuC), StartCpuC = runs.Max(r => r.StartCpuC), GpuStopC = f.GpuStopC,
@@ -120,7 +121,9 @@ public static class BenchScore
     public static string Summary(List<BenchResult> results)
     {
         var (fastest, efficient, tie) = Best(results);
-        if (fastest is null) return "Nenhum perfil terminou a pontuação.";
+        if (fastest is null)
+            return results is [{ Profile: ProfileNames.Current } failed] ? $"A pontuação não terminou: {failed.Reason.TrimEnd('.')}."
+                                                                         : "Nenhum perfil terminou a pontuação.";
         if (fastest.Profile == ProfileNames.Current) return $"{fastest.Label}: {fastest.Score} pontos, na placa {fastest.Adapter}.";
         string s = $"Maior pontuação: {fastest.Label} ({fastest.Score} pontos)";
         if (tie)

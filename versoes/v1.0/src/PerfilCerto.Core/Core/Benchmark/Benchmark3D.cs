@@ -38,7 +38,8 @@ public static class Benchmark3D
         while (true)
         {
             int? g = null, c = null;
-            try { g = gpu.Get()?.Temperature() ?? asus?.GpuTemp(); } catch (Exception) { }
+            // Fora da janela: sem a placa, Get() pode pedir ao Windows que a procure e levar segundos
+            try { g = await Task.Run(() => gpu.Get()?.Temperature()) ?? asus?.GpuTemp(); } catch (Exception) { }
             try { c = asus?.CpuTemp(); } catch (Exception) { }
             bool cool = (g is null || g <= CoolGpuC) && (c is null || c <= CoolCpuC);
             double left = times.CoolMax - clock.Elapsed.TotalSeconds;
@@ -120,6 +121,8 @@ public static class Benchmark3D
         {
             var nvml = r3d.IsNvidia ? gpu.Get() : null;
             result.Adapter = r3d.AdapterName;
+            result.GpuPowerUnknown = nvml is null && !r3d.PowerInCpu;
+            if (result.GpuPowerUnknown) result.LightW = null;      // parada, a placa também gasta, e isso não entrou na conta
             r3d.MakeReference();                 // no clock deste perfil: quadros iguais entre si = estável
             int stopTemp = BenchScore.GpuTempStop(nvml?.SlowdownTemperature());
             if (nvml is not null) result.GpuStopC = stopTemp;

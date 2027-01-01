@@ -49,4 +49,33 @@ public class DesktopBenchTests
         Assert.Contains("Perfil atual", BenchReport.Text("1", DateTime.UnixEpoch, false, both));
         Assert.DoesNotContain(ProfileNames.Current, ProfileNames.All);
     }
+
+    /// <summary>Uma placa que não informa o consumo não pode parecer econômica.</summary>
+    [Fact]
+    public void PowerIsMissingWhenTheCardDoesNotReportIt()
+    {
+        BenchResult Run(bool unknown) => new()
+            { Profile = ProfileNames.Current, Ok = true, Score = 100, GraphicsScore = 1000, CpuW = 50, GpuPowerUnknown = unknown };
+        Assert.Equal((50.0, 20.0), (Run(false).TotalW, Run(false).PointsPerWatt));
+        Assert.Null(Run(true).TotalW);
+        Assert.Null(Run(true).PointsPerWatt);
+        Assert.Null(BenchScore.Combine(new[] { Run(true), Run(true) }).TotalW);
+    }
+
+    [Theory]
+    [InlineData(0x8086, 128, true)]          // integrada da Intel
+    [InlineData(0x8086, 6144, false)]        // Arc
+    [InlineData(0x1002, 512, false)]         // AMD: não dá para saber
+    [InlineData(0x10DE, 128, false)]
+    public void OnlyTheIntelIntegratedCountsInsideTheCpuPower(int vendor, int megabytes, bool inside) =>
+        Assert.Equal(inside, Render3D.IsIntelIntegrated((uint)vendor, (ulong)megabytes << 20));
+
+    [Fact]
+    public void AFailedSingleRunSaysWhy()
+    {
+        BenchResult Failed(string profile) => new() { Profile = profile, Reason = "sombreamento: O driver de vídeo parou de responder." };
+        Assert.Equal("A pontuação não terminou: sombreamento: O driver de vídeo parou de responder.",
+                     BenchScore.Summary(new List<BenchResult> { Failed(ProfileNames.Current) }));
+        Assert.Equal("Nenhum perfil terminou a pontuação.", BenchScore.Summary(new List<BenchResult> { Failed(ProfileNames.Economia) }));
+    }
 }

@@ -82,6 +82,8 @@ public sealed class Render3D : IDisposable
     public uint Height { get; }
     public string AdapterName { get; }
     public bool IsNvidia { get; }
+    /// <summary>É o vídeo integrado, com o consumo já dentro do da CPU.</summary>
+    public bool PowerInCpu { get; private init; }
     public bool HasReference => _reference.Count == 2;
 
     private Render3D(IDXGIAdapter1? adapter, DriverType driver, string name, bool nvidia, uint width, uint height)
@@ -150,7 +152,14 @@ public sealed class Render3D : IDisposable
         SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Staging, CPUAccessFlags = CpuAccessFlags.Read,
     };
 
-    private const uint NvidiaVendor = 0x10DE;
+    private const uint NvidiaVendor = 0x10DE, IntelVendor = 0x8086;
+    private const ulong IntegratedMaxMemory = 1UL << 30;      // a integrada da Intel reserva 128 MB; uma Arc tem 4 GB ou mais
+
+    /// <summary>
+    /// Só a integrada da Intel dá para reconhecer com certeza: a da AMD pode reservar vários GB e parecer dedicada. Na
+    /// dúvida, não é, e o consumo fica sem dado em vez de sair menor que o real.
+    /// </summary>
+    public static bool IsIntelIntegrated(uint vendor, ulong memory) => vendor == IntelVendor && memory < IntegratedMaxMemory;
 
     /// <summary>
     /// Qual placa usar, ou -1. A dedicada: NVIDIA ou, sem ela, a de mais memória própria (num PC com AMD, a primeira da
@@ -196,7 +205,10 @@ public sealed class Render3D : IDisposable
                 return null;
             }
             string name = use.Description1.Description.Trim();
-            var r = new Render3D(use, DriverType.Unknown, name, use.Description1.VendorId == NvidiaVendor, width, height);
+            var r = new Render3D(use, DriverType.Unknown, name, use.Description1.VendorId == NvidiaVendor, width, height)
+            {
+                PowerInCpu = IsIntelIntegrated(use.Description1.VendorId, (ulong)use.Description1.DedicatedVideoMemory),
+            };
             use.Dispose();
             return r;
         }

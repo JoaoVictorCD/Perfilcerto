@@ -155,6 +155,9 @@ public partial class App
         return r;
     }
 
+    /// <summary>Dá para ler a temperatura da placa? Sem isso, nenhum teste para pelo calor.</summary>
+    public Task<bool> GpuHeatReadable() => Task.Run(() => _gpu?.Get()?.Temperature() is not null);
+
     /// <summary>PC de mesa com placa-mãe ASUS: mede como ele está. Não lê nem grava perfil, e nada precisa voltar no fim.</summary>
     private async Task<string?> RunCurrentBenchmark(bool fast, Action<string> status, Action<List<BenchResult>> onUpdate, Action<byte[]> preview)
     {

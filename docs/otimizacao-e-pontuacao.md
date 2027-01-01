@@ -57,6 +57,17 @@ fábrica.
 - **Calor:** o teste para 2 °C antes do limite de desaceleração da NVIDIA. Essa passada fica de fora,
   com aviso.
 
+### Em PC de mesa com placa-mãe ASUS
+
+Ainda não foi testado num PC de mesa.
+
+- Mede só o **perfil atual**, sem trocar nada. A completa mede duas vezes.
+- Usa a placa dedicada. Sem ela, usa o vídeo integrado do processador.
+- Não dá nota por objetivo nem aponta vencedor, porque não há com o que comparar.
+- O calor só para o teste com placa NVIDIA. A do processador não para.
+- O consumo só aparece com placa NVIDIA ou com o vídeo integrado da Intel; nas outras, fica sem dado.
+- Com duas placas NVIDIA, a temperatura e o consumo lidos podem ser os da outra placa.
+
 ## Notas por objetivo
 
 Cada perfil recebe de 0 a 100 pelo que promete. O de fábrica com o mesmo nome segue os mesmos critérios,
