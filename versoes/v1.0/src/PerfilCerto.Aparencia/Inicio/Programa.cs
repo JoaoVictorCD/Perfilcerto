@@ -50,9 +50,10 @@ namespace MacShell
                 return 0;
             }
 
-            // "--aparencia --papel" e o processo do papel de parede animado, aberto pela barra
+            // "--aparencia --papel" e o processo do papel de parede animado, aberto pela barra. Uma barra de antes da
+            // alpha.105, ainda aberta durante a atualização, não manda o lugar na tela: vale a tela inteira
             if (args.Length >= 3 && args[0] == ProcessoDoPapel.Modo)
-                return ProcessoDoPapel.Rodar(args[1], args[2]);
+                return ProcessoDoPapel.Rodar(args[1], args[2], args.Length >= 4 ? args[3] : "");
 
             // "--aparencia --sair" fecha a copia que esta rodando (o sinal e o mesmo do MacShell.exe antigo e do Desfazer.ps1)
             if (args.Length > 0 && args[0] == "--sair")

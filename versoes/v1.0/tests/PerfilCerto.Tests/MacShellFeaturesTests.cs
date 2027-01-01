@@ -69,6 +69,30 @@ public sealed class MacShellFeaturesTests : IDisposable
         finally { global::MacShell.Programa.Pasta = before; }
     }
 
+    [Theory]
+    [InlineData(null, "escuro", false)]         // quem já usa a barra continua com ela transparente
+    [InlineData("sim", "escuro", true)]
+    [InlineData("sim", "claro", true)]
+    [InlineData("nao", "claro", false)]
+    public void SolidBarChosenInTheTabChangesOnlyTheTopBar(string? solid, string theme, bool opaque)
+    {
+        string? before = global::MacShell.Programa.Pasta;
+        try
+        {
+            global::MacShell.Programa.Pasta = _dir;
+            MacShellSettings.Write("tema", theme, Settings);
+            if (solid is not null) MacShellSettings.Write("barra_solida", solid, Settings);
+            var config = global::MacShell.Config.Carregar();
+            var chosen = global::MacShell.Tema.Criar(config.Escuro, config.BarraSolida);
+            var normal = global::MacShell.Tema.Criar(config.Escuro);
+            static System.Windows.Media.Color Of(System.Windows.Media.Brush b) => ((System.Windows.Media.SolidColorBrush)b).Color;
+            Assert.Equal(opaque, Of(chosen.FundoBarra).A == 255);
+            Assert.Equal(Of(normal.FundoBarra).R, Of(chosen.FundoBarra).R);       // a mesma cor, só sem transparência
+            Assert.Equal(Of(normal.FundoDock), Of(chosen.FundoDock));
+        }
+        finally { global::MacShell.Programa.Pasta = before; }
+    }
+
     [Fact]
     public void AnimatedWallpaperNeedsAVideo() =>
         Assert.Throws<ArgumentException>(() => MacShellFeatures.Mark(Video, running: true, file: Settings));

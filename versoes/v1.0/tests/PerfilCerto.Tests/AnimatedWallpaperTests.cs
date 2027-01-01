@@ -67,6 +67,22 @@ public class AnimatedWallpaperTests
         Assert.Null(TocadorDoPapel.TamanhoDoDesenho(new Windows.Foundation.Size(0, 0), screens));
     }
 
+    /// <summary>Com a barra sólida, a tela do vídeo começa onde a barra termina.</summary>
+    [Theory]
+    [InlineData(0, 1440, 32, true, 32)]
+    [InlineData(240, 1440, 272, true, 272)]        // segundo monitor, mais baixo que o principal
+    [InlineData(0, 1440, 32, false, 0)]            // barra transparente: o vídeo continua atrás dela
+    [InlineData(0, 1440, 0, true, 0)]              // ninguém reservou o topo
+    [InlineData(0, 1200, 900, true, 0)]            // reserva sem sentido
+    [InlineData(240, 1440, 200, true, 240)]
+    public void TheVideoStartsBelowASolidBar(int top, int bottom, int workTop, bool solid, int expectedTop)
+    {
+        var screen = new Native.RECT { left = 2560, top = top, right = 4480, bottom = bottom };
+        var work = new Native.RECT { left = 2560, top = workTop, right = 4480, bottom = bottom - 48 };
+        var video = PapelAnimado.AreaDoVideo(screen, work, solid);
+        Assert.Equal((2560, expectedTop, 4480, bottom), (video.left, video.top, video.right, video.bottom));      // só o topo muda
+    }
+
     [Fact]
     public void OnlyAMaximizedWindowInSightCoversTheMonitor() => OnStaThread(() =>
     {

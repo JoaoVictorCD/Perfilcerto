@@ -21,6 +21,7 @@ public static class MacShellSettings
     public static readonly Option[] Options =
     {
         new("tema", "Tema do estilo Mac", "escuro", new[] { ("escuro", "Escuro"), ("claro", "Claro") }, Bar, Widgets),
+        new("barra_solida", "Barra superior com cor sólida; o papel animado começa abaixo dela", "nao", YesNo, Bar),
         new("tamanho_icone", "Tamanho dos ícones do dock", "48", new[] { ("40", "P"), ("48", "M"), ("56", "G"), ("64", "GG") }, Bar),
         new("animacoes", "Ícones crescem ao passar o mouse", "sim", YesNo, Bar),
         new("bateria", "Porcentagem da bateria na barra", "sim", YesNo, Bar),

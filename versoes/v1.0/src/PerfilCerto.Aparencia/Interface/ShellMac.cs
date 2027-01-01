@@ -43,7 +43,7 @@ namespace MacShell
                 Application.Current.Shutdown();
                 return;
             }
-            tema = Tema.Criar(cfg.Escuro);
+            tema = Tema.Criar(cfg.Escuro, cfg.BarraSolida);
             AplicarEstilos();
             MsgTaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
             etapas.Marcar("início do WPF, configuração e estilos");
@@ -51,7 +51,7 @@ namespace MacShell
             if (cfg.Barra) MontarBarras();
             CanalPerfilCerto.Iniciar(); // usa o que o PerfilCerto ja mede, quando ele estiver aberto
             if (!string.IsNullOrWhiteSpace(cfg.PapelAnimado))
-                papelAnimado = new ProcessoDoPapel(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria);   // o relógio de 1 s abre
+                papelAnimado = new ProcessoDoPapel(cfg.PapelAnimado, cfg.PapelAnimadoPausaNaBateria, cfg.Barra && cfg.BarraSolida);   // o relógio de 1 s abre
             if (cfg.Widgets)
             {
                 try

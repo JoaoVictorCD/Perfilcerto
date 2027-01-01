@@ -9,6 +9,8 @@ namespace MacShell
         // Cores dos widgets (titulos, graficos e avisos de carga)
         public Color Azul, Verde, Laranja, Roxo, Ciano, Rosa, Vermelho;
 
+        const byte Opaco = 0xFF;
+
         static SolidColorBrush B(byte a, byte r, byte g, byte b)
         {
             var x = new SolidColorBrush(Color.FromArgb(a, r, g, b));
@@ -16,12 +18,12 @@ namespace MacShell
             return x;
         }
 
-        public static Tema Criar(bool escuro)
+        public static Tema Criar(bool escuro, bool barraSolida = false)
         {
             var t = new Tema();
             if (escuro)
             {
-                t.FundoBarra = B(0xC0, 0x1C, 0x1C, 0x1E);
+                t.FundoBarra = B(barraSolida ? Opaco : (byte)0xC0, 0x1C, 0x1C, 0x1E);
                 t.Divisor = B(0x70, 0xFF, 0xFF, 0xFF);
                 t.FundoMenu = B(0xF5, 0x2B, 0x2B, 0x2E);
                 t.FundoWidget = B(0xB8, 0x1E, 0x1E, 0x21);
@@ -44,7 +46,7 @@ namespace MacShell
             }
             else
             {
-                t.FundoBarra = B(0xD0, 0xF5, 0xF5, 0xF7);
+                t.FundoBarra = B(barraSolida ? Opaco : (byte)0xD0, 0xF5, 0xF5, 0xF7);
                 t.Divisor = B(0x55, 0x00, 0x00, 0x00);
                 t.FundoMenu = B(0xF8, 0xF7, 0xF7, 0xF9);
                 t.FundoWidget = B(0xC7, 0xFA, 0xFA, 0xFC);

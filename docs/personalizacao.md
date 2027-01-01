@@ -42,7 +42,7 @@ Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro
 
 - Sem nenhuma instalada, nenhum processo do MacShell fica aberto. A aba mostra a memória em uso agora.
 - Roda num processo separado e sem administrador. Se a barra travar, os perfis não são afetados.
-- As opções são de tema, tamanho dos ícones, bateria, tecla Windows e dock.
+- As opções são de tema, fundo da barra (transparente ou cor sólida), tamanho dos ícones, bateria, tecla Windows e dock.
 - Quem usava o `MacShell.exe` separado pode usar "Passar para o PerfilCerto", com as mesmas
   configurações, e desfazer com "Voltar para o MacShell.exe".
 - O dock que se esconde não reserva espaço na tela; é o padrão, na opção "Esconder o dock com janela maximizada ou
@@ -54,6 +54,7 @@ Também dá para usar espaçamento compacto e texto maior. As fontes vão dentro
 
 - **Imagem:** troca a área de trabalho e a tela de bloqueio, com "voltar ao anterior".
 - **Vídeo:** um vídeo em loop, sem som, atrás dos ícones de todas as telas.
+  Com a barra superior em cor sólida, ele começa logo abaixo dela; com a barra transparente, passa por trás.
 - **Galeria:** lê a pasta que você escolher e mostra miniaturas. Um clique aplica.
 
 Um tocador só serve todas as telas. Com duas telas e um vídeo de 2560x1440, ele ocupa uns 430 MB (medido em

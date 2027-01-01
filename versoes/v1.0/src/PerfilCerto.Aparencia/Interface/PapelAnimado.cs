@@ -28,7 +28,7 @@ namespace MacShell
         class Tela1 { public IntPtr Monitor; public Native.RECT Area; public System.Windows.Forms.Form Forma, Dentro; public IntPtr Hwnd, Interna; }
 
         readonly string video;
-        readonly bool pausarNaBateria;
+        readonly bool pausarNaBateria, abaixoDaBarra;
         readonly List<Tela1> telas = new List<Tela1>();
         IntPtr pai, defView;
         bool layoutNovo;
@@ -43,8 +43,10 @@ namespace MacShell
         /// <summary>O Windows não tocou o vídeo: quem abriu decide se tenta de novo. Vem de outra thread.</summary>
         public event Action Falhou;
 
-        public PapelAnimado(string video, bool pausarNaBateria)
+        /// <param name="abaixoDaBarra">A barra tem cor sólida: a tela do vídeo começa onde ela termina.</param>
+        public PapelAnimado(string video, bool pausarNaBateria, bool abaixoDaBarra)
         {
+            this.abaixoDaBarra = abaixoDaBarra;
             this.video = video;
             this.pausarNaBateria = pausarNaBateria;
         }
@@ -82,6 +84,33 @@ namespace MacShell
             diag.Start();
         }
 
+        /// <summary>
+        /// Onde o vídeo aparece: o monitor inteiro ou, com a barra sólida, do fim do espaço reservado no topo para baixo.
+        /// Reserva maior que um quarto do monitor não é uma barra: fica o monitor inteiro.
+        /// </summary>
+        internal static Native.RECT AreaDoVideo(Native.RECT monitor, Native.RECT trabalho, bool abaixoDaBarra)
+        {
+            int faixa = trabalho.top - monitor.top;
+            if (abaixoDaBarra && faixa > 0 && faixa <= (monitor.bottom - monitor.top) / 4) monitor.top = trabalho.top;
+            return monitor;
+        }
+
+        // A barra pode reservar o espaço depois de o vídeo abrir, ou o Explorador reiniciar e devolvê-lo
+        void AcompanharBarra()
+        {
+            if (!abaixoDaBarra) return;
+            var agora = Tela.Listar();
+            foreach (var t in telas)
+            {
+                var tela = agora.FirstOrDefault(x => x.H == t.Monitor);
+                if (tela == null) continue;
+                var area = AreaDoVideo(tela.Area, tela.Trabalho, true);
+                if (area.Equals(t.Area)) continue;
+                t.Area = area;
+                Posicionar(t);
+            }
+        }
+
         static string Assinatura(List<Tela> lista) =>
             string.Join(";", lista.Select(t => t.Area.left + "," + t.Area.top + "," + t.Area.right + "," + t.Area.bottom));
 
@@ -107,7 +136,7 @@ namespace MacShell
             VirarFilha(f.Handle, pai, layoutNovo);
             var d = NovaMoldura();
             VirarFilha(d.Handle, f.Handle, false);
-            var item = new Tela1 { Monitor = t.H, Area = t.Area, Forma = f, Dentro = d, Hwnd = f.Handle, Interna = d.Handle };
+            var item = new Tela1 { Monitor = t.H, Area = AreaDoVideo(t.Area, t.Trabalho, abaixoDaBarra), Forma = f, Dentro = d, Hwnd = f.Handle, Interna = d.Handle };
             Posicionar(item);
             return item;
         }
@@ -124,7 +153,7 @@ namespace MacShell
             return f;
         }
 
-        // A área do monitor, em coordenadas da janela-mãe (que começa no canto da área virtual)
+        // A área do vídeo neste monitor, em coordenadas da janela-mãe (que começa no canto da área virtual)
         void Posicionar(Tela1 t)
         {
             var r = t.Area;
@@ -234,6 +263,7 @@ namespace MacShell
                 }
                 return;
             }
+            AcompanharBarra();
             if (layoutNovo) BaixarFundo();
             AplicarPausas();
         }

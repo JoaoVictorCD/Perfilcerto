@@ -8,6 +8,7 @@ namespace MacShell
     {
         public bool Barra = true;                  // barra superior, dock e busca (nao: so os widgets e o video)
         public bool Escuro = true;
+        public bool BarraSolida = false;           // fundo da barra superior sem transparência
         public bool Animacoes = true;
         public int TamanhoIcone = 48;
         public bool EsconderBarraWindows = true;
@@ -39,6 +40,7 @@ namespace MacShell
                         "# Depois de salvar, clique com o botao direito no dock > Recarregar\r\n\r\n" +
                         "# barra superior, dock e busca: sim ou nao\r\nbarra=sim\r\n\r\n" +
                         "# tema: escuro ou claro\r\ntema=escuro\r\n\r\n" +
+                        "# barra superior com cor solida: sim, ou nao para transparente\r\nbarra_solida=nao\r\n\r\n" +
                         "# animacoes: sim ou nao (icones crescem ao passar o mouse)\r\nanimacoes=sim\r\n\r\n" +
                         "# tamanho dos icones do dock, de 32 a 72\r\ntamanho_icone=48\r\n\r\n" +
                         "# esconder a barra de tarefas do Windows enquanto o MacShell estiver aberto\r\n" +
@@ -66,6 +68,7 @@ namespace MacShell
                     bool sim = v == "sim" || v == "s" || v == "true" || v == "1";
                     if (k == "barra") c.Barra = sim;
                     else if (k == "tema") c.Escuro = v != "claro";
+                    else if (k == "barra_solida") c.BarraSolida = sim;
                     else if (k == "animacoes") c.Animacoes = sim;
                     else if (k == "tamanho_icone")
                     {

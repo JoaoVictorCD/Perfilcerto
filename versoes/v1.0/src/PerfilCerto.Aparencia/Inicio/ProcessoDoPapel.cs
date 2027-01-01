@@ -17,7 +17,8 @@ namespace MacShell
     sealed class ProcessoDoPapel
     {
         public const string Modo = "--papel";
-        const string PausarNaBateria = "pausar-na-bateria", TocarNaBateria = "tocar-na-bateria";
+        const string PausarNaBateria = "pausar-na-bateria", TocarNaBateria = "tocar-na-bateria",
+                     AbaixoDaBarra = "abaixo-da-barra", TelaInteira = "tela-inteira";
         const string FecharAgora = "fechar";      // sem regravar o papel de parede do Windows
 
         // Depois do jogo: tempo de a abertura dele dar lugar à janela do jogo, sem abrir o vídeo no meio
@@ -42,7 +43,7 @@ namespace MacShell
         int falhas;
         bool parado;
 
-        public ProcessoDoPapel(string video, bool pausarNaBateria) : this(() => Abrir(video, pausarNaBateria), () => DateTime.UtcNow)
+        public ProcessoDoPapel(string video, bool pausarNaBateria, bool abaixoDaBarra) : this(() => Abrir(video, pausarNaBateria, abaixoDaBarra), () => DateTime.UtcNow)
         {
             if (!File.Exists(video))
             {
@@ -64,10 +65,10 @@ namespace MacShell
         /// <summary>O número do processo do vídeo, ou 0.</summary>
         public uint Pid => filho != null ? (uint)filho.Id : 0;
 
-        static Process Abrir(string video, bool pausarNaBateria)
+        static Process Abrir(string video, bool pausarNaBateria, bool abaixoDaBarra)
         {
             var info = new ProcessStartInfo(Programa.Exe) { UseShellExecute = false, RedirectStandardInput = true };
-            foreach (string a in new[] { Programa.Modo, Modo, video, pausarNaBateria ? PausarNaBateria : TocarNaBateria }) info.ArgumentList.Add(a);
+            foreach (string a in new[] { Programa.Modo, Modo, video, pausarNaBateria ? PausarNaBateria : TocarNaBateria, abaixoDaBarra ? AbaixoDaBarra : TelaInteira }) info.ArgumentList.Add(a);
             return Process.Start(info);
         }
 
@@ -192,15 +193,15 @@ namespace MacShell
             return t == null ? IntPtr.Zero : t.H;
         }
 
-        /// <summary>O processo do vídeo: "--aparencia --papel (vídeo) (na bateria)". Quem chama precisa ser [STAThread].</summary>
-        public static int Rodar(string video, string naBateria)
+        /// <summary>O processo do vídeo: "--aparencia --papel (vídeo) (na bateria) (lugar na tela)". Quem chama precisa ser [STAThread].</summary>
+        public static int Rodar(string video, string naBateria, string lugar)
         {
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; }
             catch (System.ComponentModel.Win32Exception) { }      // só deixa de ceder a vez aos outros programas
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (s, e) => { Programa.Log("Papel animado: " + e.Exception); e.Handled = true; };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Programa.Log("Papel animado: " + e.ExceptionObject);
-            var papel = new PapelAnimado(video, naBateria == PausarNaBateria);
+            var papel = new PapelAnimado(video, naBateria == PausarNaBateria, lugar == AbaixoDaBarra);
             // Vídeo que não abre ou placa que reiniciou: sai com erro, e a barra tenta de novo, com espera e limite
             papel.Falhou += () =>
             {
