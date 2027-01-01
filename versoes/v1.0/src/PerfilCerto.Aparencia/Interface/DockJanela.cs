@@ -128,17 +128,6 @@ namespace MacShell
         Grid CriarBotao(string dica, string nome, string caminhoIcone, out ItemVisual visual, UIElement iconeProprio = null)
         {
             var grade = new Grid { Width = tam + 4, Height = tam + 7, Background = Brushes.Transparent };
-            var img = caminhoIcone != null && iconeProprio == null ? Icones.Obter(caminhoIcone, 128) : null;
-            UIElement icone;
-            if (iconeProprio != null) icone = iconeProprio;
-            else if (img != null)
-            {
-                var i = new Image { Source = img, Width = tam, Height = tam };
-                RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
-                icone = i;
-            }
-            else icone = Icones.Letra(nome, tam);
-
             var escala = new ScaleTransform(1, 1);
             var salto = new TranslateTransform(0, 0);
             var transf = new TransformGroup();
@@ -146,7 +135,7 @@ namespace MacShell
             transf.Children.Add(salto);
             var caixa = new Border
             {
-                Child = icone,
+                Child = iconeProprio ?? Icones.Letra(nome, tam),    // a letra fica até o ícone chegar, ou se não houver um
                 Width = tam,
                 Height = tam,
                 VerticalAlignment = VerticalAlignment.Top,
@@ -154,6 +143,8 @@ namespace MacShell
                 RenderTransformOrigin = new Point(0.5, 1),
                 RenderTransform = transf
             };
+            if (iconeProprio == null && caminhoIcone != null)
+                shell.IconesDaDock.Pedir(caminhoIcone, img => { if (img != null) caixa.Child = ImagemIcone(img); });
             var ponto = new Border
             {
                 Width = 4,
@@ -179,6 +170,13 @@ namespace MacShell
             }
             visual = new ItemVisual { Ponto = ponto, Salto = salto, Escala = escala };
             return grade;
+        }
+
+        Image ImagemIcone(ImageSource img)
+        {
+            var i = new Image { Source = img, Width = tam, Height = tam };
+            RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
+            return i;
         }
 
         // Icone do menu de apps: grade de quadradinhos coloridos, como o Launchpad

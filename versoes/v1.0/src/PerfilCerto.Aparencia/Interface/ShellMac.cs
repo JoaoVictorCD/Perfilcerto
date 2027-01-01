@@ -14,6 +14,8 @@ namespace MacShell
         Tema tema;
         readonly List<BarraTopo> barras = new List<BarraTopo>();
         readonly List<DockJanela> docks = new List<DockJanela>();
+        public readonly IconesPendentes IconesDaDock = new IconesPendentes(128);
+        readonly EtapasDaAbertura etapas = new EtapasDaAbertura();
         IntPtr monitorCheio = IntPtr.Zero;
         DispatcherTimer reiniciarTelas;
         WidgetsJanela widgets;
@@ -44,6 +46,7 @@ namespace MacShell
             tema = Tema.Criar(cfg.Escuro);
             AplicarEstilos();
             MsgTaskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
+            etapas.Marcar("início do WPF, configuração e estilos");
 
             if (cfg.Barra) MontarBarras();
             CanalPerfilCerto.Iniciar(); // usa o que o PerfilCerto ja mede, quando ele estiver aberto
@@ -58,7 +61,9 @@ namespace MacShell
                 }
                 catch (Exception ex) { Programa.Log("Widgets: " + ex); widgets = null; }
             }
+            etapas.Marcar("canal do PerfilCerto e widgets");
             if (cfg.Barra) PrepararBuscaEApps();
+            etapas.Marcar("busca e apps");
 
             procEvento = new Native.WinEventProc(AoMudarJanela);
             ganchoEvento = Native.SetWinEventHook(3, 3, IntPtr.Zero, procEvento, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
@@ -90,13 +95,20 @@ namespace MacShell
             foreach (var b in barras) b.AtualizarRelogio();
             AtualizarBandejaAgora();
             assinaturaTelas = AssinaturaTelas();
-            if (cfg.Barra) Vigia.Iniciar(JanelaUtil.Handle(barras[0].Janela));
+            etapas.Marcar("avisos do Windows, relógios e bandeja");
+            if (cfg.Barra)
+            {
+                Vigia.Iniciar(JanelaUtil.Handle(barras[0].Janela));
+                etapas.Marcar("vigia");
+            }
+            etapas.Registrar();
         }
 
         // Barra e dock instalados: escondem a barra do Windows e tomam o lugar dela
         void MontarBarras()
         {
             if (cfg.EsconderBarraWindows) EsconderBarraWindows();
+            etapas.Marcar("barra do Windows");
 
             // Uma barra e um dock em cada monitor. Se a barra do Windows (escondida) ainda reserva
             // um espaco no topo de um monitor, a nossa barra ocupa exatamente esse espaco.
@@ -107,11 +119,18 @@ namespace MacShell
                 var b = new BarraTopo(this, cfg, tema, tela);
                 b.Mostrar(alturaTopo);
                 barras.Add(b);
+                etapas.Marcar("barra " + barras.Count + Reserva(b.Barra));
                 var d = new DockJanela(this, cfg, tema, tela);
                 d.Mostrar();
                 docks.Add(d);
+                etapas.Marcar("dock " + docks.Count + Reserva(d.Barra));
             }
             modoSobreposto = barras.Any(x => x.Sobreposta);
+        }
+
+        static string Reserva(AppBar b)
+        {
+            return b != null && b.ReservaMs.HasValue ? " (reservar o espaço: " + b.ReservaMs + " ms)" : " (não reserva espaço)";
         }
 
         void PrepararBuscaEApps()

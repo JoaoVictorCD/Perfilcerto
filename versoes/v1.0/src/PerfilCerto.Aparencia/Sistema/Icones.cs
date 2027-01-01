@@ -64,8 +64,15 @@ namespace MacShell
 
         static ImageSource Carregar(string caminho, int px)
         {
-            try { return DoShell(caminho, px, px, 0x4); }   // SIIGBF_ICONONLY
-            catch { return null; }
+            return Carregar(() => DoShell(caminho, px, px, 0x4));   // SIIGBF_ICONONLY
+        }
+
+        // Duas threads pedindo o mesmo ícone logo na primeira busca do processo: o Windows devolve vazio para uma delas
+        // (29 de 30 vezes, em 31/12/2026). A segunda tentativa resolveu em todas; sem ela, o app ficaria só com a letra.
+        internal static ImageSource Carregar(Func<ImageSource> buscar)
+        {
+            try { return buscar() ?? buscar(); }
+            catch { return null; }   // o arquivo não existe ou não tem ícone: fica a letra
         }
 
         /// <summary>A miniatura que o Explorador mostra para o arquivo (serve para vídeos). Também usada pela

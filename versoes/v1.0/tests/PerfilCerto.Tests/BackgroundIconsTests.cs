@@ -9,6 +9,7 @@ using Xunit;
 namespace PerfilCerto.Tests;
 
 /// <summary>Os ícones do menu de apps chegam de outra thread, para a barra não engasgar ao abrir.</summary>
+[Collection("Ícones")]        // o cache de ícones é de uma thread de tela só
 public class BackgroundIconsTests
 {
     /// <summary>Roda numa thread de tela própria e devolve o que chegou, em ordem.</summary>

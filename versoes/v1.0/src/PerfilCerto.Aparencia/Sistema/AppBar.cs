@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 
@@ -18,6 +19,8 @@ namespace MacShell
 
         readonly Native.RECT monitor;
         readonly bool reserva;
+        /// <summary>Quanto o Windows levou para reservar o espaço (null = esta barra não reserva).</summary>
+        public long? ReservaMs { get; private set; }
 
         public AppBar(Window w, uint borda, double espessuraDip, double folgaDip, string nome, Native.RECT monitor, bool reserva = true)
         {
@@ -43,6 +46,7 @@ namespace MacShell
 
         public void Registrar()
         {
+            var relogio = Stopwatch.StartNew();
             if (reserva)
             {
                 var d = Novo(hwnd);
@@ -52,6 +56,7 @@ namespace MacShell
             registrado = true;
             temUltimo = false;
             Posicionar();
+            if (reserva) ReservaMs = relogio.ElapsedMilliseconds;
         }
 
         public int EspessuraPx { get { return (int)Math.Round(espessuraDip * JanelaUtil.Escala(janela)); } }
