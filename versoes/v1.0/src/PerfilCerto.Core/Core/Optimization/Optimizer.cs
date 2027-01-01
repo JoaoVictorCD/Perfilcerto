@@ -36,6 +36,7 @@ public static partial class Optimizer
         OptimizeOutcome NotSaved(string status, string message)
         {
             saved = null;
+            outcome.CpuMessage = "";                           // "Equilibrado no Silencioso" também não valeu
             report.Data["final_nucleo"] = 0;
             report.Data["final_memoria"] = 0;
             return Finish(report, outcome, status, message, L);
@@ -154,9 +155,12 @@ public static partial class Optimizer
             if (Stop())
                 return NotSaved("cancelado", "Teste cancelado durante a curva da CPU.");
             progress(new OptimizeProgress("cpu", "Validando a CPU no perfil Desempenho..."));
-            report.Data["cpu"] = CpuCurve.Validate(asus, saved[ProfileNames.Desempenho], fast, L, Stop);
+            var cpuCheck = CpuCurve.Validate(asus, saved[ProfileNames.Desempenho], fast, L, Stop);
+            report.Data["cpu"] = cpuCheck;
             if (Stop())
                 return NotSaved("cancelado", "Teste cancelado durante a validação da CPU.");
+            if ((bool?)cpuCheck["ok"] != true)
+                return NotSaved("cpu-com-erros", Tuner.StopMessage("cpu-com-erros"));
 
             cfg = Config.Load();                                // o teste leva minutos: vale a fonte daqui, não a trocada no meio
             cfg.SetProfiles(saved);
@@ -294,11 +298,11 @@ public static partial class Optimizer
     }
 
     /// <summary>A curva da CPU com a conferência da GPU (offsets e limite do Equilibrado). null = não se aplica.</summary>
-    /// <param name="cp">Na otimização completa, anota o teste da placa: se o PC travar, a próxima recua.</param>
+    /// <param name="cp">Anota o teste da placa: se o PC travar, a próxima otimização recua.</param>
     /// <returns>A curva e como a placa se saiu: "ok", "sem-temperatura" ou "instavel". Calor só impede o modo Silencioso.</returns>
-    private static (CpuCurve.Outcome? Curve, string Card) RunCurve(AsusAcpi? asus, Profile balanced, bool fast, GpuBackend? backend, int core, int mem,
+    private static (CpuCurve.Outcome? Curve, string Card) RunCurve(AsusAcpi? asus, Profile balanced, bool fast, GpuBackend backend, int core, int mem,
                                               int balCap, Action<string> log, Action<OptimizeProgress> progress, Func<bool> stop,
-                                              Checkpoint? cp = null)
+                                              Checkpoint cp)
     {
         if (asus is null || !Capabilities.Load().Allowed("asus_modos") || !asus.ModeSupported())
         {
@@ -312,28 +316,29 @@ public static partial class Optimizer
         }
         progress(new OptimizeProgress("cpu", "Curva da CPU: esfriando e medindo nos modos Equilibrado e Silencioso..."));
         string card = "ok";
-        Func<int, double?>? gpuCheck = null;
-        if (backend is not null)
-            gpuCheck = mode =>
+        Func<int, double?> gpuCheck = mode =>
+        {
+            if (card != "ok") return null;
+            try
             {
-                if (card != "ok") return null;
-                try
-                {
-                    progress(new OptimizeProgress("cpu", $"Curva da CPU: placa de vídeo no modo {AsusModes.Display(mode)}..."));
-                    asus.SetMode(mode);
-                    Thread.Sleep(2000);
-                    cp?.Begin("curva", core, mem);
-                    backend.Apply(core, mem);
-                    var o = backend.Measure(balCap, fast ? 15 : 25);
-                    cp?.End();
-                    if (!o.Ok && o.Reason != "temperatura") card = o.Interrupted ? o.Reason : "instavel";
-                    return o.Ok ? o.AluRate : null;
-                }
-                catch (Exception ex) when (ex is NvmlException or CudaException)
-                {
-                    return null;
-                }
-            };
+                progress(new OptimizeProgress("cpu", $"Curva da CPU: placa de vídeo no modo {AsusModes.Display(mode)}..."));
+                asus.SetMode(mode);
+                Thread.Sleep(2000);
+                cp.Begin("curva", core, mem);
+                backend.Apply(core, mem);
+                var o = backend.Measure(balCap, fast ? 15 : 25);
+                cp.End();
+                if (!o.Ok && o.Reason != "temperatura") card = o.Interrupted ? o.Reason : "instavel";
+                return o.Ok ? o.AluRate : null;
+            }
+            catch (Exception ex) when (ex is NvmlException or CudaException)
+            {
+                cp.End();
+                log($"  A placa de vídeo falhou no modo {AsusModes.Display(mode)}: {ex.Message}");
+                if (ex is not NvmlException { NotSupported: true }) card = "instavel";     // não aceitar limite de clock não é falha
+                return null;
+            }
+        };
         try
         {
             var cpuBackend = new RealCpuBackend(asus, balanced.SchemeGuid);
@@ -347,7 +352,7 @@ public static partial class Optimizer
         }
         finally
         {
-            try { backend?.Apply(0, 0); } catch (Exception) { }
+            try { backend.Apply(0, 0); } catch (Exception) { }
         }
     }
 
@@ -373,23 +378,24 @@ public static partial class Optimizer
             var profiles = cfg.Profiles;
             if (!profiles.TryGetValue(ProfileNames.Equilibrado, out var balanced))
                 return Finish(report, outcome, "erro", "Ainda não há perfis do PerfilCerto: rode a otimização completa primeiro.", L);
+            var cp = new Checkpoint(Checkpoint.DefaultPath);
+            if (cp.Unfinished)
+                return Finish(report, outcome, "erro", "O último teste da placa de vídeo não terminou: o PC travou ou o programa foi fechado. " +
+                              "Faça a otimização completa, que recua o ajuste. Nada mudou.", L);
             L($"Curva da CPU {(fast ? "rápida" : "completa")} iniciada (o ajuste da GPU não muda).");
-            GpuBackend? backend = null;
             if (gpu.Parked && asus is not null)
             {
                 progress(new OptimizeProgress("preparo", "Religando a placa de vídeo dedicada (modo Eco)..."));
                 L("Religando a placa dedicada (estava no modo Eco) para conferir a GPU no modo Silencioso...");
                 GpuEco.Disable(asus, gpu);
             }
-            if ((gpu.Get() ?? gpu.Acquire(new[] { 1, 2 })) is Nvml nvml)
-            {
-                string? error = PrepareGpu(nvml, fast, report, L, progress, Stop, out stress, out var b);
-                // Sem conferir a placa, o Silencioso poderia ser escolhido e esquentá-la
-                if (error is not null) return Finish(report, outcome, "erro", error + " Nada mudou.", L);
-                backend = b;
-            }
+            // Sem conferir a placa, o Silencioso poderia ser escolhido e esquentá-la
+            if ((gpu.Get() ?? gpu.Acquire(new[] { 1, 2 })) is not Nvml nvml)
+                return Finish(report, outcome, "sem-gpu", "A placa NVIDIA não respondeu, e a curva precisa conferi-la. Nada mudou.", L);
+            if (PrepareGpu(nvml, fast, report, L, progress, Stop, out stress, out var backend) is string error)
+                return Finish(report, outcome, "erro", error + " Nada mudou.", L);
             var (curve, card) = RunCurve(asus, balanced, fast, backend, balanced.CoreOffset, balanced.MemOffset, balanced.GpuClockCapMhz,
-                                 L, progress, Stop);
+                                 L, progress, Stop, cp);
             if (Stop()) return Finish(report, outcome, "cancelado", "Curva da CPU cancelada: nada mudou.", L);
             if (!SavesProfiles(card))
                 return Finish(report, outcome, card, card == "sem-temperatura"
@@ -401,9 +407,10 @@ public static partial class Optimizer
             if (curve.AsusMode is not int mode)
                 return Finish(report, outcome, "invalido", curve.Message, L);
             balanced.AsusMode = mode;
-            saved = new Dictionary<string, Profile> { [ProfileNames.Equilibrado] = balanced };
-            cfg.SetProfiles(saved);
+            var changed = new Dictionary<string, Profile> { [ProfileNames.Equilibrado] = balanced };
+            cfg.SetProfiles(changed);
             cfg.Save();
+            saved = changed;                                    // só depois de gravar: vai para o relatório
             outcome.ProfilesSaved = true;
             return Finish(report, outcome, "ok", curve.Message, L);
         }

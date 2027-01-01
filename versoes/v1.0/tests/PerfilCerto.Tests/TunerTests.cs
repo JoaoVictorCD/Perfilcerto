@@ -249,6 +249,21 @@ public sealed class TunerTests : IDisposable
         Assert.Equal(("ok", 90, 250), (r.Status, r.CoreFinal, r.MemFinal));
     }
 
+    /// <summary>A curva da CPU avulsa anota o teste da placa: uma trava fica registrada, e terminar não deixa sobra.</summary>
+    [Fact]
+    public void TheSeparateCpuCurveLeavesOnlyACrashBehind()
+    {
+        var cp = new Checkpoint(Cp);
+        cp.Begin("curva", 90, 250);
+        Assert.True(new Checkpoint(Cp).Unfinished);
+        cp.End();
+        Assert.False(File.Exists(Cp));
+        Assert.False(new Checkpoint(Cp).InProgress);
+        cp.Begin("curva", 90, 250);                                // travou: a otimização completa fica abaixo
+        var r = Run(new FakeGpu());
+        Assert.Equal((75, 225), (r.CoreFinal, r.MemFinal));
+    }
+
     [Fact]
     public void FailingTheConfirmationWithoutAnyAdjustmentIsNotApproved() =>
         Assert.Equal("instavel-de-fabrica", Run(new FakeGpu { ConfirmFlaky = 1000 }).Status);
@@ -299,6 +314,7 @@ public sealed class TunerTests : IDisposable
     [InlineData("sem-temperatura", false)]
     [InlineData("instavel-de-fabrica", false)]
     [InlineData("instavel", false)]
+    [InlineData("cpu-com-erros", false)]
     [InlineData("cancelado", false)]
     public void OnlyAConfirmedResultReplacesTheProfiles(string status, bool saves) =>
         Assert.Equal(saves, Optimizer.SavesProfiles(status));

@@ -78,7 +78,7 @@ public partial class MainWindow
             {
                 "ok" => "Pronto. ",
                 "cancelado" => "Cancelado. ",
-                "temperatura" or "sem-temperatura" or "instavel" => "Parou antes do fim. ",
+                "temperatura" or "sem-temperatura" or "instavel" or "cpu-com-erros" => "Parou antes do fim. ",
                 _ => "",
             }) + r.Message + (!cpuOnly && r.CpuMessage != "" ? " " + r.CpuMessage : "") +
                 (switched is not null && ((r.ProfilesSaved && !cpuOnly) || switched.Warnings.Count > 0) ? " " + switched.DescribeActivation() : "");

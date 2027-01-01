@@ -120,6 +120,8 @@ public sealed class Tuner
                              "de tentar de novo. Nenhum perfil foi alterado; na próxima otimização o teste continua de onde parou.",
         "instavel" => "O ajuste encontrado falhou num dos testes finais, e a otimização parou. Nenhum perfil foi alterado; na próxima " +
                       "otimização o teste continua com valores menores.",
+        "cpu-com-erros" => "O processador errou contas no teste final, e a otimização parou. Nenhum perfil foi alterado. Confira a temperatura " +
+                           "e a limpeza; se repetir, procure a assistência.",
         _ => "A placa de vídeo falhou no teste mesmo sem nenhum ajuste. Nenhum perfil foi alterado. Verifique limpeza, temperatura e driver.",
     };
 

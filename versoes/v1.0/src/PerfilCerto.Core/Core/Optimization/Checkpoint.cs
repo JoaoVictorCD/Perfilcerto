@@ -26,7 +26,7 @@ public sealed class Checkpoint
 
     public static string DefaultPath => Path.Combine(Paths.DataDir, "checkpoint.json");
 
-    public bool InProgress => Data.Count > 0 && (Data["result"] is null || Data["testing"] is not null);
+    public bool InProgress => Data.Count > 0 && (Data["result"] is null || Unfinished);
 
     public void Save()
     {
@@ -40,11 +40,15 @@ public sealed class Checkpoint
         Save();
     }
 
+    /// <summary>O último teste da placa não terminou: o PC travou ou o programa foi fechado no meio.</summary>
+    public bool Unfinished => Data["testing"] is not null;
+
     /// <summary>O teste terminou, aprovado ou não, sem travar o PC.</summary>
     public void End()
     {
-        Data["testing"] = null;
-        Save();
+        Data.Remove("testing");
+        if (Data.Count == 0) Clear();                 // só havia isto (curva da CPU avulsa): não há otimização a continuar
+        else Save();
     }
 
     /// <summary>Um valor já aprovado na busca falhou num teste seguinte: a próxima tentativa começa abaixo dele.</summary>
